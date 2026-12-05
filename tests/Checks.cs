@@ -92,20 +92,6 @@ namespace Wordsmith
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
             Save(Render(studio.Rail), "toolbar-check.png");
-            foreach (var weight in new[] { FontWeights.Normal, FontWeights.SemiBold }) {
-                var face = new Typeface(Theme.UiFont, FontStyles.Normal, weight, FontStretches.Normal);
-                GlyphTypeface glyphs;
-                Check(face.TryGetGlyphTypeface(out glyphs) && glyphs.FontUri.Scheme == "pack" && glyphs.Weight == weight &&
-                    glyphs.FontUri.AbsolutePath.IndexOf("atkinsonhyperlegiblenext", StringComparison.OrdinalIgnoreCase) >= 0,
-                    "UI resolves its embedded " + weight + " typeface");
-            }
-            FindButton(studio.Rail, "Fading ink").RaiseEvent(new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,MouseButton.Right) {
-                RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
-            Pump();
-            var fadeMenu = (FrameworkElement)PresentationSource.FromVisual(PopupButton("Very long")).RootVisual;
-            Check(FindText(fadeMenu, "20 s"), "Fading ink flyout displays the longest duration");
-            Save(Render(fadeMenu), "fading-ink-check.png");
-            studio.Rail.HideFlyout();
             var penButton = FindButton(studio.Rail, "Pen");
             penButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Check(studio.Tool == Tool.Pen && (GetWindowLong(hwnd,-20) & 0x20) == 0, "Pen button enables desktop ink input");

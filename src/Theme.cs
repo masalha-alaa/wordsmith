@@ -19,10 +19,9 @@ namespace Wordsmith
         }
         public static readonly Brush Surface = Brush("#191F25"), Panel = Brush("#20282F"),
             Edge = Brush("#38454D"), Hover = Brush("#303D44"), Active = Brush("#23483F"),
-            Mint = Brush("#79F2C1"), Ink = Brush("#E8F1F0"), Muted = Brush("#B8C8CC");
-        public static readonly FontFamily UiFont = new FontFamily(
-            System.IO.Packaging.PackUriHelper.Create(new System.Uri("application:///")), "./assets/fonts/#Atkinson Hyperlegible Next");
-        public static readonly Typeface TextFace = new Typeface("Segoe UI");
+            Mint = Brush("#79F2C1"), Ink = Brush("#E8F1F0"), Muted = Brush("#A5B5B9");
+        public static readonly FontFamily Font = new FontFamily("Segoe UI");
+        public static readonly Typeface TextFace = new Typeface(Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         public static readonly BitmapFrame Logo = LoadLogo();
         private static BitmapFrame LoadLogo()
         {
@@ -35,11 +34,8 @@ namespace Wordsmith
         }
         public static TextBlock Label(string value, double size, Brush color, bool bold = false)
         {
-            var label = new TextBlock { Text = value, FontFamily = UiFont, FontSize = size, Foreground = color,
+            return new TextBlock { Text = value, FontFamily = Font, FontSize = size, Foreground = color,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
-            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
-            TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
-            return label;
         }
         public static Border Box(Brush background, double radius, double padding)
         {
