@@ -16,7 +16,8 @@ namespace Wordsmith
         {
             this.studio = studio;
             Title = AppInfo.Name; Icon = Theme.Logo; Width = DetailsLayout.Width; Height = DetailsLayout.Height;
-            ShowNearRail();
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Loaded += delegate { ShowNearRail(); };
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
             Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; FontFamily = AppFonts.Family;
             var shell = Theme.Box(ThemeColors.Surface, DetailsLayout.CornerRadius, ControlLayout.BorderWidth);
@@ -42,12 +43,14 @@ namespace Wordsmith
         private void ShowNearRail()
         {
             var rail = studio.Rail;
-            Rect area = Desktop.WorkArea(rail, new Point(rail.Left, rail.Top));
-            Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
-            double x = rail.Left-Width-DetailsLayout.WindowGap;
-            if (x < area.Left) x = rail.Left+rail.ActualWidth+DetailsLayout.WindowGap;
-            Left = Desktop.Clamp(x, area.Left, area.Right-Width); Top = Desktop.Clamp(rail.Top, area.Top, area.Bottom-Height);
-            WindowStartupLocation = WindowStartupLocation.Manual;
+            Point origin = rail.PointToScreen(new Point());
+            Rect area = Desktop.WorkArea(origin);
+            double scale = Desktop.MonitorScale(origin);
+            Width = Math.Min(Width, area.Width / scale); Height = Math.Min(Height, area.Height / scale);
+            double x = origin.X - (Width + DetailsLayout.WindowGap) * scale;
+            if (x < area.Left) x = origin.X + (rail.ActualWidth + DetailsLayout.WindowGap) * scale;
+            Desktop.Place(this, Desktop.Clamp(x, area.Left, area.Right - Width * scale),
+                Desktop.Clamp(origin.Y, area.Top, area.Bottom - Height * scale));
         }
         internal void Select(string page)
         {

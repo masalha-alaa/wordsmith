@@ -26,11 +26,13 @@ namespace Wordsmith
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
             Background = Brushes.Transparent; ShowActivated = false; ShowInTaskbar = false; Topmost = true;
             WindowStartupLocation = WindowStartupLocation.Manual;
-            FitDesktop();
+            Width = Height = 1;
             surface = new Surface(this);
             layer.Children.Add(surface);
+            layer.HorizontalAlignment = HorizontalAlignment.Left;
+            layer.VerticalAlignment = VerticalAlignment.Top;
             Content = layer;
-            SizeChanged += delegate { surface.Width = ActualWidth; surface.Height = ActualHeight; };
+            DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(FitDesktop)); };
             SourceInitialized += delegate {
                 ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(studio.WheelMessage);
                 RefreshMode();
@@ -51,7 +53,7 @@ namespace Wordsmith
             animation.Tick += delegate {
                 bool update = false;
                 if (studio.Visible && studio.Tool == Tool.Spotlight) {
-                    Point position = PointFromScreen(Desktop.Pointer());
+                    Point position = surface.PointFromScreen(Desktop.Pointer());
                     if (position != pointer) { pointer = position; update = true; }
                 }
                 if (studio.Document.Marks.Any(m => m.Lifetime > 0)) {
@@ -65,8 +67,14 @@ namespace Wordsmith
         }
         internal void FitDesktop()
         {
-            Left = SystemParameters.VirtualScreenLeft; Top = SystemParameters.VirtualScreenTop;
-            Width = SystemParameters.VirtualScreenWidth; Height = SystemParameters.VirtualScreenHeight;
+            if (!IsLoaded) return;
+            var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+            Desktop.Place(this, bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            // A single captured drag can cross monitors. Keep the drawing surface in desktop pixels.
+            var toDip = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
+            layer.LayoutTransform = new ScaleTransform(toDip.M11, toDip.M22);
+            layer.Width = surface.Width = bounds.Width;
+            layer.Height = surface.Height = bounds.Height;
         }
         internal void Redraw() { surface.InvalidateVisual(); }
         internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop &&
@@ -75,7 +83,7 @@ namespace Wordsmith
         {
             Desktop.SetPassThrough(this, Passive);
             Cursor = studio.Tool == Tool.Text ? Cursors.IBeam : studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight ? Cursors.Arrow : Cursors.Cross;
-            if (studio.Tool == Tool.Spotlight && IsLoaded) pointer = PointFromScreen(Desktop.Pointer());
+            if (studio.Tool == Tool.Spotlight && IsLoaded) pointer = surface.PointFromScreen(Desktop.Pointer());
             Redraw();
         }
         private void Down(object sender, MouseButtonEventArgs e)
@@ -135,7 +143,7 @@ namespace Wordsmith
                 MinWidth = EditorLayout.MinimumWidth, MinHeight = EditorLayout.MinimumHeight, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = ThemeColors.Mint,
                 Background = ThemeColors.Surface, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
                 Padding = new Thickness(EditorLayout.Padding), SelectionBrush = ThemeColors.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, Width-location.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, Height-location.Y) };
+                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width-location.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height-location.Y) };
             Canvas.SetLeft(editor, location.X-EditorLayout.TextInset); Canvas.SetTop(editor, location.Y-EditorLayout.TextInset);
             editor.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; FinishText(true); }
@@ -156,7 +164,7 @@ namespace Wordsmith
             if (!studio.Visible) return;
             Brush background = studio.Board == Board.White ? ThemeColors.Whiteboard : studio.Board == Board.Black ? ThemeColors.Blackboard :
                 includePointer && !Passive ? ThemeColors.InputSurface : null;
-            if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, Width, Height));
+            if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
             studio.Document.Draw(dc, studio.Now);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);

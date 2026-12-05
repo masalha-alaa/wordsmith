@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using Forms = System.Windows.Forms;
 
 namespace Wordsmith
@@ -30,18 +29,33 @@ namespace Wordsmith
             int style = GetWindowLong(handle, WindowsApi.ExtendedStyleIndex);
             SetWindowLong(handle, WindowsApi.ExtendedStyleIndex, enabled ? style | WindowsApi.PassThroughStyles : style & ~WindowsApi.PassThroughStyles);
         }
-        internal static Rect WorkArea(Visual visual, Point screenDip)
+        [DllImport(WindowsApi.User32)] private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+        [DllImport(WindowsApi.Shcore)] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+        [DllImport(WindowsApi.User32, SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+        internal static readonly double SystemScale = GetSystemScale();
+        private static double GetSystemScale()
         {
-            var source = PresentationSource.FromVisual(visual);
-            Matrix toPixels = source == null ? Matrix.Identity : source.CompositionTarget.TransformToDevice;
-            return WorkAreaAtPixel(visual, toPixels.Transform(screenDip));
+            using (var desktop = System.Drawing.Graphics.FromHwnd(IntPtr.Zero))
+                return desktop.DpiX / WindowsApi.DipsPerInch;
         }
-        internal static Rect WorkAreaAtPixel(Visual visual, Point point)
+        internal static double MonitorScale(Point pixel)
         {
-            var source = PresentationSource.FromVisual(visual);
-            Matrix toDip = source == null ? Matrix.Identity : source.CompositionTarget.TransformFromDevice;
-            var area = Forms.Screen.FromPoint(new System.Drawing.Point((int)point.X, (int)point.Y)).WorkingArea;
-            return new Rect(toDip.Transform(new Point(area.Left, area.Top)), toDip.Transform(new Point(area.Right, area.Bottom)));
+            var monitor = MonitorFromPoint(new NativePoint { X = (int)pixel.X, Y = (int)pixel.Y }, WindowsApi.NearestMonitor);
+            uint x, y;
+            return GetDpiForMonitor(monitor, WindowsApi.EffectiveMonitorDpi, out x, out y) == 0 ? x / WindowsApi.DipsPerInch : SystemScale;
+        }
+        internal static Rect WorkArea(Point pixel)
+        {
+            var area = Forms.Screen.FromPoint(new System.Drawing.Point((int)pixel.X, (int)pixel.Y)).WorkingArea;
+            return new Rect(area.X, area.Y, area.Width, area.Height);
+        }
+        internal static void Place(Window window, double x, double y, int width = 0, int height = 0)
+        {
+            uint flags = WindowsApi.KeepWindowOrder | WindowsApi.KeepWindowFocus;
+            if (width == 0) flags |= WindowsApi.KeepWindowSize;
+            if (!SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y),
+                width, height, flags))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
         internal static double Clamp(double value, double low, double high)
         {

@@ -119,7 +119,9 @@ namespace Wordsmith
             Check(edit != null, "Text tool opens the inline editor on click");
             edit.Text = "Live note"; studio.Run("Pen");
             Check(studio.Document.Marks.Last().Caption == "Live note", "Changing tools commits the text in place");
-            studio.Run("Undo"); studio.Run("Size8");
+            studio.Run("Undo");
+            VerifyMonitors(studio, hwnd);
+            studio.Run("Pen"); studio.Run("Size8");
             Click(FindButton(studio.Rail, "Ink colors")); Click(PopupButton("#E28223"));
             Check(studio.InkColor == Theme.ColorOf("#E28223"), "Palette flyout changes the ink color");
             var stroke = Draw(Tool.Pen, new Point(10,10), new Point(50,10), 8);
@@ -131,20 +133,20 @@ namespace Wordsmith
             studio.Run("Fade3"); Check(studio.Prefs.FadeEnabled && studio.Prefs.FadeIndex == 3, "Very long fading-ink preset");
             studio.Run("FadeOff");
             var paper = NewFrame();
-            var composite = studio.Compose(paper,96,96);
+            var composite = studio.Compose(paper);
             Check(Pixel(composite,30,10)[2] == 255 && Pixel(composite,30,10)[1] == 0, "Screenshot composition includes opaque red pen ink");
             studio.Run("Visible"); Check(studio.Overlay.Passive && studio.Document.Marks.Count == 1, "Hiding ink preserves strokes and passes input through");
-            Check(Pixel(studio.Compose(paper,96,96),30,10)[2] == 23, "Hidden ink is absent from screenshots");
+            Check(Pixel(studio.Compose(paper),30,10)[2] == 23, "Hidden ink is absent from screenshots");
             studio.Run("Visible");
-            studio.Run("White"); Check(Pixel(studio.Compose(paper,96,96),2,2)[0] == 255, "Whiteboard appears in the capture");
+            studio.Run("White"); Check(Pixel(studio.Compose(paper),2,2)[0] == 255, "Whiteboard appears in the capture");
             VerifyCapture(studio);
-            studio.Run("Black"); Check(Pixel(studio.Compose(paper,96,96),2,2)[2] == 18, "Blackboard appears in the capture");
+            studio.Run("Black"); Check(Pixel(studio.Compose(paper),2,2)[2] == 18, "Blackboard appears in the capture");
             studio.Run("Black"); Check(studio.Board == Board.Desktop, "Choosing the active board returns to desktop");
             studio.Run("Spotlight"); Check(studio.Overlay.Passive, "Highlighted cursor keeps desktop interaction available");
             studio.Run("Clear"); studio.Run("Undo"); Check(studio.Document.Marks.Count == 1, "Undo restores cleared ink");
             var marker = Draw(Tool.Marker, new Point(10,40), new Point(50,40), 12);
             studio.Document.Add(marker);
-            byte[] pixel = Pixel(studio.Compose(paper,96,96),30,40);
+            byte[] pixel = Pixel(studio.Compose(paper),30,40);
             Check(pixel[2] > 75 && pixel[2] < 150, "Highlighter blends with content underneath");
             var multiline = Draw(Tool.Text, new Point(3,3), new Point(3,3), 4);
             multiline.Caption = "Ink\nText";
@@ -195,7 +197,55 @@ namespace Wordsmith
             }
             return null;
         }
-        private static void VerifyCapture(Studio studio)
+        private static void VerifyMonitors(Studio studio, IntPtr overlayHandle)
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            var bounds = System.Windows.Forms.SystemInformation.VirtualScreen;
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var rail = studio.Rail;
+            Point previous = rail.PointToScreen(new Point());
+            // The native mouse messages use physical client pixels, even on the secondary display.
+            var samples = screens.Select(s => new Point(s.Bounds.Left + s.Bounds.Width / 2 - bounds.Left,
+                s.Bounds.Top + s.Bounds.Height / 2 - bounds.Top)).ToArray();
+            foreach (var p in samples)
+                Check((surface.PointToScreen(p) - new Point(bounds.Left + p.X, bounds.Top + p.Y)).Length < 1,
+                    "Ink surface maps one-to-one to monitor pixels");
+            string originalColor = studio.Prefs.Color;
+            studio.Run("White"); studio.Run("Pen"); studio.SetColor("#FF0000");
+            Point start = samples.First(), end = samples.Last();
+            Pump();
+            Mouse(overlayHandle,0x0200,0,(int)start.X,(int)start.Y);
+            Mouse(overlayHandle,0x0201,1,(int)start.X,(int)start.Y);
+            foreach (var p in samples) Mouse(overlayHandle,0x0200,1,(int)p.X,(int)p.Y);
+            Mouse(overlayHandle,0x0202,0,(int)end.X,(int)end.Y);
+            var stroke = studio.Document.Marks.Single();
+            Check((stroke.Points.First()-start).Length < 1 && (stroke.Points.Last()-end).Length < 1,
+                "Captured pen drag follows native pixel positions across displays");
+            VerifyCapture(studio, samples);
+            studio.Run("Undo"); studio.Run("White"); studio.Run("Cursor"); studio.SetColor(originalColor);
+            foreach (var screen in screens) {
+                var area = screen.WorkingArea;
+                Desktop.Place(rail, area.Right - 100, area.Top + 20);
+                Pump(); rail.KeepOnScreen(); Pump();
+                Point origin = rail.PointToScreen(new Point());
+                double scale = Desktop.MonitorScale(new Point(area.Left, area.Top));
+                Check(Desktop.WorkArea(origin).Left == area.Left && VisualTreeHelper.GetDpi(rail).DpiScaleX == scale,
+                    "Toolbar renders at " + scale * 100 + "% on " + screen.DeviceName);
+                Click(FindButton(rail, "Pen size"));
+                var option = PopupButton("Medium");
+                var menuPoint = option.PointToScreen(new Point());
+                Check(area.Contains((int)menuPoint.X, (int)menuPoint.Y) && menuPoint.X < origin.X &&
+                    VisualTreeHelper.GetDpi(option).DpiScaleX == scale, "Menu opens beside toolbar at monitor DPI");
+                rail.HideFlyout();
+                var dialog = new Details(studio, "Settings") { Owner = rail }; dialog.Show(); Pump();
+                var dialogOrigin = dialog.PointToScreen(new Point());
+                Check(area.Contains((int)dialogOrigin.X, (int)dialogOrigin.Y) && VisualTreeHelper.GetDpi(dialog).DpiScaleX == scale,
+                    "Settings opens on toolbar monitor at monitor DPI");
+                dialog.Close();
+            }
+            Desktop.Place(rail, previous.X, previous.Y); Pump(); rail.KeepOnScreen();
+        }
+        private static void VerifyCapture(Studio studio, params Point[] redSamples)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "capture-"+Guid.NewGuid().ToString("N")+".png");
             var frame = new DispatcherFrame();
@@ -232,6 +282,10 @@ namespace Wordsmith
             using (var stream = File.OpenRead(path)) {
                 var saved = new PngBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames[0];
                 var image = new FormatConvertedBitmap(saved,PixelFormats.Bgra32,null,0);
+                foreach (Point p in redSamples) {
+                    byte[] ink = Pixel(image, (int)p.X, (int)p.Y);
+                    Check(ink[2] == 255 && ink[1] < 32, "Saved PNG contains ink at the monitor's native pixel position");
+                }
                 Check(Pixel(image,2,2)[0] == 255 && image.PixelWidth == System.Windows.Forms.SystemInformation.VirtualScreen.Width,
                     "Saved screenshot contains the board at native desktop resolution");
             }

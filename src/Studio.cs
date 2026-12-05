@@ -46,6 +46,7 @@ namespace Wordsmith
             Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Application.Current.MainWindow = Rail;
             Overlay.Show();
+            Overlay.FitDesktop();
             Rail.Owner = Overlay;
             Rail.Show();
             Rail.InitialPosition();
@@ -176,16 +177,16 @@ namespace Wordsmith
                 } finally { bmp.UnlockBits(data); }
             }
         }
-        internal BitmapSource Compose(BitmapSource desktop, double dpiX, double dpiY)
+        internal BitmapSource Compose(BitmapSource desktop)
         {
             int width = desktop == null ? Forms.SystemInformation.VirtualScreen.Width : desktop.PixelWidth;
             int height = desktop == null ? Forms.SystemInformation.VirtualScreen.Height : desktop.PixelHeight;
             var visual = new DrawingVisual();
             using (var dc = visual.RenderOpen()) {
-                if (desktop != null) dc.DrawImage(desktop, new Rect(0,0,width*WindowsApi.DipsPerInch/dpiX,height*WindowsApi.DipsPerInch/dpiY));
+                if (desktop != null) dc.DrawImage(desktop, new Rect(0,0,width,height));
                 Overlay.Paint(dc, false);
             }
-            var result = new RenderTargetBitmap(width, height, dpiX, dpiY, PixelFormats.Pbgra32);
+            var result = new RenderTargetBitmap(width, height, WindowsApi.DipsPerInch, WindowsApi.DipsPerInch, PixelFormats.Pbgra32);
             result.Render(visual); result.Freeze(); return result;
         }
         private async void Capture()
@@ -203,8 +204,7 @@ namespace Wordsmith
                         desktop = DesktopPixels(Forms.SystemInformation.VirtualScreen);
                     } finally { Overlay.Opacity = 1; Rail.Opacity = 1; if (details != null) details.Opacity = 1; }
                 }
-                var scale = PresentationSource.FromVisual(Overlay).CompositionTarget.TransformToDevice;
-                var result = Compose(desktop,WindowsApi.DipsPerInch*scale.M11,WindowsApi.DipsPerInch*scale.M22);
+                var result = Compose(desktop);
                 if (Prefs.CopyCapture) {
                     try { Clipboard.SetImage(result); }
                     catch (System.Runtime.InteropServices.ExternalException) {

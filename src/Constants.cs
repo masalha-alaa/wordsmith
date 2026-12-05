@@ -418,6 +418,10 @@ namespace Wordsmith
         internal const int HighWordShift = 16;
         internal const double DipsPerInch = 96;
         internal const string User32 = "user32.dll";
+        internal const string Shcore = "shcore.dll";
+        internal const uint NearestMonitor = 2;
+        internal const int EffectiveMonitorDpi = 0;
+        internal const uint KeepWindowSize = 1, KeepWindowOrder = 4, KeepWindowFocus = 16;
         internal const string DwmApi = "dwmapi.dll";
     }
 

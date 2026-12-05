@@ -15,7 +15,7 @@ namespace Wordsmith
         private readonly Studio studio;
         private readonly StackPanel rail = new StackPanel(), tools = new StackPanel(), colors = new StackPanel();
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
-        private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.AbsolutePoint };
+        private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Right };
         private readonly DispatcherTimer hover = new DispatcherTimer { Interval = Timing.HoverDelay };
         private readonly DispatcherTimer dismiss = new DispatcherTimer { Interval = Timing.DismissDelay };
         private string pending, opened;
@@ -81,20 +81,33 @@ namespace Wordsmith
         private void RailWheel(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; }
         internal void InitialPosition()
         {
-            Rect area = Desktop.WorkAreaAtPixel(this, Desktop.Pointer());
-            view.MaxHeight = Math.Max(ToolbarLayout.MinimumViewHeight, area.Height-ToolbarLayout.ScreenVerticalMargin);
-            UpdateLayout();
-            Left = double.IsNaN(studio.Prefs.RailLeft) || double.IsInfinity(studio.Prefs.RailLeft)
-                ? area.Right - ActualWidth - ToolbarLayout.DefaultRightMargin : studio.Prefs.RailLeft;
-            Top = double.IsNaN(studio.Prefs.RailTop) || double.IsInfinity(studio.Prefs.RailTop) ? area.Top+(area.Height-ActualHeight)/2 : studio.Prefs.RailTop;
-            KeepOnScreen();
+            Point home = Desktop.Pointer();
+            var prefs = studio.Prefs;
+            // Saved positions use system-DPI units, including preferences from older versions.
+            double units = Desktop.SystemScale;
+            bool saved = !double.IsNaN(prefs.RailLeft) && !double.IsInfinity(prefs.RailLeft)
+                && !double.IsNaN(prefs.RailTop) && !double.IsInfinity(prefs.RailTop);
+            if (saved) home = new Point(prefs.RailLeft * units, prefs.RailTop * units);
+            PlaceOnScreen(home, !saved);
         }
         internal void KeepOnScreen()
         {
-            Rect area = Desktop.WorkArea(this, new Point(Left + ActualWidth/2, Top + ToolbarLayout.GripAnchorY));
-            view.MaxHeight = Math.Max(ToolbarLayout.MinimumViewHeight, area.Height-ToolbarLayout.ScreenVerticalMargin); UpdateLayout();
-            Left = Desktop.Clamp(Left, area.Left, area.Right-ActualWidth); Top = Desktop.Clamp(Top, area.Top, area.Bottom-ActualHeight);
-            studio.Prefs.RailLeft = Left; studio.Prefs.RailTop = Top;
+            PlaceOnScreen(PointToScreen(new Point()), false);
+        }
+        private void PlaceOnScreen(Point origin, bool useDefault)
+        {
+            Rect area = Desktop.WorkArea(origin);
+            double scale = Desktop.MonitorScale(origin);
+            view.MaxHeight = Math.Max(ToolbarLayout.MinimumViewHeight, area.Height / scale - ToolbarLayout.ScreenVerticalMargin);
+            UpdateLayout();
+            double width = ActualWidth * scale, height = ActualHeight * scale;
+            double x = useDefault ? area.Right - width - ToolbarLayout.DefaultRightMargin * scale : origin.X;
+            double y = useDefault ? area.Top + (area.Height - height) / 2 : origin.Y;
+            x = Desktop.Clamp(x, area.Left, area.Right - width);
+            y = Desktop.Clamp(y, area.Top, area.Bottom - height);
+            Desktop.Place(this, x, y);
+            studio.Prefs.RailLeft = x / Desktop.SystemScale;
+            studio.Prefs.RailTop = y / Desktop.SystemScale;
         }
         private static void Divider(Panel parent)
         {
@@ -248,16 +261,11 @@ namespace Wordsmith
             wrap.Child = stack;
             wrap.MouseEnter += delegate { dismiss.Stop(); }; wrap.MouseLeave += delegate { dismiss.Start(); };
             wrap.PreviewMouseWheel += RailWheel;
-            wrap.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var origin = view.PointToScreen(new Point(0,0));
-            var transform = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
-            Point anchor = transform.Transform(buttons[id].PointToScreen(new Point(0,0)));
-            Point railOrigin = transform.Transform(origin); Rect work = Desktop.WorkAreaAtPixel(this, origin);
-            double x = railOrigin.X + view.ActualWidth + ToolbarLayout.FlyoutGap;
-            if (x + wrap.DesiredSize.Width > work.Right) x = railOrigin.X-wrap.DesiredSize.Width-ToolbarLayout.FlyoutGap;
-            flyout.HorizontalOffset = Desktop.Clamp(x, work.Left, work.Right-wrap.DesiredSize.Width);
-            flyout.VerticalOffset = Desktop.Clamp(anchor.Y-ToolbarLayout.FlyoutTopOffset, work.Top, work.Bottom-wrap.DesiredSize.Height);
-            flyout.Child = wrap; flyout.PlacementTarget = buttons[id]; flyout.IsOpen = true;
+            double y = buttons[id].TranslatePoint(new Point(), view).Y - ToolbarLayout.FlyoutTopOffset;
+            flyout.PlacementTarget = view;
+            flyout.PlacementRectangle = new Rect(-ToolbarLayout.FlyoutGap, y,
+                view.ActualWidth + 2 * ToolbarLayout.FlyoutGap, 0);
+            flyout.Child = wrap; flyout.IsOpen = true;
         }
         private void Options(Panel stack, params string[] commands)
         {
