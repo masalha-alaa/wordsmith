@@ -372,6 +372,63 @@ namespace Wordsmith
         {
             tool.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0) { RoutedEvent = hoverEvent });
         }
+        private static void VerifyPenSizeBadge(Studio studio, double scale)
+        {
+            int original = studio.Prefs.Width;
+            studio.Run("Pen"); studio.Run("Size1");
+            var button = FindButton(studio.Rail, "Pen size");
+            var badge = (FrameworkElement)button.Content;
+            var toolbar = (FrameworkElement)studio.Rail.Content;
+            var hwnd = new WindowInteropHelper(studio.Rail).Handle;
+            int maximum = InkSettings.MaximumWidth;
+            double previousDiameter = 0;
+            for (int step = 0; step <= 2 * (maximum - 1); step++) {
+                bool increasing = step < maximum;
+                int width = maximum - Math.Abs(maximum - 1 - step);
+                if (step > 0) Wheel(hwnd, (short)(increasing ? WindowsApi.WheelDelta : -WindowsApi.WheelDelta));
+                toolbar.UpdateLayout();
+                if (AutomationProperties.GetItemStatus(button) != width + UiText.PixelSuffix)
+                    throw new InvalidOperationException("Wrong pen width after wheel input at " + width);
+
+                var layers = VisualTreeHelper.GetDrawing(badge).Children;
+                Rect circle = layers[0].Bounds, digits = layers[1].Bounds;
+                var center = new Point(button.ActualWidth / 2, button.ActualHeight / 2);
+                foreach (Rect bounds in new[] { circle, digits }) {
+                    var midpoint = badge.TranslatePoint(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), button);
+                    if ((midpoint - center).Length > .001)
+                        throw new InvalidOperationException("Off-center pen badge at " + width);
+                }
+                if (increasing ? circle.Width <= previousDiameter : circle.Width >= previousDiameter)
+                    throw new InvalidOperationException("Pen circle failed to resize at " + width);
+                previousDiameter = circle.Width;
+                if (increasing) VerifyBadgePixels(toolbar, badge, width, scale);
+            }
+            Check(true, "Pen sizes 1 through 64 stay centered through wheel changes at " + scale * 100 + "%");
+            studio.Run("Size" + original); studio.Run("Cursor");
+        }
+        private static void VerifyBadgePixels(FrameworkElement toolbar, FrameworkElement badge, int width, double scale)
+        {
+            var image = new RenderTargetBitmap((int)Math.Ceiling(toolbar.ActualWidth * scale),
+                (int)Math.Ceiling(toolbar.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            image.Render(toolbar);
+            Point origin = badge.TranslatePoint(new Point(), toolbar);
+            var crop = new Int32Rect((int)Math.Floor(origin.X * scale), (int)Math.Floor(origin.Y * scale),
+                (int)Math.Ceiling(badge.ActualWidth * scale), (int)Math.Ceiling(badge.ActualHeight * scale));
+            var pixels = new byte[crop.Width * crop.Height * 4];
+            image.CopyPixels(crop, pixels, crop.Width * 4, 0);
+            Rect ring = Rect.Empty, ink = Rect.Empty;
+            for (int y = 0; y < crop.Height; y++) {
+                for (int x = 0; x < crop.Width; x++) {
+                    byte red = pixels[(y * crop.Width + x) * 4 + 2];
+                    if (red >= 65) ring.Union(new Point(x, y)); // Brighter than the toolbar and circle fill.
+                    if (red >= 175) ink.Union(new Point(x, y)); // Brighter than the ring.
+                }
+            }
+            if (ink.IsEmpty || !ring.Contains(ink) ||
+                Math.Abs((ink.Left - ring.Left) - (ring.Right - ink.Right)) > 1 ||
+                Math.Abs((ink.Top - ring.Top) - (ring.Bottom - ink.Bottom)) > 1)
+                throw new InvalidOperationException("Uneven rendered pen badge at " + width + " on " + scale * 100 + "%");
+        }
         private static void VerifyMonitors(Studio studio, IntPtr overlayHandle)
         {
             var screens = System.Windows.Forms.Screen.AllScreens;
@@ -407,6 +464,7 @@ namespace Wordsmith
                 double scale = Desktop.MonitorScale(new Point(area.Left, area.Top));
                 Check(Desktop.WorkArea(origin).Left == area.Left && VisualTreeHelper.GetDpi(rail).DpiScaleX == scale,
                     "Toolbar renders at " + scale * 100 + "% on " + screen.DeviceName);
+                VerifyPenSizeBadge(studio, scale);
                 Click(FindButton(rail, "Pen size"));
                 var option = PopupButton("Medium");
                 var menuPoint = option.PointToScreen(new Point());

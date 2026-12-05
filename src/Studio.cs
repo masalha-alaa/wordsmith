@@ -129,7 +129,7 @@ namespace Wordsmith
         {
             if (Tool != Tool.Pen || !Visible || capturing) return false;
             int width = wheel.Apply(Prefs.Width, delta);
-            if (width != Prefs.Width) { Prefs.Width = width; Overlay.Redraw(); Rail.Refresh(); }
+            if (width != Prefs.Width) { Prefs.Width = width; Overlay.Redraw(); Rail.RefreshPenWidth(); }
             return true;
         }
         internal IntPtr WheelMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)

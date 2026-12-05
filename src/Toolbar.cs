@@ -14,6 +14,7 @@ namespace Wordsmith
     internal sealed class Toolbar : Window
     {
         private readonly Studio studio;
+        private readonly PenSizeBadge penSizeBadge = new PenSizeBadge { IsHitTestVisible = false };
         private readonly Border folding = new Border { ClipToBounds = true };
         private bool expanded = true;
         private readonly StackPanel rail = new StackPanel(), tools = new StackPanel(), colors = new StackPanel();
@@ -151,6 +152,10 @@ namespace Wordsmith
         private void Row(Panel parent, string id)
         {
             var b = Theme.Button(null, id, Brushes.Transparent);
+            if (id == CommandIds.Size) {
+                b.Content = penSizeBadge;
+                System.Windows.Automation.AutomationProperties.SetName(b, UiText.PenSize);
+            }
             b.Width = ToolbarLayout.ButtonWidth;
             b.Height = id == CommandIds.Palette ? ToolbarLayout.SwatchButtonHeight : ToolbarLayout.ButtonHeight;
             b.Margin = ToolbarLayout.ButtonMargin;
@@ -198,9 +203,16 @@ namespace Wordsmith
                 default: return false;
             }
         }
+        internal void RefreshPenWidth()
+        {
+            penSizeBadge.SetPenWidth(studio.Prefs.Width);
+            System.Windows.Automation.AutomationProperties.SetItemStatus(buttons[CommandIds.Size], studio.Prefs.Width + UiText.PixelSuffix);
+            flyoutPanels.Remove(CommandIds.Size);
+        }
         internal void Refresh()
         {
             flyoutPanels.Clear();
+            RefreshPenWidth();
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: pointer = studio.Tool; break;
                 case Tool.Pen: case Tool.Marker: case Tool.Text: pen = studio.Tool; break;
@@ -209,14 +221,12 @@ namespace Wordsmith
             if (studio.Board != Board.Desktop) board = studio.Board;
             SetExpanded(studio.Visible);
             foreach (var pair in buttons) {
+                if (pair.Key == CommandIds.Size) continue;
                 string id = pair.Key, command = Command(id);
                 string name = Studio.TitleOf(command);
                 bool active = Active(id);
                 var grid = new Grid();
-                if (id == CommandIds.Size) {
-                    var label = Theme.Label(studio.Prefs.Width.ToString()+UiText.PixelSuffix, AppFonts.PenWidthReadout, ThemeColors.Muted, true);
-                    label.HorizontalAlignment = HorizontalAlignment.Center; grid.Children.Add(label);
-                } else if (id == CommandIds.Palette) {
+                if (id == CommandIds.Palette) {
                     var swatch = Theme.Box(new SolidColorBrush(studio.InkColor), ToolbarLayout.SwatchRadius, 0);
                     swatch.Width = ToolbarLayout.SwatchWidth;
                     swatch.Height = ToolbarLayout.SwatchHeight;
