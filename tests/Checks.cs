@@ -12,6 +12,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using WpfMouse = System.Windows.Input.Mouse;
 
 namespace Wordsmith
 {
@@ -220,12 +221,12 @@ namespace Wordsmith
             double fullHeight = studio.Rail.ActualHeight;
             Click(eye);
             Check(folding.HasAnimatedProperties, "Collapsing animates the controls below the eye");
-            WaitForAnimation();
+            WaitForUi(Timing.CollapseDuration);
             Check(!palette.IsVisible && !FindButton(studio.Rail, "Quick color 1").IsVisible &&
                 eye.IsVisible && studio.Rail.ActualHeight < fullHeight, "Collapsed toolbar hides the palette and quick colors");
             Click(eye);
             Check(folding.HasAnimatedProperties, "Expanding animates the controls below the eye");
-            Click(eye); Click(eye); WaitForAnimation();
+            Click(eye); Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && Math.Abs(studio.Rail.ActualHeight-fullHeight) < 2, "Rapid toggles finish fully expanded");
             VerifyCustomColor(studio, false);
             VerifyCustomColor(studio, true);
@@ -238,10 +239,10 @@ namespace Wordsmith
             studio.Run("Undo"); studio.Document.Add(Draw(Tool.Line, new Point(), new Point(8,8), 2)); studio.Run("Redo");
             Check(studio.Document.Marks.Count == 2, "New drawing discards the redo history");
         }
-        private static void WaitForAnimation()
+        private static void WaitForUi(TimeSpan delay)
         {
             var frame = new DispatcherFrame();
-            var timer = new DispatcherTimer { Interval = Timing.CollapseDuration + TimeSpan.FromMilliseconds(200) };
+            var timer = new DispatcherTimer { Interval = delay + TimeSpan.FromMilliseconds(150) };
             timer.Tick += delegate { timer.Stop(); frame.Continue = false; };
             timer.Start(); Dispatcher.PushFrame(frame); Pump();
         }
@@ -317,6 +318,41 @@ namespace Wordsmith
             }
             return null;
         }
+        private static void VerifyHoverSwitch(Toolbar rail, double scale)
+        {
+            Button previous = null;
+            HwndSource original = null;
+            Rect bounds = Rect.Empty;
+            foreach (var row in new[] { "Pen", "Line", "Pen", "Line" }) {
+                var tool = FindButton(rail, row);
+                if (previous != null) {
+                    HoverEvent(previous, WpfMouse.MouseLeaveEvent);
+                    var eraser = FindButton(rail, "Eraser");
+                    HoverEvent(eraser, WpfMouse.MouseEnterEvent);
+                    HoverEvent(eraser, WpfMouse.MouseLeaveEvent);
+                }
+                HoverEvent(tool, WpfMouse.MouseEnterEvent);
+                previous = tool;
+                WaitForUi(Timing.HoverDelay);
+                var option = PopupButton(row == "Pen" ? "Highlighter" : "Ellipse");
+                Check(option != null, row + " hover shows its own options at " + scale * 100 + "%");
+                var source = (HwndSource)PresentationSource.FromVisual(option);
+                var root = (FrameworkElement)source.RootVisual;
+                var rect = new Rect(root.PointToScreen(new Point()), root.PointToScreen(new Point(root.ActualWidth, root.ActualHeight)));
+                if (original == null) { original = source; bounds = rect; }
+                Check(source == original && rect == bounds, "Hover switch keeps the same native popup position and size");
+            }
+            HoverEvent(previous, WpfMouse.MouseLeaveEvent);
+            var pen = FindButton(rail, "Pen");
+            HoverEvent(pen, WpfMouse.MouseEnterEvent);
+            HoverEvent(pen, WpfMouse.MouseLeaveEvent);
+            WaitForUi(Timing.DismissDelay);
+            Check(PopupButton("Highlighter") == null && PopupButton("Ellipse") == null, "Leaving cancels a pending hover and dismisses the old flyout");
+        }
+        private static void HoverEvent(Button tool, RoutedEvent hoverEvent)
+        {
+            tool.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0) { RoutedEvent = hoverEvent });
+        }
         private static void VerifyMonitors(Studio studio, IntPtr overlayHandle)
         {
             var screens = System.Windows.Forms.Screen.AllScreens;
@@ -358,6 +394,7 @@ namespace Wordsmith
                 Check(area.Contains((int)menuPoint.X, (int)menuPoint.Y) && menuPoint.X < origin.X &&
                     VisualTreeHelper.GetDpi(option).DpiScaleX == scale, "Menu opens beside toolbar at monitor DPI");
                 rail.HideFlyout();
+                VerifyHoverSwitch(rail, scale);
                 var dialogOrigin = dialog.PointToScreen(new Point());
                 Check(area.Contains((int)dialogOrigin.X, (int)dialogOrigin.Y) && VisualTreeHelper.GetDpi(dialog).DpiScaleX == scale,
                     "Settings opens on toolbar monitor at monitor DPI");

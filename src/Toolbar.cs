@@ -18,10 +18,13 @@ namespace Wordsmith
         private bool expanded = true;
         private readonly StackPanel rail = new StackPanel(), tools = new StackPanel(), colors = new StackPanel();
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
-        private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Right };
+        private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative };
         private readonly DispatcherTimer hover = new DispatcherTimer { Interval = Timing.HoverDelay };
         private readonly DispatcherTimer dismiss = new DispatcherTimer { Interval = Timing.DismissDelay };
         private string pending, opened;
+        private readonly Canvas flyoutSurface = new Canvas();
+        private Rect flyoutBounds;
+        private readonly Dictionary<string, Border> flyoutPanels = new Dictionary<string, Border>();
         private Tool pen = Defaults.DrawTool, shape = Defaults.ShapeTool, pointer = Defaults.PointerTool;
         private Board board = Defaults.BoardTool;
         private readonly Border panel;
@@ -69,10 +72,12 @@ namespace Wordsmith
             panel.Child = rail;
             view = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = panel };
             Content = view;
-            hover.Tick += delegate { hover.Stop(); if (pending != null && buttons[pending].IsMouseOver) ShowFlyout(pending); };
+            flyout.Child = flyoutSurface;
+            flyout.PlacementTarget = view;
+            hover.Tick += delegate { hover.Stop(); if (pending != null) ShowFlyout(pending); };
             dismiss.Tick += delegate {
                 dismiss.Stop();
-                if (opened != null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
+                if (opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
             };
             LocationChanged += delegate { HideFlyout(); };
             SourceInitialized += delegate { ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(studio.WheelMessage); };
@@ -146,9 +151,15 @@ namespace Wordsmith
             b.MouseEnter += delegate {
                 if (Group(id) && id != CommandIds.Menu && id != CommandIds.Palette) {
                     dismiss.Stop(); hover.Stop(); pending = id; hover.Start();
-                } else if (opened != id) HideFlyout();
+                } else if (opened != id) {
+                    hover.Stop(); pending = null;
+                    if (opened != null) dismiss.Start();
+                } else dismiss.Stop();
             };
-            b.MouseLeave += delegate { if (pending == id) hover.Stop(); dismiss.Start(); };
+            b.MouseLeave += delegate {
+                if (pending == id) { hover.Stop(); pending = null; }
+                if (pending == null) dismiss.Start();
+            };
             b.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 if (Group(id)) { ShowFlyout(id); e.Handled = true; }
             };
@@ -182,6 +193,7 @@ namespace Wordsmith
         }
         internal void Refresh()
         {
+            flyoutPanels.Clear();
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: pointer = studio.Tool; break;
                 case Tool.Pen: case Tool.Marker: case Tool.Text: pen = studio.Tool; break;
@@ -252,12 +264,49 @@ namespace Wordsmith
         internal void HideFlyout()
         {
             hover.Stop(); dismiss.Stop(); pending = null; opened = null; flyout.IsOpen = false;
+            flyoutPanels.Clear();
         }
         private void ShowFlyout(string id)
         {
             hover.Stop(); dismiss.Stop(); pending = null;
             if (opened == id && flyout.IsOpen) return;
+            var panel = MeasuredFlyout(id);
+            var bounds = PanelBounds(id, panel);
+            if (!flyout.IsOpen) {
+                // Keep one layered window stationary for the hover session. Moving a live
+                // popup before WPF has painted its new child can flash its previous image.
+                flyoutBounds = bounds;
+                foreach (var tool in buttons.Keys) {
+                    if (tool != id && Group(tool))
+                        flyoutBounds.Union(PanelBounds(tool, MeasuredFlyout(tool)));
+                }
+                flyoutSurface.Width = flyoutBounds.Width;
+                flyoutSurface.Height = flyoutBounds.Height;
+                flyout.HorizontalOffset = flyoutBounds.Left;
+                flyout.VerticalOffset = flyoutBounds.Top;
+            }
             opened = id;
+            Canvas.SetLeft(panel, bounds.Left - flyoutBounds.Left);
+            Canvas.SetTop(panel, bounds.Top - flyoutBounds.Top);
+            flyoutSurface.Children.Clear();
+            flyoutSurface.Children.Add(panel);
+            flyout.IsOpen = true;
+        }
+        private Rect PanelBounds(string id, Border panel)
+        {
+            Size size = panel.DesiredSize;
+            Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
+            Rect work = new Rect(view.PointFromScreen(pixels.TopLeft), view.PointFromScreen(pixels.BottomRight));
+            double x = view.ActualWidth + ToolbarLayout.FlyoutGap;
+            if (x + size.Width > work.Right) x = -ToolbarLayout.FlyoutGap - size.Width;
+            double y = buttons[id].TranslatePoint(new Point(), view).Y - ToolbarLayout.FlyoutTopOffset;
+            return new Rect(Desktop.Clamp(x, work.Left, work.Right - size.Width),
+                Desktop.Clamp(y, work.Top, work.Bottom - size.Height), size.Width, size.Height);
+        }
+        private Border MeasuredFlyout(string id)
+        {
+            Border existing;
+            if (flyoutPanels.TryGetValue(id, out existing)) return existing;
             var stack = new StackPanel();
             var header = Theme.Label(Studio.TitleOf(id), AppFonts.MenuHeading, ThemeColors.Muted, true);
             header.Margin = ToolbarLayout.FlyoutHeadingMargin; stack.Children.Add(header);
@@ -301,13 +350,13 @@ namespace Wordsmith
             wrap.BorderBrush = ThemeColors.Edge;
             wrap.BorderThickness = ControlLayout.Border;
             wrap.Child = stack;
-            wrap.MouseEnter += delegate { dismiss.Stop(); }; wrap.MouseLeave += delegate { dismiss.Start(); };
+            wrap.MouseEnter += delegate { dismiss.Stop(); };
+            wrap.MouseLeave += delegate { if (opened == id && pending == null) dismiss.Start(); };
             wrap.PreviewMouseWheel += RailWheel;
-            double y = buttons[id].TranslatePoint(new Point(), view).Y - ToolbarLayout.FlyoutTopOffset;
-            flyout.PlacementTarget = view;
-            flyout.PlacementRectangle = new Rect(-ToolbarLayout.FlyoutGap, y,
-                view.ActualWidth + 2 * ToolbarLayout.FlyoutGap, 0);
-            flyout.Child = wrap; flyout.IsOpen = true;
+            VisualTreeHelper.SetRootDpi(wrap, VisualTreeHelper.GetDpi(view));
+            wrap.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            flyoutPanels.Add(id, wrap);
+            return wrap;
         }
         private void Options(Panel stack, params string[] commands)
         {
