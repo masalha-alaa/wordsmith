@@ -12,6 +12,10 @@ namespace Wordsmith
         private readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
         private readonly StackPanel body = new StackPanel { Margin = DetailsLayout.BodyMargin };
         private readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        private Button recording;
+        private string editingCommand;
+        private TextBlock editFeedback;
+        private TextBlock shortcutStatus;
         internal Details(Studio studio, string page)
         {
             this.studio = studio;
@@ -37,7 +41,9 @@ namespace Wordsmith
             var rule = new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge };
             DockPanel.SetDock(rule, Dock.Top); layout.Children.Add(rule);
             scroll.Content = body; layout.Children.Add(scroll);
-            PreviewKeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
+            PreviewKeyDown += ShortcutKeyDown;
+            Deactivated += delegate { StopRecording(); };
+            Closed += delegate { StopRecording(); };
             Select(page);
         }
         private void ShowNearRail()
@@ -54,6 +60,7 @@ namespace Wordsmith
         }
         internal void Select(string page)
         {
+            StopRecording();
             tabs.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
             foreach (string id in ToolPresets.DetailsTabs) {
                 string target = id;
@@ -79,16 +86,66 @@ namespace Wordsmith
                 Paragraph(HelpText.TextAndBoards);
                 Paragraph(HelpText.FadingAndCapture);
                 Heading(UiText.KeyboardShortcuts);
-                foreach (var b in Shortcuts.All) {
-                    var row = new DockPanel { Margin = DetailsLayout.ShortcutRowMargin };
-                    var key = Theme.Label(b.Gesture, AppFonts.Shortcut, ThemeColors.Mint); DockPanel.SetDock(key, Dock.Right); row.Children.Add(key);
-                    row.Children.Add(Theme.Label(b.Name, AppFonts.ShortcutLabel, ThemeColors.Ink)); body.Children.Add(row);
-                }
+                shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
+                shortcutStatus.TextWrapping = TextWrapping.Wrap;
+                body.Children.Add(shortcutStatus);
+                foreach (var b in studio.Bindings) ShortcutRow(b);
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
                 body.Children.Add(mark); Heading(AppInfo.Name);
                 Paragraph(AppInfo.DisplayVersion); Paragraph(HelpText.About);
+            }
+        }
+        private void ShortcutRow(Binding binding)
+        {
+            var row = new DockPanel { Margin = DetailsLayout.ShortcutRowMargin };
+            var label = Theme.Label(binding.Gesture, AppFonts.Shortcut, ThemeColors.Mint);
+            var button = Theme.Button(label, UiText.EditShortcutFor + binding.Name, ThemeColors.Surface);
+            var feedback = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
+            feedback.TextWrapping = TextWrapping.Wrap;
+            feedback.Visibility = Visibility.Collapsed;
+            button.Padding = DetailsLayout.TabPadding;
+            button.Click += delegate {
+                StopRecording();
+                editingCommand = binding.Command;
+                recording = button; editFeedback = feedback;
+                button.Focus();
+                label.Text = UiText.PressShortcut;
+                shortcutStatus.Text = UiText.CancelShortcut;
+                studio.RegisterKeys(true);
+            };
+            button.LostKeyboardFocus += delegate { if (recording == button) StopRecording(); };
+            DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
+            row.Children.Add(Theme.Label(binding.Name, AppFonts.ShortcutLabel, ThemeColors.Ink));
+            body.Children.Add(row); body.Children.Add(feedback);
+        }
+        private void StopRecording()
+        {
+            if (recording == null) return;
+            ((TextBlock)recording.Content).Text = studio.ShortcutHint(editingCommand);
+            editFeedback.Visibility = Visibility.Collapsed; editFeedback = null;
+            recording = null; editingCommand = null;
+            shortcutStatus.Text = UiText.EditShortcuts;
+            studio.RegisterKeys();
+        }
+        private void ShortcutKeyDown(object sender, KeyEventArgs e)
+        {
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (recording == null) {
+                if (key == Key.Escape) { e.Handled = true; Close(); }
+                return;
+            }
+            e.Handled = true;
+            if (key == Key.Escape) { StopRecording(); return; }
+            if (e.IsRepeat || key == Key.LeftCtrl || key == Key.RightCtrl || key == Key.LeftShift ||
+                key == Key.RightShift || key == Key.LeftAlt || key == Key.RightAlt || key == Key.LWin || key == Key.RWin) return;
+            string error = studio.ChangeShortcut(editingCommand, key, Keyboard.Modifiers);
+            if (error == null) StopRecording();
+            else {
+                editFeedback.Text = error;
+                editFeedback.Visibility = Visibility.Visible;
+                editFeedback.BringIntoView();
             }
         }
         private void Heading(string text)

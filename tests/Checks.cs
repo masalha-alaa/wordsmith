@@ -44,6 +44,7 @@ namespace Wordsmith
         [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
         private delegate bool EnumChild(IntPtr window, IntPtr parameter);
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumChild callback, IntPtr parameter);
+        [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
         private static int count;
         private static void Check(bool pass, string name)
         {
@@ -168,13 +169,112 @@ namespace Wordsmith
             Check(fading.Alpha(5) == 1 && fading.Alpha(6.6) > 0 && fading.Alpha(6.6) < 1 && fading.Alpha(7) == 0, "Fading stroke transitions to full transparency on schedule");
             studio.Document.Add(fading); studio.Document.Clear(); studio.Document.Undo(8);
             Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
+            VerifyToolbarChanges(studio);
             var dialog = new Details(studio, "Settings") { Owner = studio.Rail }; dialog.Show(); Pump();
+            CheckFocusFrame(FindButton(dialog, "Tooltips on"));
+            CheckFocusFrame(FindButton(dialog, "About"));
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             dialog.Select("Help"); Check(FindText(dialog, "Keyboard shortcuts"), "Help displays the recorded shortcuts");
+            VerifyShortcutEditor(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
             dialog.Close(); studio.Close(); Pump();
             Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
             GC.KeepAlive(app);
+        }
+        private static void CheckFocusFrame(Button button)
+        {
+            button.Focus(); button.UpdateLayout();
+            var border = (Border)button.Template.FindName(ControlLayout.ButtonFrame,button);
+            Check(border.BorderThickness == new Thickness(0), "No focus border on " + AutomationProperties.GetName(button));
+        }
+        private static void VerifyToolbarChanges(Studio studio)
+        {
+            studio.Run("Pen");
+            Click(FindButton(studio.Rail, "Pen"));
+            Check(PopupButton("Highlighter") != null, "Clicking a grouped tool opens its side window");
+            Click(PopupButton("Highlighter"));
+            Check(studio.Tool == Tool.Marker && PopupButton("Pen") != null, "Selecting a tool keeps its side window open");
+            Click(FindButton(studio.Rail, "Highlighter"));
+            Check(PopupButton("Pen") != null, "Clicking the selected tool keeps its side window open");
+            studio.Rail.HideFlyout();
+            CheckFocusFrame(FindButton(studio.Rail, "Highlighter"));
+            CheckFocusFrame(FindButton(studio.Rail, "Redo"));
+            var palette = FindButton(studio.Rail, "Ink colors");
+            var eye = FindButton(studio.Rail, "Ink visibility");
+            var colors = (Panel)palette.Parent;
+            var folding = (Border)((Panel)colors.Parent).Parent;
+            double fullHeight = studio.Rail.ActualHeight;
+            Click(eye);
+            Check(folding.HasAnimatedProperties, "Collapsing animates the controls below the eye");
+            WaitForAnimation();
+            Check(!palette.IsVisible && !FindButton(studio.Rail, "Quick color 1").IsVisible &&
+                eye.IsVisible && studio.Rail.ActualHeight < fullHeight, "Collapsed toolbar hides the palette and quick colors");
+            Click(eye);
+            Check(folding.HasAnimatedProperties, "Expanding animates the controls below the eye");
+            Click(eye); Click(eye); WaitForAnimation();
+            Check(palette.IsVisible && Math.Abs(studio.Rail.ActualHeight-fullHeight) < 2, "Rapid toggles finish fully expanded");
+            VerifyCustomColor(studio, false);
+            VerifyCustomColor(studio, true);
+            studio.Document.Clear();
+            studio.Document.Add(Draw(Tool.Pen, new Point(10,10), new Point(30,30), 4));
+            Click(FindButton(studio.Rail, "Undo")); Click(FindButton(studio.Rail, "Redo"));
+            Check(studio.Document.Marks.Count == 1, "Redo button restores an undone stroke");
+            studio.Run("Clear"); studio.Run("Undo"); studio.Run("Redo");
+            Check(studio.Document.Marks.Count == 0, "Redo reapplies Clear screen");
+            studio.Run("Undo"); studio.Document.Add(Draw(Tool.Line, new Point(), new Point(8,8), 2)); studio.Run("Redo");
+            Check(studio.Document.Marks.Count == 2, "New drawing discards the redo history");
+        }
+        private static void WaitForAnimation()
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = Timing.CollapseDuration + TimeSpan.FromMilliseconds(200) };
+            timer.Tick += delegate { timer.Stop(); frame.Continue = false; };
+            timer.Start(); Dispatcher.PushFrame(frame); Pump();
+        }
+        private static void VerifyCustomColor(Studio studio, bool cancel)
+        {
+            if (cancel) studio.SetColor("#7382AD");
+            Click(FindButton(studio.Rail, "Ink colors"));
+            bool submitted = false;
+            using (var timer = new System.Windows.Forms.Timer { Interval = 80 }) {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                timer.Tick += delegate {
+                    var dialog = FindWindow("#32770",null);
+                    if (dialog != IntPtr.Zero && GetDlgItem(dialog,706) != IntPtr.Zero) {
+                        SetText(GetDlgItem(dialog,706),0x000C,IntPtr.Zero,"17");
+                        SetText(GetDlgItem(dialog,707),0x000C,IntPtr.Zero,"34");
+                        SetText(GetDlgItem(dialog,708),0x000C,IntPtr.Zero,"51");
+                        PostMessage(dialog,0x0111,new IntPtr(cancel ? 2 : 1),IntPtr.Zero);
+                        submitted = true; timer.Stop();
+                    } else if (clock.Elapsed.TotalSeconds > 5) {
+                        var active = FindWindow("#32770",null);
+                        if (active != IntPtr.Zero) PostMessage(active,0x0010,IntPtr.Zero,IntPtr.Zero);
+                    }
+                };
+                timer.Start(); Click(PopupButton(UiText.CustomColor));
+            }
+            Check(submitted && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
+                cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
+        }
+        private static void VerifyShortcutEditor(Studio studio, Details dialog)
+        {
+            var button = FindButton(dialog, "Edit shortcut for Pen");
+            Click(button);
+            var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F9)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            button.RaiseEvent(input);
+            Check(studio.ShortcutHint("Pen") == "F9" && ((TextBlock)button.Content).Text == "F9", "Shortcut editor updates the binding and label");
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)serializer.Deserialize(file);
+                Check(saved.ShortcutOverrides.Any(o => o.Command == "Pen" && o.Key == Key.F9), "Shortcut edit persists to disk");
+            }
+            Check(studio.ChangeShortcut("Redo",Key.F9,ModifierKeys.None) != null &&
+                studio.ShortcutHint("Redo") == "Ctrl+Shift+Y", "Conflicting shortcut leaves the previous binding intact");
+            Click(button);
+            button.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.Escape)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Check(dialog.IsVisible && studio.ShortcutHint("Pen") == "F9", "Escape cancels shortcut recording without closing Help");
         }
         private static Mark Draw(Tool tool, Point from, Point to, int width)
         {

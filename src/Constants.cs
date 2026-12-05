@@ -78,7 +78,7 @@ namespace Wordsmith
             "#B61018", "#DE4441", "#8B005C", InkColors.Magenta, "#E8BD11", InkColors.Yellow, "#BA5007", "#E28223",
             "#FFFFFF", "#585D62", "#BAC3C5", InkColors.Black };
         internal static readonly string[] DrawingRows = new[] { CommandIds.Pointer, CommandIds.Fade, CommandIds.Draw, CommandIds.Shape, CommandIds.Eraser, CommandIds.Size };
-        internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
+        internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
         internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight };
         internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text };
         internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Arrow };
@@ -130,6 +130,7 @@ namespace Wordsmith
 
     internal static class Timing
     {
+        internal static readonly TimeSpan CollapseDuration = TimeSpan.FromMilliseconds(180);
         internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(180);
         internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(320);
         internal const int TooltipDelayMilliseconds = 600;
@@ -282,6 +283,7 @@ namespace Wordsmith
         internal const string Eraser = "Eraser";
         internal const string Size = "Size";
         internal const string Undo = "Undo";
+        internal const string Redo = "Redo";
         internal const string Clear = "Clear";
         internal const string Board = "Board";
         internal const string Desktop = "Desktop";
@@ -308,6 +310,7 @@ namespace Wordsmith
             new Binding(CommandIds.Marker, UiText.Highlighter, Key.D4),
             new Binding(CommandIds.Eraser, CommandIds.Eraser, Key.D5),
             new Binding(CommandIds.Undo, CommandIds.Undo, Key.D6),
+            new Binding(CommandIds.Redo, CommandIds.Redo, Key.Y),
             new Binding(CommandIds.Clear, UiText.ClearScreen, Key.D7),
             new Binding(CommandIds.Fade, UiText.FadingInk, Key.F),
             new Binding(CommandIds.Text, CommandIds.Text, Key.T),
@@ -329,7 +332,8 @@ namespace Wordsmith
     {
         internal const string Alt = "Alt";
         internal const string Control = "Ctrl";
-        internal const string ShiftJoiner = "+Shift+";
+        internal const string Shift = "Shift";
+        internal const string Windows = "Win";
         internal const string PrintScreen = "PrtSc";
     }
 
@@ -354,6 +358,7 @@ namespace Wordsmith
         internal const string ClearScreen = "Clear screen";
         internal const string TakeScreenshot = "Take screenshot";
         internal const string CloseToolbar = "Close toolbar";
+        internal const string CustomColor = "Custom color…";
         internal const string InkColors = "Ink colors";
         internal const string HelpAndShortcuts = "Help & shortcuts";
         internal const string ShowHideInk = "Show / hide ink";
@@ -366,6 +371,13 @@ namespace Wordsmith
         internal const string CopyToClipboard = "Copy to clipboard";
         internal const string Ink = "Ink";
         internal const string UsingTheToolbar = "Using the toolbar";
+        internal const string EditShortcuts = "Select a shortcut to change it.";
+        internal const string CancelShortcut = "Press a new shortcut, or Esc to cancel.";
+        internal const string PressShortcut = "Press keys…";
+        internal const string InvalidShortcut = "Include Ctrl, Alt, Shift, or Win, or use a function key.";
+        internal const string ReservedShortcut = "Windows or another app is using that shortcut.";
+        internal const string AssignedShortcut = "Already assigned to {0}.";
+        internal const string EditShortcutFor = "Edit shortcut for ";
         internal const string KeyboardShortcuts = "Keyboard shortcuts";
         internal const string OnSuffix = " on";
         internal const string OffSuffix = " off";
@@ -410,9 +422,6 @@ namespace Wordsmith
         internal const int PassThroughStyles = 0x20 | 0x08000000; // WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
         internal const int ExtendedStyleIndex = -20;
         internal const uint HotkeyNoRepeat = 0x4000u;
-        internal const uint HotkeyShift = 4u;
-        internal const uint HotkeyAlt = 1u;
-        internal const uint HotkeyControl = 2u;
         internal const int HotkeyMessage = 0x0312;
         internal const int MouseWheelMessage = 0x020A;
         internal const int HighWordShift = 16;
@@ -445,11 +454,12 @@ namespace Wordsmith
             {CommandIds.Rectangle,"M3,5 L21,5 L21,19 L3,19 Z"},
             {CommandIds.Arrow,"M4,20 L20,4 M11,4 L20,4 L20,13"},
             {CommandIds.Eraser,"M3,14 L13,4 Q14,3 15,4 L21,10 L11,20 L8,20 Z M8,9 L16,17 M10,20 L21,20"},
+            {CommandIds.Redo,"M15,5 L21,11 L15,16 M20,11 L10,11 Q3,11 3,19"},
             {CommandIds.Undo,"M9,5 L3,11 L9,16 M4,11 L14,11 Q21,11 21,19"},
             {CommandIds.Clear,"M4,6 L20,6 M9,6 L9,3 L15,3 L15,6 M6,7 L7,21 L17,21 L18,7 M10,10 L10.5,17 M14,10 L13.5,17"},
             {CommandIds.Board,"M3,4 L21,4 L21,16 L3,16 Z M9,17 L6,21 M15,17 L18,21 M6,7 L18,7"},
             {CommandIds.Camera,"M3,7 L8,7 L10,4 L14,4 L16,7 L21,7 L21,19 L3,19 Z M15.5,12.5 A3.5,3.5 0 1 1 8.5,12.5 A3.5,3.5 0 1 1 15.5,12.5"},
-            {CommandIds.Menu,"M4,6 L20,6 M4,12 L20,12 M4,18 L16,18"},
+            {CommandIds.Menu,"M4,12 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0 M11,12 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0 M18,12 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0"},
             {IconPaths.Check,"M4,12 L9,17 L20,6"}, {CommandIds.Close,"M6,6 L18,18 M18,6 L6,18"},
             {CommandIds.Settings,"M3,7 L9,7 M14,7 L21,7 M3,17 L13,17 M18,17 L21,17 M14,7 A2.5,2.5 0 1 1 9,7 A2.5,2.5 0 1 1 14,7 M18,17 A2.5,2.5 0 1 1 13,17 A2.5,2.5 0 1 1 18,17"},
             {CommandIds.Help,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M9,9 Q9,6 12,6 Q17,6 14,11 Q12,12 12,14 M12,17 L12,17.3"},

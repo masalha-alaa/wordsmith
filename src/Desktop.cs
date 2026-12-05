@@ -67,17 +67,24 @@ namespace Wordsmith
     {
         public readonly string Name, Command;
         public readonly Key Key;
-        public readonly bool Alt;
+        public readonly ModifierKeys Modifiers;
         public Binding(string command, string name, Key key, bool alt = false)
-        { Command = command; Name = name; Key = key; Alt = alt; }
-        public string Gesture { get { return (Alt ? ShortcutText.Alt : ShortcutText.Control) + ShortcutText.ShiftJoiner +
-            (Key >= Key.D0 && Key <= Key.D9 ? ((int)Key - (int)Key.D0).ToString() : Key == Key.Snapshot ? ShortcutText.PrintScreen : Key.ToString()); } }
-
-        public static string Hint(string command)
+            : this(command, name, key, ModifierKeys.Shift | (alt ? ModifierKeys.Alt : ModifierKeys.Control)) { }
+        public Binding(string command, string name, Key key, ModifierKeys modifiers)
+        { Command = command; Name = name; Key = key; Modifiers = modifiers; }
+        public string Gesture
         {
-            if (command == CommandIds.Cursor || command == CommandIds.Spotlight) command = CommandIds.PointerMode;
-            foreach (var binding in Shortcuts.All) if (binding.Command == command) return binding.Gesture;
-            return "";
+            get {
+                var parts = new System.Collections.Generic.List<string>();
+                if ((Modifiers & ModifierKeys.Control) != 0) parts.Add(ShortcutText.Control);
+                if ((Modifiers & ModifierKeys.Alt) != 0) parts.Add(ShortcutText.Alt);
+                if ((Modifiers & ModifierKeys.Shift) != 0) parts.Add(ShortcutText.Shift);
+                if ((Modifiers & ModifierKeys.Windows) != 0) parts.Add(ShortcutText.Windows);
+                string keyName = Key >= Key.D0 && Key <= Key.D9 ? ((int)Key - (int)Key.D0).ToString()
+                    : Key == Key.Snapshot ? ShortcutText.PrintScreen : new KeyConverter().ConvertToInvariantString(Key);
+                parts.Add(keyName);
+                return string.Join("+", parts.ToArray());
+            }
         }
     }
 }

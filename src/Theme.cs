@@ -51,7 +51,7 @@ namespace Wordsmith
             var button = new Button { Content = content, Background = normal, Foreground = ThemeColors.Ink,
                 BorderBrush = outlined ? ThemeColors.Edge : Brushes.Transparent,
                 BorderThickness = new Thickness(outlined ? ControlLayout.BorderWidth : 0), Cursor = System.Windows.Input.Cursors.Hand,
-                Padding = new Thickness(0), FocusVisualStyle = null };
+                Padding = new Thickness(0) };
             System.Windows.Automation.AutomationProperties.SetName(button, name);
             var frame = new FrameworkElementFactory(typeof(Border), ControlLayout.ButtonFrame);
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(ControlLayout.ButtonRadius));
@@ -65,10 +65,6 @@ namespace Wordsmith
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
             hover.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Hover, ControlLayout.ButtonFrame));
             template.Triggers.Add(hover);
-            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ThemeColors.Mint, ControlLayout.ButtonFrame));
-            focus.Setters.Add(new Setter(Border.BorderThicknessProperty, ControlLayout.Border, ControlLayout.ButtonFrame));
-            template.Triggers.Add(focus);
             button.Template = template;
             return button;
         }

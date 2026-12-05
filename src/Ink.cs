@@ -101,12 +101,13 @@ namespace Wordsmith
     {
         public readonly List<Mark> Marks = new List<Mark>();
         private readonly List<List<Mark>> undo = new List<List<Mark>>();
+        private readonly List<List<Mark>> redo = new List<List<Mark>>();
         private List<Mark> beforeErase;
-        public bool CanUndo { get { return undo.Count > 0; } }
         private void Record(List<Mark> before)
         {
             if (undo.Count >= InkSettings.UndoLimit) undo.RemoveAt(0);
             undo.Add(before);
+            redo.Clear();
         }
         public void Add(Mark mark)
         {
@@ -138,10 +139,20 @@ namespace Wordsmith
         }
         public void Undo(double now)
         {
-            if (!CanUndo) return;
+            Restore(undo, redo, now);
+        }
+        public void Redo(double now)
+        {
+            Restore(redo, undo, now);
+        }
+        private void Restore(List<List<Mark>> from, List<List<Mark>> to, double now)
+        {
+            if (from.Count == 0) return;
+            to.Add(new List<Mark>(Marks));
+            int last = from.Count - 1;
             Marks.Clear();
-            Marks.AddRange(undo[undo.Count-1].Where(m => m.Alpha(now) > 0));
-            undo.RemoveAt(undo.Count-1);
+            Marks.AddRange(from[last].Where(m => m.Alpha(now) > 0));
+            from.RemoveAt(last);
         }
         public void Draw(DrawingContext dc, double now)
         {

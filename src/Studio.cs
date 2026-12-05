@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
@@ -29,6 +30,7 @@ namespace Wordsmith
         private readonly Stopwatch clock = Stopwatch.StartNew();
         internal double Now { get { return clock.Elapsed.TotalSeconds; } }
         private readonly WheelSizer wheel = new WheelSizer();
+        internal readonly Binding[] Bindings;
         private HwndSource source;
         private readonly List<int> registered = new List<int>();
         internal readonly List<string> Unavailable = new List<string>();
@@ -38,6 +40,10 @@ namespace Wordsmith
         internal Studio(Preferences preferences)
         {
             Prefs = preferences;
+            Bindings = Shortcuts.All.Select(b => {
+                var custom = Prefs.ShortcutOverrides.Find(o => o != null && o.Command == b.Command);
+                return custom == null ? b : new Binding(b.Command, b.Name, custom.Key, custom.Modifiers);
+            }).ToArray();
             Overlay = new Overlay(this);
             Rail = new Toolbar(this);
         }
@@ -61,15 +67,44 @@ namespace Wordsmith
         {
             Rail.Dispatcher.BeginInvoke(new Action(delegate { if (!closing) { Overlay.FitDesktop(); Rail.KeepOnScreen(); } }));
         }
-        internal void RegisterKeys()
+        internal string ShortcutHint(string command)
         {
-            if (source == null) return;
+            if (command == CommandIds.Cursor || command == CommandIds.Spotlight) command = CommandIds.PointerMode;
+            var binding = Array.Find(Bindings, b => b.Command == command);
+            return binding == null ? "" : binding.Gesture;
+        }
+        internal string ChangeShortcut(string command, Key key, ModifierKeys modifiers)
+        {
+            int index = Array.FindIndex(Bindings, b => b.Command == command);
+            var old = Bindings[index];
+            if (modifiers == ModifierKeys.None && (key < Key.F1 || key > Key.F24))
+                return UiText.InvalidShortcut;
+            var duplicate = Array.Find(Bindings, b => b.Command != command && b.Key == key && b.Modifiers == modifiers);
+            if (duplicate != null) return string.Format(UiText.AssignedShortcut, duplicate.Name);
+            var next = new Binding(command, old.Name, key, modifiers);
+            Bindings[index] = next;
+            RegisterKeys();
+            if (Unavailable.Contains(next.Gesture)) {
+                Bindings[index] = old;
+                RegisterKeys(true);
+                return UiText.ReservedShortcut;
+            }
+            Prefs.ShortcutOverrides.RemoveAll(o => o.Command == command);
+            if (Shortcuts.All[index].Key != key || Shortcuts.All[index].Modifiers != modifiers)
+                Prefs.ShortcutOverrides.Add(new ShortcutOverride { Command = command, Key = key, Modifiers = modifiers });
+            Rail.Refresh();
+            SavePreferences();
+            return null;
+        }
+        internal void RegisterKeys(bool suspend = false)
+        {
+            if (source == null || source.IsDisposed) return;
             foreach (int id in registered) Desktop.UnregisterHotKey(source.Handle, id);
             registered.Clear(); Unavailable.Clear();
-            if (!Prefs.Shortcuts) return;
-            for (int i = 0; i < Shortcuts.All.Length; i++) {
-                var b = Shortcuts.All[i];
-                uint modifiers = WindowsApi.HotkeyNoRepeat | WindowsApi.HotkeyShift | (b.Alt ? WindowsApi.HotkeyAlt : WindowsApi.HotkeyControl);
+            if (suspend || !Prefs.Shortcuts) return;
+            for (int i = 0; i < Bindings.Length; i++) {
+                var b = Bindings[i];
+                uint modifiers = WindowsApi.HotkeyNoRepeat | (uint)b.Modifiers;
                 if (Desktop.RegisterHotKey(source.Handle, i+1, modifiers, (uint)KeyInterop.VirtualKeyFromKey(b.Key))) registered.Add(i+1);
                 else Unavailable.Add(b.Gesture);
             }
@@ -78,9 +113,9 @@ namespace Wordsmith
         {
             if (message == WindowsApi.HotkeyMessage) {
                 int index = wParam.ToInt32()-1;
-                if (index >= 0 && index < Shortcuts.All.Length) {
+                if (index >= 0 && index < Bindings.Length) {
                     handled = true;
-                    if (!capturing && (details == null || !details.IsActive)) Run(Shortcuts.All[index].Command);
+                    if (!capturing && (details == null || !details.IsActive)) Run(Bindings[index].Command);
                 }
             }
             return IntPtr.Zero;
@@ -104,7 +139,7 @@ namespace Wordsmith
             return IntPtr.Zero;
         }
         internal void SetColor(string hex) { Prefs.Color = hex; Rail.Refresh(); Overlay.Redraw(); }
-        internal void Run(string command)
+        internal void Run(string command, bool keepFlyout = false)
         {
             if (closing || capturing) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
@@ -121,6 +156,7 @@ namespace Wordsmith
                 case CommandIds.Visible: Visible = !Visible; break;
                 case CommandIds.Fade: Prefs.FadeEnabled = !Prefs.FadeEnabled; break;
                 case CommandIds.Undo: Document.Undo(Now); break;
+                case CommandIds.Redo: Document.Redo(Now); break;
                 case CommandIds.Clear: Document.Clear(); break;
                 case CommandIds.Desktop: Board = Board.Desktop; break;
                 case CommandIds.White: case CommandIds.Black:
@@ -130,7 +166,8 @@ namespace Wordsmith
                 case CommandIds.Help: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
                 case CommandIds.Close: Close(); return;
             }
-            Rail.HideFlyout(); Rail.Refresh(); Overlay.RefreshMode();
+            if (!keepFlyout) Rail.HideFlyout();
+            Rail.Refresh(); Overlay.RefreshMode();
             if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser))
                 Overlay.Activate();
             if (Rail.IsLoaded) Rail.KeepOnScreen();

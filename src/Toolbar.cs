@@ -5,14 +5,19 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Forms = System.Windows.Forms;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace Wordsmith
 {
-    internal sealed class Toolbar : Window
+    internal sealed class Toolbar : Window, Forms.IWin32Window
     {
+        IntPtr Forms.IWin32Window.Handle { get { return new System.Windows.Interop.WindowInteropHelper(this).Handle; } }
         private readonly Studio studio;
+        private readonly Border folding = new Border { ClipToBounds = true };
+        private bool expanded = true;
         private readonly StackPanel rail = new StackPanel(), tools = new StackPanel(), colors = new StackPanel();
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
         private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Right };
@@ -38,11 +43,11 @@ namespace Wordsmith
             rail.Children.Add(grip);
             Divider(rail);
             Row(rail, CommandIds.Visible);
-            rail.Children.Add(tools);
+            folding.Child = tools; rail.Children.Add(folding);
             foreach (string id in ToolPresets.DrawingRows) Row(tools, id);
             Divider(tools);
             foreach (string id in ToolPresets.ActionRows) Row(tools, id);
-            rail.Children.Add(colors); Divider(colors);
+            tools.Children.Add(colors); Divider(colors);
             var quick = new UniformGrid { Columns = ToolbarLayout.QuickColorColumns, Width = ToolbarLayout.QuickColorWidth,
                 Height = ToolbarLayout.QuickColorHeight, Margin = ToolbarLayout.QuickColorMargin };
             for (int i = 0; i < ToolPresets.Quick.Length; i++) {
@@ -50,8 +55,12 @@ namespace Wordsmith
                 var chip = ColorDot(ToolPresets.Quick[i], ToolbarLayout.QuickDotSize);
                 string cmd = CommandIds.Quick + i;
                 var button = Theme.Button(chip, UiText.QuickColorPrefix + (i+1), Brushes.Transparent);
-                Tip(button, UiText.QuickColorPrefix + (i+1), Binding.Hint(cmd));
+                Tip(button, UiText.QuickColorPrefix + (i+1), studio.ShortcutHint(cmd));
                 button.Click += delegate { HideFlyout(); studio.Run(CommandIds.Quick+slot); };
+                button.ToolTipOpening += delegate {
+                    var labels = (StackPanel)((ToolTip)button.ToolTip).Content;
+                    ((TextBlock)labels.Children[1]).Text = studio.ShortcutHint(cmd);
+                };
                 quick.Children.Add(button);
             }
             colors.Children.Add(quick);
@@ -147,8 +156,11 @@ namespace Wordsmith
             };
             b.Click += delegate {
                 if (id == CommandIds.Menu || id == CommandIds.Palette || id == CommandIds.Size) {
-                    if (opened == id && id != CommandIds.Size) HideFlyout(); else ShowFlyout(id);
-                } else { HideFlyout(); studio.Run(Command(id)); }
+                    ShowFlyout(id);
+                } else if (Group(id)) {
+                    studio.Run(Command(id), true);
+                    ShowFlyout(id);
+                } else studio.Run(Command(id));
             };
         }
         private string Command(string id)
@@ -179,7 +191,7 @@ namespace Wordsmith
                 case Tool.Line: case Tool.Arrow: case Tool.Rectangle: case Tool.Ellipse: shape = studio.Tool; break;
             }
             if (studio.Board != Board.Desktop) board = studio.Board;
-            tools.Visibility = studio.Visible ? Visibility.Visible : Visibility.Collapsed;
+            SetExpanded(studio.Visible);
             foreach (var pair in buttons) {
                 string id = pair.Key, command = Command(id);
                 string name = Studio.TitleOf(command);
@@ -206,11 +218,42 @@ namespace Wordsmith
                 }
                 pair.Value.Content = grid; pair.Value.Background = active ? ThemeColors.Active : Brushes.Transparent;
                 System.Windows.Automation.AutomationProperties.SetName(pair.Value, name);
-                if (pair.Value.ToolTip == null) Tip(pair.Value, name, Binding.Hint(command));
+                if (pair.Value.ToolTip == null) Tip(pair.Value, name, studio.ShortcutHint(command));
                 else {
                     var stack = (StackPanel)((ToolTip)pair.Value.ToolTip).Content;
                     ((TextBlock)stack.Children[0]).Text = name;
-                    if (stack.Children.Count > 1) ((TextBlock)stack.Children[1]).Text = Binding.Hint(command);
+                    if (stack.Children.Count > 1) ((TextBlock)stack.Children[1]).Text = studio.ShortcutHint(command);
+                }
+            }
+        }
+        private void SetExpanded(bool value)
+        {
+            if (expanded == value) return;
+            expanded = value;
+            double start = folding.ActualHeight;
+            folding.Visibility = Visibility.Visible;
+            folding.IsEnabled = value;
+            tools.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double end = value ? tools.DesiredSize.Height : 0;
+            var slide = new DoubleAnimation(start, end, Timing.CollapseDuration) {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+            };
+            slide.Completed += delegate {
+                if (expanded != value) return;
+                folding.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                folding.BeginAnimation(HeightProperty, null);
+                if (IsLoaded) KeepOnScreen();
+            };
+            folding.BeginAnimation(HeightProperty, slide);
+        }
+        private void PickCustomColor()
+        {
+            HideFlyout();
+            Color current = studio.InkColor;
+            using (var picker = new Forms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B) }) {
+                if (picker.ShowDialog(this) == Forms.DialogResult.OK) {
+                    var color = picker.Color;
+                    studio.SetColor(string.Format("#{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B));
                 }
             }
         }
@@ -220,7 +263,7 @@ namespace Wordsmith
         }
         private void ShowFlyout(string id)
         {
-            HideFlyout(); opened = id;
+            hover.Stop(); dismiss.Stop(); pending = null; opened = id;
             var stack = new StackPanel();
             var header = Theme.Label(Studio.TitleOf(id), AppFonts.MenuHeading, ThemeColors.Muted, true);
             header.Margin = ToolbarLayout.FlyoutHeadingMargin; stack.Children.Add(header);
@@ -250,10 +293,14 @@ namespace Wordsmith
                             studio.InkColor == Theme.ColorOf(color) ? ThemeColors.Active : Brushes.Transparent);
                         b.Width = ToolbarLayout.PaletteButtonWidth;
                         b.Height = ToolbarLayout.PaletteButtonHeight;
-                        b.Click += delegate { HideFlyout(); studio.SetColor(selected); };
+                        b.Click += delegate { studio.SetColor(selected); ShowFlyout(id); };
                         palette.Children.Add(b);
                     }
-                    stack.Children.Add(palette); break;
+                    stack.Children.Add(palette);
+                    var custom = Theme.Button(Theme.Label(UiText.CustomColor, AppFonts.MenuLabel, ThemeColors.Ink), UiText.CustomColor, Brushes.Transparent);
+                    custom.Height = ToolbarLayout.OptionHeight;
+                    custom.Click += delegate { PickCustomColor(); };
+                    stack.Children.Add(custom); break;
             }
             var wrap = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, ToolbarLayout.FlyoutPadding);
             wrap.BorderBrush = ThemeColors.Edge;
@@ -270,7 +317,7 @@ namespace Wordsmith
         private void Options(Panel stack, params string[] commands)
         {
             foreach (string cmd in commands)
-                Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString(), Binding.Hint(cmd));
+                Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString(), studio.ShortcutHint(cmd));
         }
         private void Option(Panel stack, string label, string command, bool selected, string hint)
         {
@@ -285,7 +332,12 @@ namespace Wordsmith
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);
             button.Height = ToolbarLayout.OptionHeight;
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;
-            button.Click += delegate { HideFlyout(); studio.Run(command); };
+            button.Click += delegate {
+                string group = opened;
+                if (group == null) return;
+                if (group == CommandIds.Menu) { HideFlyout(); studio.Run(command); }
+                else { studio.Run(command, true); ShowFlyout(group); }
+            };
             stack.Children.Add(button);
         }
     }

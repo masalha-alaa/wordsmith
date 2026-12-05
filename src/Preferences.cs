@@ -1,16 +1,26 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Windows.Input;
 using System.Xml.Serialization;
 using System.Windows.Media;
 
 namespace Wordsmith
 {
+    public sealed class ShortcutOverride
+    {
+        public string Command;
+        public Key Key;
+        public ModifierKeys Modifiers;
+    }
+
     public sealed class Preferences
     {
         public int Width = Defaults.PenWidth;
         public string Color = Defaults.InkColor;
         public int FadeIndex = Defaults.FadeIndex;
         public bool FadeEnabled = Defaults.FadeEnabled;
+        public List<ShortcutOverride> ShortcutOverrides = new List<ShortcutOverride>();
         public bool Shortcuts = Defaults.ShortcutsEnabled;
         public bool Tooltips = Defaults.TooltipsEnabled;
         public bool CopyCapture = Defaults.CopyCapture;

@@ -20,12 +20,14 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
-- Eraser removes touched marks. Undo reverses a drawing action, an eraser drag, or Clear screen.
+- Eraser removes touched marks. Undo reverses a drawing action, an eraser drag, or Clear screen. Redo reapplies the last undone action.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
-- Click a quick color or open the larger color swatch for the 16-color palette. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
+- Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
 - Use the menu for Settings, Help & shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
 
 ## Shortcuts
+
+Open **Help & shortcuts**, select a shortcut, and press the new key combination. Press Esc to cancel. The defaults are listed below.
 
 | Shortcut | Action |
 | --- | --- |
@@ -33,6 +35,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 | Ctrl+Shift+2 | Switch cursor mode |
 | Ctrl+Shift+3 / 4 / 5 | Pen / Highlighter / Eraser |
 | Ctrl+Shift+6 / 7 | Undo / Clear screen |
+| Ctrl+Shift+Y | Redo |
 | Ctrl+Shift+F / T | Fading ink / Text |
 | Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |
 | Ctrl+Shift+W / B | Whiteboard / Blackboard |
