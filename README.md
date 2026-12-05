@@ -1,0 +1,55 @@
+# Wordsmith
+
+Wordsmith is a portable Windows screen annotation app. Its floating charcoal toolbar stays above other apps while you draw, highlight, type, or switch back to the cursor. The mint nib at the top is the drag handle.
+
+## Run
+
+Open `build\Wordsmith.exe`. To build it from a fresh checkout, run this in PowerShell from the repository root:
+
+```powershell
+.\build.ps1
+.\build\Wordsmith.exe
+```
+
+The build uses the C# compiler included with .NET Framework 4.8 or later on Windows 10 and 11. The executable includes its icon and runs as a standard user. No NuGet packages are required.
+
+## Annotate
+
+- Select **Pen** and draw over the desktop. **Roll the mouse wheel up or down to change the pen width** from 1 to 64 px. The toolbar shows the current width. Click the size readout for five presets.
+- Hover or right-click a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
+- With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
+- Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.
+- Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
+- Eraser removes touched marks. Undo reverses a drawing action, an eraser drag, or Clear screen.
+- Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
+- Click a quick color or open the larger color swatch for the 16-color palette. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
+- Use the menu for Settings, Help & shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
+
+## Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Shift+1 | Hide or show ink |
+| Ctrl+Shift+2 | Switch cursor mode |
+| Ctrl+Shift+3 / 4 / 5 | Pen / Highlighter / Eraser |
+| Ctrl+Shift+6 / 7 | Undo / Clear screen |
+| Ctrl+Shift+F / T | Fading ink / Text |
+| Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |
+| Ctrl+Shift+W / B | Whiteboard / Blackboard |
+| Ctrl+Shift+Print Screen | Take screenshot |
+| Alt+Shift+1 through 4 | Quick colors |
+
+Settings lists any global shortcuts another program has already claimed. All tools are available directly from the toolbar.
+
+## Verify
+
+Run `.\build.ps1 -Test` to compile the executable and run the Windows integration checks. The capture check reads one pixel on the active display. The UI checks open real windows on a private desktop, exercise native input and rendering, and write verification images and a test preferences file under `build\`.
+
+<details>
+<summary>Custom app icon</summary>
+
+The built-in image generator produced the artwork in `assets/Wordsmith.ico`. The icon contains nine sizes from 16 to 256 pixels. Generation prompt:
+
+> Design a custom Windows application icon for Wordsmith, a dark desktop drawing and screen annotation tool. A single bold sculpted folded pen nib in frosted pale mint and vivid jade, one short curving ink stroke, on a rounded midnight graphite app tile. Elegant flat geometric silhouette, subtle depth, very high contrast at 16 pixels, centered and filling the square with minimal outer padding, no lettering. Transparent outside the tile.
+
+</details>

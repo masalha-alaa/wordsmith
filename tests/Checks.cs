@@ -1,0 +1,284 @@
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Wordsmith
+{
+    internal static class Checks
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr attributes);
+        [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct StartupInfo
+        {
+            public int Size; public string Reserved, Desktop, Title;
+            public int X, Y, Width, Height, CharsX, CharsY, Color, Flags;
+            public short Show, Bytes; public IntPtr Reserved2, Input, Output, Error;
+        }
+        [StructLayout(LayoutKind.Sequential)] private struct ProcessInfo { public IntPtr Process, Thread; public uint ProcessId, ThreadId; }
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        private static extern bool CreateProcess(string app, System.Text.StringBuilder command, IntPtr processSecurity, IntPtr threadSecurity,
+            bool inherit, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInfo info);
+        [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr handle, uint timeout);
+        [DllImport("kernel32.dll")] private static extern bool GetExitCodeProcess(IntPtr process, out int code);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] private static extern IntPtr SetText(IntPtr handle, int msg, IntPtr w, string text);
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr FindWindow(string className, string title);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int length);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
+        private delegate bool EnumChild(IntPtr window, IntPtr parameter);
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumChild callback, IntPtr parameter);
+        private static int count;
+        private static void Check(bool pass, string name)
+        {
+            if (!pass) throw new InvalidOperationException(name);
+            count++; Console.WriteLine("PASS  " + name);
+        }
+        [STAThread] private static int Main(string[] args)
+        {
+            try {
+                // Exercise real windows on a private, non-input desktop without taking over the user's screen or keyboard.
+                if (args.Length == 0) return OnPrivateDesktop();
+                Run();
+                Console.WriteLine(count + " checks passed.");
+                return 0;
+            } catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+        }
+        private static int OnPrivateDesktop()
+        {
+            var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            var pixel = Studio.DesktopPixels(new System.Drawing.Rectangle(screen.Left, screen.Top, 1, 1));
+            Check(pixel.PixelWidth == 1, "Windows desktop capture reads a pixel on the active display");
+            string name = "WordsmithTests-"+Guid.NewGuid().ToString("N");
+            IntPtr desktop = CreateDesktop(name, IntPtr.Zero, IntPtr.Zero, 0, 0x01FF, IntPtr.Zero);
+            if (desktop == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Desktop = name, Flags = 0x100,
+                    Input = GetStdHandle(-10), Output = GetStdHandle(-11), Error = GetStdHandle(-12) };
+                string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                var command = new System.Text.StringBuilder("\"" + exe + "\" --private-desktop");
+                ProcessInfo child;
+                if (!CreateProcess(exe, command, IntPtr.Zero, IntPtr.Zero,true,0,IntPtr.Zero,null,ref startup,out child))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                try {
+                    WaitForSingleObject(child.Process, 0xffffffff);
+                    int code; GetExitCodeProcess(child.Process, out code); return code;
+                } finally { CloseHandle(child.Thread); CloseHandle(child.Process); }
+            } finally { CloseDesktop(desktop); }
+        }
+        private static void Run()
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var prefs = new Preferences { Shortcuts = false, StoragePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test-preferences.xml") };
+            var studio = new Studio(prefs);
+            studio.Start(); Pump();
+            IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
+            Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
+            Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            Save(Render(studio.Rail), "toolbar-check.png");
+            var penButton = FindButton(studio.Rail, "Pen");
+            penButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(studio.Tool == Tool.Pen && (GetWindowLong(hwnd,-20) & 0x20) == 0, "Pen button enables desktop ink input");
+            int startWidth = studio.Prefs.Width;
+            Wheel(hwnd, 60); Wheel(hwnd, 60);
+            Check(studio.Prefs.Width == startWidth+1, "Two high-resolution half-detents increase Pen by one pixel");
+            Wheel(hwnd,-240);
+            Check(studio.Prefs.Width == startWidth-1, "Reverse wheel detents decrease Pen by two pixels");
+            studio.Wheel(120*100); Check(studio.Prefs.Width == 64, "Maximum pen width is 64 px");
+            studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
+            Click(FindButton(studio.Rail, "Pen size"));
+            Click(PopupButton("Medium"));
+            Check(studio.Prefs.Width == 8, "Size flyout selects its medium preset");
+            Wheel(hwnd,120);
+            Mouse(hwnd, 0x0200, 0, 30, 30); Mouse(hwnd, 0x0201, 1, 30, 30);
+            Mouse(hwnd, 0x0200, 1, 50, 30); Mouse(hwnd, 0x0202, 0, 60, 30);
+            Check(studio.Document.Marks.Count == 1 && studio.Document.Marks[0].Width == 9 && studio.Document.Marks[0].Points.Count >= 2,
+                "Native mouse drag commits a stroke at the wheel-selected width");
+            studio.Run("Eraser"); Mouse(hwnd,0x0200,0,30,30); Mouse(hwnd,0x0201,1,30,30); Mouse(hwnd,0x0202,0,30,30);
+            Check(studio.Document.Marks.Count == 0, "Eraser removes the stroke through the live overlay");
+            studio.Run("Undo");
+            studio.Run("Undo");
+            studio.Run("Text"); Mouse(hwnd,0x0200,0,25,25); Mouse(hwnd,0x0201,1,25,25); Mouse(hwnd,0x0202,0,25,25);
+            var edit = Keyboard.FocusedElement as TextBox;
+            Check(edit != null, "Text tool opens the inline editor on click");
+            edit.Text = "Live note"; studio.Run("Pen");
+            Check(studio.Document.Marks.Last().Caption == "Live note", "Changing tools commits the text in place");
+            studio.Run("Undo"); studio.Run("Size8");
+            Click(FindButton(studio.Rail, "Ink colors")); Click(PopupButton("#E28223"));
+            Check(studio.InkColor == Theme.ColorOf("#E28223"), "Palette flyout changes the ink color");
+            var stroke = Draw(Tool.Pen, new Point(10,10), new Point(50,10), 8);
+            studio.Document.Add(stroke);
+            studio.Run("Marker");
+            Check(!studio.Wheel(120) && studio.Prefs.Width == 8, "Highlighter leaves the wheel unhandled");
+            studio.Run("Quick2");
+            Check(studio.InkColor == Theme.ColorOf(Studio.Quick[2]), "Recorded quick-color command selects magenta");
+            studio.Run("Fade3"); Check(studio.Prefs.FadeEnabled && studio.Prefs.FadeIndex == 3, "Very long fading-ink preset");
+            studio.Run("FadeOff");
+            var paper = NewFrame();
+            var composite = studio.Compose(paper,96,96);
+            Check(Pixel(composite,30,10)[2] == 255 && Pixel(composite,30,10)[1] == 0, "Screenshot composition includes opaque red pen ink");
+            studio.Run("Visible"); Check(studio.Overlay.Passive && studio.Document.Marks.Count == 1, "Hiding ink preserves strokes and passes input through");
+            Check(Pixel(studio.Compose(paper,96,96),30,10)[2] == 23, "Hidden ink is absent from screenshots");
+            studio.Run("Visible");
+            studio.Run("White"); Check(Pixel(studio.Compose(paper,96,96),2,2)[0] == 255, "Whiteboard appears in the capture");
+            VerifyCapture(studio);
+            studio.Run("Black"); Check(Pixel(studio.Compose(paper,96,96),2,2)[2] == 18, "Blackboard appears in the capture");
+            studio.Run("Black"); Check(studio.Board == Board.Desktop, "Choosing the active board returns to desktop");
+            studio.Run("Spotlight"); Check(studio.Overlay.Passive, "Highlighted cursor keeps desktop interaction available");
+            studio.Run("Clear"); studio.Run("Undo"); Check(studio.Document.Marks.Count == 1, "Undo restores cleared ink");
+            var marker = Draw(Tool.Marker, new Point(10,40), new Point(50,40), 12);
+            studio.Document.Add(marker);
+            byte[] pixel = Pixel(studio.Compose(paper,96,96),30,40);
+            Check(pixel[2] > 75 && pixel[2] < 150, "Highlighter blends with content underneath");
+            var multiline = Draw(Tool.Text, new Point(3,3), new Point(3,3), 4);
+            multiline.Caption = "Ink\nText";
+            studio.Document.Add(multiline);
+            Check(multiline.Intersects(new RectangleGeometry(new Rect(0,22,55,50))), "Multiline text produces erasable glyph geometry");
+            studio.Document.Clear();
+            foreach (var tool in new[] { Tool.Pen, Tool.Marker, Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse }) {
+                var mark = Draw(tool, new Point(10,10), new Point(45,45), 3);
+                var doc = new InkDocument(); doc.Add(mark);
+                if (tool == Tool.Rectangle || tool == Tool.Ellipse) {
+                    doc.Erase(new Point(27,27),new Point(27,27),1);
+                    Check(doc.Marks.Count == 1, tool+" keeps its hollow center");
+                }
+                doc.Erase(new Point(0,27), new Point(60,27),2); doc.EndErase();
+                Check(doc.Marks.Count == 0, "Swept eraser hits "+tool);
+                doc.Undo(0); Check(doc.Marks.Count == 1, "Undo restores "+tool);
+            }
+            var fading = Draw(Tool.Line, new Point(2,2),new Point(20,20),4); fading.CompletedAt = 5; fading.Lifetime = 2;
+            Check(fading.Alpha(5) == 1 && fading.Alpha(6.6) > 0 && fading.Alpha(6.6) < 1 && fading.Alpha(7) == 0, "Fading stroke transitions to full transparency on schedule");
+            studio.Document.Add(fading); studio.Document.Clear(); studio.Document.Undo(8);
+            Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
+            var dialog = new Details(studio, "Settings") { Owner = studio.Rail }; dialog.Show(); Pump();
+            Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
+            dialog.Select("Help"); Check(FindText(dialog, "Keyboard shortcuts"), "Help displays the recorded shortcuts");
+            dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
+            dialog.Close(); studio.Close(); Pump();
+            Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
+            GC.KeepAlive(app);
+        }
+        private static Mark Draw(Tool tool, Point from, Point to, int width)
+        {
+            var mark = new Mark { Tool = tool, Color = Colors.Red, Width = width }; mark.Move(from); mark.Move(to); return mark;
+        }
+        private static void Pump()
+        {
+            Dispatcher.CurrentDispatcher.Invoke(new Action(delegate {}), DispatcherPriority.ApplicationIdle);
+        }
+        private static void Click(Button b)
+        {
+            if (b == null) throw new InvalidOperationException("Expected a visible button");
+            b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump();
+        }
+        private static Button PopupButton(string name)
+        {
+            foreach (HwndSource source in PresentationSource.CurrentSources) {
+                if (source.RootVisual == null || source.RootVisual is Window) continue;
+                var b = FindButton(source.RootVisual, name); if (b != null) return b;
+            }
+            return null;
+        }
+        private static void VerifyCapture(Studio studio)
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "capture-"+Guid.NewGuid().ToString("N")+".png");
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            var clock = System.Diagnostics.Stopwatch.StartNew(); bool submitted = false;
+            timer.Tick += delegate {
+                IntPtr dialog = FindWindow("#32770", "Save annotated screenshot");
+                if (!submitted && dialog != IntPtr.Zero) {
+                    EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
+                        var name = new System.Text.StringBuilder(32); GetClassName(child,name,32);
+                        if (name.ToString() != "Edit") return true;
+                        SetText(child,0x000C,IntPtr.Zero,path);
+                        PostMessage(dialog,0x0111,new IntPtr(1),IntPtr.Zero);
+                        submitted = true; return false;
+                    },IntPtr.Zero);
+                }
+                IntPtr error = FindWindow("#32770","Wordsmith screenshot");
+                if (error != IntPtr.Zero) {
+                    EnumChildWindows(error, delegate(IntPtr child, IntPtr unused) {
+                        var text = new System.Text.StringBuilder(256); GetWindowText(child,text,256);
+                        if (text.Length > 0) Console.Error.WriteLine(text); return true;
+                    },IntPtr.Zero);
+                    PostMessage(error,0x0010,IntPtr.Zero,IntPtr.Zero); frame.Continue = false;
+                }
+                if (File.Exists(path)) frame.Continue = false;
+                if (clock.Elapsed.TotalSeconds > 12) {
+                    if (dialog != IntPtr.Zero) PostMessage(dialog,0x0010,IntPtr.Zero,IntPtr.Zero);
+                    frame.Continue = false;
+                }
+            };
+            timer.Start(); studio.Rail.Dispatcher.BeginInvoke(new Action(delegate { studio.Run("Camera"); }));
+            Dispatcher.PushFrame(frame); timer.Stop();
+            Check(File.Exists(path), "Camera saves a board PNG through the Windows file dialog");
+            using (var stream = File.OpenRead(path)) {
+                var saved = new PngBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames[0];
+                var image = new FormatConvertedBitmap(saved,PixelFormats.Bgra32,null,0);
+                Check(Pixel(image,2,2)[0] == 255 && image.PixelWidth == System.Windows.Forms.SystemInformation.VirtualScreen.Width,
+                    "Saved screenshot contains the board at native desktop resolution");
+            }
+            File.Delete(path);
+        }
+        private static void Wheel(IntPtr hwnd, short delta)
+        {
+            SendMessage(hwnd, 0x020A, new IntPtr(delta << 16), new IntPtr(30 | (30 << 16))); Pump();
+        }
+        private static void Mouse(IntPtr hwnd, int message, int flags, int x, int y)
+        {
+            SendMessage(hwnd, message, new IntPtr(flags), new IntPtr(x | (y << 16))); Pump();
+        }
+        private static BitmapSource NewFrame()
+        {
+            byte[] data = Enumerable.Repeat((byte)23, 80*80*3).ToArray();
+            return BitmapSource.Create(80,80,96,96,PixelFormats.Bgr24,null,data,80*3);
+        }
+        private static byte[] Pixel(BitmapSource bmp, int x, int y)
+        {
+            byte[] value = new byte[4]; bmp.CopyPixels(new Int32Rect(x,y,1,1), value, 4, 0); return value;
+        }
+        private static BitmapSource Render(FrameworkElement element)
+        {
+            var bmp = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth),(int)Math.Ceiling(element.ActualHeight),96,96,PixelFormats.Pbgra32);
+            bmp.Render(element); return bmp;
+        }
+        private static void Save(BitmapSource image, string name)
+        {
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image));
+            using (var file = File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name))) png.Save(file);
+        }
+        private static Button FindButton(DependencyObject node, string name)
+        {
+            var b = node as Button;
+            if (b != null && AutomationProperties.GetName(b) == name) return b;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                var child = FindButton(VisualTreeHelper.GetChild(node,i), name); if (child != null) return child;
+            }
+            return null;
+        }
+        private static bool FindText(DependencyObject node, string text)
+        {
+            var label = node as TextBlock;
+            if (label != null && label.Text == text) return true;
+            for (int i=0; i<VisualTreeHelper.GetChildrenCount(node); i++) if (FindText(VisualTreeHelper.GetChild(node,i),text)) return true;
+            return false;
+        }
+    }
+}

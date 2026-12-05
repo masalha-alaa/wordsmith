@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+
+namespace Wordsmith
+{
+    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser }
+    internal enum Board { Desktop, White, Black }
+
+    internal sealed class Mark
+    {
+        public Tool Tool;
+        public Color Color;
+        public double Width;
+        public readonly List<Point> Points = new List<Point>();
+        public string Caption;
+        public double CompletedAt;
+        public double Lifetime;
+        private Geometry geometry;
+        private bool filled;
+
+        public void Move(Point point)
+        {
+            if (Tool == Tool.Pen || Tool == Tool.Marker || Points.Count < 2) Points.Add(point);
+            else Points[1] = point;
+            geometry = null;
+        }
+
+        public double Alpha(double time)
+        {
+            if (Lifetime <= 0) return 1;
+            double remaining = Lifetime - (time - CompletedAt);
+            return Math.Max(0, Math.Min(1, remaining / Math.Min(1.2, Lifetime * .4)));
+        }
+
+        private Geometry Outline()
+        {
+            if (geometry != null) return geometry;
+            Point start = Points[0], end = Points[Points.Count - 1];
+            filled = false;
+            if (Tool == Tool.Text) {
+                var text = new FormattedText(Caption ?? "", System.Globalization.CultureInfo.CurrentUICulture,
+                    FlowDirection.LeftToRight, Theme.TextFace, FontSize(Width), Brushes.White, 1.0);
+                geometry = text.BuildGeometry(start);
+                filled = true;
+            } else if (Points.Count == 1 || (Points.Count == 2 && start == end)) {
+                geometry = new EllipseGeometry(start, Width / 2, Width / 2);
+                filled = true;
+            } else if (Tool == Tool.Rectangle) geometry = new RectangleGeometry(new Rect(start, end));
+            else if (Tool == Tool.Ellipse) geometry = new EllipseGeometry(new Rect(start, end));
+            else {
+                var path = new StreamGeometry();
+                using (var ctx = path.Open()) {
+                    ctx.BeginFigure(start, false, false);
+                    for (int i = 1; i < Points.Count; i++) ctx.LineTo(Points[i], true, true);
+                    if (Tool == Tool.Arrow && (end-start).Length > .1) {
+                        Vector direction = start-end;
+                        double length = Math.Min(direction.Length * .55, Math.Max(12, Width * 3.2));
+                        direction.Normalize();
+                        Vector wing = new Vector(-direction.Y, direction.X) * length * .54;
+                        Point basePoint = end + direction * length;
+                        ctx.BeginFigure(basePoint + wing, false, false);
+                        ctx.LineTo(end, true, true);
+                        ctx.LineTo(basePoint - wing, true, true);
+                    }
+                }
+                geometry = path;
+            }
+            geometry.Freeze();
+            return geometry;
+        }
+
+        public static double FontSize(double width) { return Math.Min(160, 14 + width * 2); }
+        private Pen Stroke(Brush brush)
+        {
+            return new Pen(brush, Width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        }
+        public void Draw(DrawingContext dc, double time)
+        {
+            double alpha = Alpha(time) * (Tool == Tool.Marker ? .38 : 1);
+            if (alpha <= 0 || Points.Count == 0) return;
+            var brush = new SolidColorBrush(Color) { Opacity = alpha };
+            Geometry path = Outline();
+            dc.DrawGeometry(filled ? brush : null, filled ? null : Stroke(brush), path);
+        }
+        public bool Intersects(Geometry sweep)
+        {
+            Geometry path = Outline();
+            var bounds = path.Bounds;
+            bounds.Inflate(Width, Width);
+            if (!bounds.IntersectsWith(sweep.Bounds)) return false;
+            return (filled ? path : path.GetWidenedPathGeometry(Stroke(Brushes.Black)))
+                .FillContainsWithDetail(sweep) != IntersectionDetail.Empty;
+        }
+    }
+
+    internal sealed class InkDocument
+    {
+        public readonly List<Mark> Marks = new List<Mark>();
+        private readonly List<List<Mark>> undo = new List<List<Mark>>();
+        private List<Mark> beforeErase;
+        public bool CanUndo { get { return undo.Count > 0; } }
+        private void Record(List<Mark> before)
+        {
+            if (undo.Count >= 100) undo.RemoveAt(0);
+            undo.Add(before);
+        }
+        public void Add(Mark mark)
+        {
+            Record(new List<Mark>(Marks));
+            Marks.Add(mark);
+        }
+        public void Erase(Point from, Point to, double radius)
+        {
+            Geometry sweep = from == to ? (Geometry)new EllipseGeometry(to, radius, radius) :
+                new LineGeometry(from, to).GetWidenedPathGeometry(new Pen(Brushes.Black, radius * 2) {
+                    StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+            for (int i = Marks.Count - 1; i >= 0; i--) {
+                if (!Marks[i].Intersects(sweep)) continue;
+                if (beforeErase == null) beforeErase = new List<Mark>(Marks);
+                Marks.RemoveAt(i);
+            }
+        }
+        public void EndErase()
+        {
+            if (beforeErase == null) return;
+            Record(beforeErase);
+            beforeErase = null;
+        }
+        public void Clear()
+        {
+            if (Marks.Count == 0) return;
+            Record(new List<Mark>(Marks));
+            Marks.Clear();
+        }
+        public void Undo(double now)
+        {
+            if (!CanUndo) return;
+            Marks.Clear();
+            Marks.AddRange(undo[undo.Count-1].Where(m => m.Alpha(now) > 0));
+            undo.RemoveAt(undo.Count-1);
+        }
+        public void Draw(DrawingContext dc, double now)
+        {
+            foreach (var mark in Marks) mark.Draw(dc, now);
+        }
+    }
+}

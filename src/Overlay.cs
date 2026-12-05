@@ -1,0 +1,178 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Wordsmith
+{
+    internal sealed class Overlay : Window
+    {
+        private readonly Studio studio;
+        private readonly Canvas layer = new Canvas();
+        private readonly Surface surface;
+        private readonly DispatcherTimer animation;
+        private Mark preview;
+        private bool erasing, pointerInside;
+        private Point pointer;
+        private TextBox editor;
+        private Mark textMark;
+        internal Overlay(Studio studio)
+        {
+            this.studio = studio;
+            Title = "Wordsmith ink";
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
+            Background = Brushes.Transparent; ShowActivated = false; ShowInTaskbar = false; Topmost = true;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            FitDesktop();
+            surface = new Surface(this);
+            layer.Children.Add(surface);
+            Content = layer;
+            SizeChanged += delegate { surface.Width = ActualWidth; surface.Height = ActualHeight; };
+            SourceInitialized += delegate {
+                ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(studio.WheelMessage);
+                RefreshMode();
+            };
+            surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
+            surface.LostMouseCapture += delegate { if (preview != null || erasing) FinishGesture(); };
+            surface.MouseLeave += delegate { pointerInside = false; Redraw(); };
+            PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; };
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Escape) {
+                    if (editor != null) FinishText(false);
+                    else if (preview != null) { preview = null; FinishGesture(); }
+                    else studio.Run("Cursor");
+                    e.Handled = true;
+                }
+            };
+            animation = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+            animation.Tick += delegate {
+                bool update = false;
+                if (studio.Visible && studio.Tool == Tool.Spotlight) {
+                    Point position = PointFromScreen(Desktop.Pointer());
+                    if (position != pointer) { pointer = position; update = true; }
+                }
+                if (studio.Document.Marks.Any(m => m.Lifetime > 0)) {
+                    studio.Document.Marks.RemoveAll(m => m.Alpha(studio.Now) <= 0);
+                    update = true;
+                }
+                if (update) Redraw();
+            };
+            animation.Start();
+            Closed += delegate { animation.Stop(); };
+        }
+        internal void FitDesktop()
+        {
+            Left = SystemParameters.VirtualScreenLeft; Top = SystemParameters.VirtualScreenTop;
+            Width = SystemParameters.VirtualScreenWidth; Height = SystemParameters.VirtualScreenHeight;
+        }
+        internal void Redraw() { surface.InvalidateVisual(); }
+        internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop &&
+            (studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight)); } }
+        internal void RefreshMode()
+        {
+            Desktop.SetPassThrough(this, Passive);
+            Cursor = studio.Tool == Tool.Text ? Cursors.IBeam : studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight ? Cursors.Arrow : Cursors.Cross;
+            if (studio.Tool == Tool.Spotlight && IsLoaded) pointer = PointFromScreen(Desktop.Pointer());
+            Redraw();
+        }
+        private void Down(object sender, MouseButtonEventArgs e)
+        {
+            studio.Rail.HideFlyout();
+            if (!studio.Visible || studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight) return;
+            FinishText(true);
+            pointer = e.GetPosition(surface); pointerInside = true;
+            if (studio.Tool == Tool.Text) { StartText(pointer); e.Handled = true; return; }
+            if (studio.Tool == Tool.Eraser) { erasing = true; studio.Document.Erase(pointer, pointer, EraseRadius); }
+            else { preview = NewMark(pointer); }
+            surface.CaptureMouse();
+            Redraw(); e.Handled = true;
+        }
+        private double EraseRadius { get { return Math.Max(8, studio.Prefs.Width); } }
+        private Mark NewMark(Point p)
+        {
+            var mark = new Mark { Tool = studio.Tool, Color = studio.InkColor,
+                Width = studio.Tool == Tool.Marker ? Math.Max(10, studio.Prefs.Width * 3) : studio.Prefs.Width };
+            mark.Move(p);
+            return mark;
+        }
+        private void Move(object sender, MouseEventArgs e)
+        {
+            Point next = e.GetPosition(surface);
+            if (erasing) studio.Document.Erase(pointer, next, EraseRadius);
+            if (preview != null && (next-pointer).LengthSquared >= .20) preview.Move(next);
+            pointer = next; pointerInside = true;
+            Redraw();
+        }
+        private void Up(object sender, MouseButtonEventArgs e)
+        {
+            if (preview == null && !erasing) return;
+            Point next = e.GetPosition(surface);
+            if (erasing) studio.Document.Erase(pointer, next, EraseRadius);
+            if (preview != null && next != preview.Points.Last()) preview.Move(next);
+            FinishGesture(); e.Handled = true;
+        }
+        internal void FinishGesture()
+        {
+            var mark = preview; preview = null;
+            if (mark != null) Commit(mark);
+            if (erasing) { studio.Document.EndErase(); erasing = false; }
+            if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+            Redraw();
+        }
+        private void Commit(Mark mark)
+        {
+            mark.CompletedAt = studio.Now;
+            mark.Lifetime = studio.Prefs.FadeEnabled ? Studio.Lifetimes[studio.Prefs.FadeIndex] : 0;
+            studio.Document.Add(mark);
+        }
+        private void StartText(Point location)
+        {
+            textMark = NewMark(location);
+            editor = new TextBox { AcceptsReturn = true, FontFamily = Theme.Font, FontSize = Mark.FontSize(textMark.Width),
+                MinWidth = 90, MinHeight = 30, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = Theme.Mint,
+                Background = Theme.Surface, BorderBrush = Theme.Mint, BorderThickness = new Thickness(1),
+                Padding = new Thickness(2), SelectionBrush = Theme.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                MaxWidth = Math.Max(100, Width-location.X), MaxHeight = Math.Max(50, Height-location.Y) };
+            Canvas.SetLeft(editor, location.X-3); Canvas.SetTop(editor, location.Y-3);
+            editor.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; FinishText(true); }
+            };
+            layer.Children.Add(editor);
+            Activate(); editor.Focus(); Keyboard.Focus(editor);
+        }
+        internal void FinishText(bool commit)
+        {
+            if (editor == null) return;
+            string caption = editor.Text;
+            layer.Children.Remove(editor); editor = null;
+            if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
+            textMark = null; Redraw();
+        }
+        internal void Paint(DrawingContext dc, bool includePointer)
+        {
+            if (!studio.Visible) return;
+            Brush background = studio.Board == Board.White ? Brushes.White : studio.Board == Board.Black ? Theme.Brush("#121619") :
+                includePointer && !Passive ? Theme.Brush("#01000000") : null;
+            if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, Width, Height));
+            studio.Document.Draw(dc, studio.Now);
+            if (!includePointer) return;
+            if (preview != null) preview.Draw(dc, studio.Now);
+            if (studio.Tool == Tool.Spotlight)
+                dc.DrawEllipse(Theme.Brush("#55FFE174"), new Pen(Theme.Brush("#BCFFE174"), 1.5), pointer, 24, 24);
+            else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen)) {
+                double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(1, studio.Prefs.Width / 2.0);
+                dc.DrawEllipse(null, new Pen(Theme.Brush("#AA172128"), 2.5), pointer, radius, radius);
+                dc.DrawEllipse(null, new Pen(Brushes.White, 1), pointer, radius, radius);
+            }
+        }
+        private sealed class Surface : FrameworkElement
+        {
+            private readonly Overlay owner;
+            internal Surface(Overlay owner) { this.owner = owner; }
+            protected override void OnRender(DrawingContext context) { owner.Paint(context, true); }
+        }
+    }
+}
