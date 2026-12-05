@@ -391,43 +391,19 @@ namespace Wordsmith
                     throw new InvalidOperationException("Wrong pen width after wheel input at " + width);
 
                 var layers = VisualTreeHelper.GetDrawing(badge).Children;
-                Rect circle = layers[0].Bounds, digits = layers[1].Bounds;
+                if (layers.Count != 1 || !(((GeometryDrawing)layers[0]).Geometry is EllipseGeometry))
+                    throw new InvalidOperationException("Expected only a circle for pen size " + width);
+                Rect circle = layers[0].Bounds;
                 var center = new Point(button.ActualWidth / 2, button.ActualHeight / 2);
-                foreach (Rect bounds in new[] { circle, digits }) {
-                    var midpoint = badge.TranslatePoint(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), button);
-                    if ((midpoint - center).Length > .001)
-                        throw new InvalidOperationException("Off-center pen badge at " + width);
-                }
+                var midpoint = badge.TranslatePoint(new Point(circle.X + circle.Width / 2, circle.Y + circle.Height / 2), button);
+                if ((midpoint - center).Length > .001)
+                    throw new InvalidOperationException("Off-center pen circle at " + width);
                 if (increasing ? circle.Width <= previousDiameter : circle.Width >= previousDiameter)
                     throw new InvalidOperationException("Pen circle failed to resize at " + width);
                 previousDiameter = circle.Width;
-                if (increasing) VerifyBadgePixels(toolbar, badge, width, scale);
             }
-            Check(true, "Pen sizes 1 through 64 stay centered through wheel changes at " + scale * 100 + "%");
+            Check(true, "Pen sizes 1 through 64 show only a centered, resizing circle at " + scale * 100 + "%");
             studio.Run("Size" + original); studio.Run("Cursor");
-        }
-        private static void VerifyBadgePixels(FrameworkElement toolbar, FrameworkElement badge, int width, double scale)
-        {
-            var image = new RenderTargetBitmap((int)Math.Ceiling(toolbar.ActualWidth * scale),
-                (int)Math.Ceiling(toolbar.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            image.Render(toolbar);
-            Point origin = badge.TranslatePoint(new Point(), toolbar);
-            var crop = new Int32Rect((int)Math.Floor(origin.X * scale), (int)Math.Floor(origin.Y * scale),
-                (int)Math.Ceiling(badge.ActualWidth * scale), (int)Math.Ceiling(badge.ActualHeight * scale));
-            var pixels = new byte[crop.Width * crop.Height * 4];
-            image.CopyPixels(crop, pixels, crop.Width * 4, 0);
-            Rect ring = Rect.Empty, ink = Rect.Empty;
-            for (int y = 0; y < crop.Height; y++) {
-                for (int x = 0; x < crop.Width; x++) {
-                    byte red = pixels[(y * crop.Width + x) * 4 + 2];
-                    if (red >= 65) ring.Union(new Point(x, y)); // Brighter than the toolbar and circle fill.
-                    if (red >= 175) ink.Union(new Point(x, y)); // Brighter than the ring.
-                }
-            }
-            if (ink.IsEmpty || !ring.Contains(ink) ||
-                Math.Abs((ink.Left - ring.Left) - (ring.Right - ink.Right)) > 1 ||
-                Math.Abs((ink.Top - ring.Top) - (ring.Bottom - ink.Bottom)) > 1)
-                throw new InvalidOperationException("Uneven rendered pen badge at " + width + " on " + scale * 100 + "%");
         }
         private static void VerifyMonitors(Studio studio, IntPtr overlayHandle)
         {

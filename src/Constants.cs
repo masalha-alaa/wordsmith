@@ -20,7 +20,6 @@ namespace Wordsmith
         internal const double MenuLabel = 15;           // Menu option text, such as "Short" or "Medium".
         internal const double MenuHint = 13;            // Right-hand menu text, such as "5 s", "8 px", or a keyboard shortcut.
         internal const double MenuHeading = 15;         // Title at the top of a menu, such as "Fading ink".
-        internal const double PenWidthReadout = 13;     // Number inside the toolbar's pen-size circle.
         internal const double TooltipHeading = 15;      // Tool name on the first line of a hover tooltip.
         internal const double TooltipDetail = 14;       // Shortcut or instruction below the tool name in a tooltip.
         internal const double WindowTitle = 18;         // The "Wordsmith" title above the Settings, Help, and About tabs.
