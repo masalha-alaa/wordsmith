@@ -271,6 +271,7 @@ namespace Wordsmith
             check.Margin = ToolbarLayout.CheckMargin; DockPanel.SetDock(check, Dock.Left); line.Children.Add(check);
             var key = Theme.Label(hint, AppFonts.MenuHint, ThemeColors.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
             var title = Theme.Label(label, AppFonts.MenuLabel, selected ? ThemeColors.Mint : ThemeColors.Ink);
+            // TextOptions.SetTextFormattingMode(title, AppFonts.MenuLabelFormatting);
             title.Margin = ToolbarLayout.OptionLabelMargin;
             line.Children.Add(title);
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);

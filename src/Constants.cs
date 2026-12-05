@@ -14,28 +14,29 @@ namespace Wordsmith
         internal static readonly FontWeight Emphasis = FontWeights.SemiBold;
         internal static readonly Typeface AnnotationFace = new Typeface(Family, FontStyles.Normal, Regular, FontStretches.Normal);
         internal const ClearTypeHint Smoothing = ClearTypeHint.Enabled;
+        internal const TextFormattingMode MenuLabelFormatting = TextFormattingMode.Display;
 
         // WPF font sizes are in device-independent pixels.
-        internal const double MenuLabel = 14;
-        internal const double MenuHint = 12;
-        internal const double MenuHeading = 14;
-        internal const double PenWidthReadout = 13;
-        internal const double TooltipHeading = 14;
-        internal const double TooltipDetail = 13;
-        internal const double WindowTitle = 18;
-        internal const double Tab = 14;
-        internal const double Shortcut = 14;
-        internal const double ShortcutLabel = 14;
-        internal const double SectionHeading = 18;
-        internal const double Body = 15;
-        internal const double SettingLabel = 15;
-        internal const double SettingDescription = 14;
-        internal const double BodyLineHeight = 20;
+        internal const double MenuLabel = 15;           // Menu option text, such as "Short" or "Medium".
+        internal const double MenuHint = 13;            // Right-hand menu text, such as "5 s", "8 px", or a keyboard shortcut.
+        internal const double MenuHeading = 15;         // Title at the top of a menu, such as "Fading ink".
+        internal const double PenWidthReadout = 13;     // Current pen width shown on the toolbar, such as "4 px".
+        internal const double TooltipHeading = 15;      // Tool name on the first line of a hover tooltip.
+        internal const double TooltipDetail = 14;       // Shortcut or instruction below the tool name in a tooltip.
+        internal const double WindowTitle = 18;         // The "Wordsmith" title above the Settings, Help, and About tabs.
+        internal const double Tab = 14;                 // Names of the Settings, Help & shortcuts, and About tabs.
+        internal const double Shortcut = 14;            // Key combination in the Help shortcut list, such as "Ctrl+Shift+3".
+        internal const double ShortcutLabel = 14;       // Action name beside that key combination, such as "Pen".
+        internal const double SectionHeading = 18;      // Section titles inside a tab, such as "Toolbar" or "Keyboard shortcuts".
+        internal const double Body = 15;                // Paragraph text in Settings, Help, and About.
+        internal const double SettingLabel = 15;        // Name beside a settings switch, such as "Tooltips".
+        internal const double SettingDescription = 14;  // Explanatory text beneath a settings switch name.
+        internal const double BodyLineHeight = 20;      // Height of each line in a paragraph, in device-independent pixels.
 
-        internal const double AnnotationBase = 16;
-        internal const double AnnotationWidthFactor = 2;
-        internal const double AnnotationMaximum = 162;
-        internal const double GeometryPixelsPerDip = 1;
+        internal const double AnnotationBase = 16;      // Starting font size for text drawn on screen, before adding the pen-width contribution.
+        internal const double AnnotationWidthFactor = 2;// Font-size units added per unit of pen width. A width of 4 adds 8 to the base.
+        internal const double AnnotationMaximum = 162;  // Upper limit on the calculated annotation font size.
+        internal const double GeometryPixelsPerDip = 1; // Pixels per device-independent pixel used to build annotation text outlines (1 = 96 DPI).
     }
 
     internal static class ThemeColors
