@@ -136,10 +136,14 @@ namespace Wordsmith
             ToolTipService.SetInitialShowDelay(target, Timing.TooltipDelayMilliseconds);
             target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) { if (!studio.Prefs.Tooltips || flyout.IsOpen) e.Handled = true; };
         }
-        private bool Group(string id)
+        private static bool OpensOnHover(string id)
         {
             return id == CommandIds.Pointer || id == CommandIds.Fade || id == CommandIds.Draw || id == CommandIds.Shape
-                || id == CommandIds.Size || id == CommandIds.Board || id == CommandIds.Palette || id == CommandIds.Menu;
+                || id == CommandIds.Size || id == CommandIds.Board;
+        }
+        private static bool Group(string id)
+        {
+            return OpensOnHover(id) || id == CommandIds.Palette || id == CommandIds.Menu;
         }
         private void Row(Panel parent, string id)
         {
@@ -149,7 +153,7 @@ namespace Wordsmith
             b.Margin = ToolbarLayout.ButtonMargin;
             buttons.Add(id, b); parent.Children.Add(b);
             b.MouseEnter += delegate {
-                if (Group(id) && id != CommandIds.Menu && id != CommandIds.Palette) {
+                if (OpensOnHover(id)) {
                     dismiss.Stop(); hover.Stop(); pending = id; hover.Start();
                 } else if (opened != id) {
                     hover.Stop(); pending = null;
@@ -227,6 +231,7 @@ namespace Wordsmith
                 }
                 pair.Value.Content = grid; pair.Value.Background = active ? ThemeColors.Active : Brushes.Transparent;
                 System.Windows.Automation.AutomationProperties.SetName(pair.Value, name);
+                if (OpensOnHover(id)) continue;
                 if (pair.Value.ToolTip == null) Tip(pair.Value, name, studio.ShortcutHint(command));
                 else {
                     var stack = (StackPanel)((ToolTip)pair.Value.ToolTip).Content;

@@ -320,6 +320,8 @@ namespace Wordsmith
         }
         private static void VerifyHoverSwitch(Toolbar rail, double scale)
         {
+            foreach (string name in new[] { "Eraser", AppInfo.Name, UiText.InkColors })
+                Check(FindButton(rail, name).ToolTip is ToolTip, name + " retains its hover hint");
             Button previous = null;
             HwndSource original = null;
             Rect bounds = Rect.Empty;
@@ -332,6 +334,7 @@ namespace Wordsmith
                     HoverEvent(eraser, WpfMouse.MouseLeaveEvent);
                 }
                 HoverEvent(tool, WpfMouse.MouseEnterEvent);
+                Check(tool.ToolTip == null, row + " has no hint while its hover flyout is pending");
                 previous = tool;
                 WaitForUi(Timing.HoverDelay);
                 var option = PopupButton(row == "Pen" ? "Highlighter" : "Ellipse");
