@@ -22,6 +22,9 @@ namespace Wordsmith
         private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative };
         private readonly DispatcherTimer hover = new DispatcherTimer { Interval = Timing.HoverDelay };
         private readonly DispatcherTimer dismiss = new DispatcherTimer { Interval = Timing.DismissDelay };
+        private readonly DispatcherTimer hintDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds) };
+        private readonly DispatcherTimer hintDuration = new DispatcherTimer();
+        private FrameworkElement hintOwner;
         private string pending, opened;
         private readonly Canvas flyoutSurface = new Canvas();
         private Rect flyoutBounds;
@@ -59,7 +62,7 @@ namespace Wordsmith
                 var button = Theme.Button(chip, UiText.QuickColorPrefix + (i+1), Brushes.Transparent);
                 Tip(button, UiText.QuickColorPrefix + (i+1), studio.ShortcutHint(cmd));
                 button.Click += delegate { HideFlyout(); studio.Run(CommandIds.Quick+slot); };
-                button.ToolTipOpening += delegate {
+                ((ToolTip)button.ToolTip).Opened += delegate {
                     var labels = (StackPanel)((ToolTip)button.ToolTip).Content;
                     SetTipDetail((TextBlock)labels.Children[1], studio.ShortcutHint(cmd));
                 };
@@ -75,15 +78,17 @@ namespace Wordsmith
             Content = view;
             flyout.Child = flyoutSurface;
             flyout.PlacementTarget = view;
+            hintDelay.Tick += delegate { ShowHoverHint(); };
+            hintDuration.Tick += delegate { CloseHoverHint(); };
             hover.Tick += delegate { hover.Stop(); if (pending != null) ShowFlyout(pending); };
             dismiss.Tick += delegate {
                 dismiss.Stop();
                 if (opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
             };
-            LocationChanged += delegate { HideFlyout(); };
+            LocationChanged += delegate { CloseHoverHint(); HideFlyout(); };
             SourceInitialized += delegate { ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(studio.WheelMessage); };
             PreviewMouseWheel += RailWheel;
-            Closed += delegate { HideFlyout(); };
+            Closed += delegate { CloseHoverHint(); HideFlyout(); };
             Refresh();
         }
         private static FrameworkElement ColorDot(string color, double size)
@@ -134,13 +139,43 @@ namespace Wordsmith
             SetTipDetail(description, detail);
             stack.Children.Add(description);
             var tip = new ToolTip { Content = stack, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge, Padding = ToolbarLayout.TooltipPadding,
-                HasDropShadow = false, Placement = PlacementMode.Mouse };
+                HasDropShadow = false, Placement = PlacementMode.Mouse, PlacementTarget = target };
             target.ToolTip = tip;
-            ToolTipService.SetInitialShowDelay(target, Timing.TooltipDelayMilliseconds);
-            target.MouseLeave += delegate { if (tip.IsOpen) tip.IsOpen = false; };
-            target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
-                if (!studio.Prefs.Tooltips || pending != null || flyout.IsOpen) e.Handled = true;
+            target.MouseEnter += delegate {
+                CloseHoverHint();
+                if (!studio.Prefs.Tooltips) return;
+                hintOwner = target;
+                hintDelay.Start();
             };
+            target.MouseLeave += delegate {
+                if (hintOwner == target) CloseHoverHint();
+                else if (tip.IsOpen) tip.IsOpen = false;
+            };
+            target.PreviewMouseDown += delegate { CloseHoverHint(); };
+            target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
+                // Pointer hints have their own timer. WPF can still service keyboard tooltip requests.
+                if (target.IsMouseOver || hintOwner == target || !studio.Prefs.Tooltips || pending != null || flyout.IsOpen) e.Handled = true;
+            };
+        }
+        private void ShowHoverHint()
+        {
+            hintDelay.Stop();
+            if (hintOwner == null) return;
+            if (!hintOwner.IsVisible || !studio.Prefs.Tooltips || pending != null || (opened != null && buttons[opened] == hintOwner)) {
+                CloseHoverHint();
+                return;
+            }
+            if (flyout.IsOpen) HideFlyout();
+            ((ToolTip)hintOwner.ToolTip).IsOpen = true;
+            hintDuration.Interval = TimeSpan.FromMilliseconds(ToolTipService.GetShowDuration(hintOwner));
+            hintDuration.Start();
+        }
+        private void CloseHoverHint()
+        {
+            hintDelay.Stop();
+            hintDuration.Stop();
+            if (hintOwner != null) ((ToolTip)hintOwner.ToolTip).IsOpen = false;
+            hintOwner = null;
         }
         private static void SetTipDetail(TextBlock label, string text)
         {
@@ -290,6 +325,7 @@ namespace Wordsmith
         }
         private void ShowFlyout(string id)
         {
+            CloseHoverHint();
             hover.Stop(); dismiss.Stop(); pending = null;
             if (opened == id && flyout.IsOpen) return;
             var panel = MeasuredFlyout(id);

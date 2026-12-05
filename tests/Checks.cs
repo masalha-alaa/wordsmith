@@ -409,6 +409,24 @@ namespace Wordsmith
             hint.ClearValue(ToolTip.PlacementTargetProperty);
             HoverEvent(pointer, WpfMouse.MouseLeaveEvent);
             rail.HideFlyout();
+            var board = FindButton(rail, UiText.Whiteboard);
+            var clear = FindButton(rail, UiText.ClearScreen);
+            var clearHint = (ToolTip)clear.ToolTip;
+            for (int visit = 1; visit <= 2; visit++) {
+                HoverEvent(board, WpfMouse.MouseEnterEvent);
+                WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
+                Check(PopupButton(UiText.Blackboard) != null, "Drawing surface opens on hover " + visit);
+                HoverEvent(board, WpfMouse.MouseLeaveEvent);
+                HoverEvent(clear, WpfMouse.MouseEnterEvent);
+                WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
+                Check(clearHint.IsOpen && PresentationSource.FromVisual(clearHint) != null &&
+                    FindText(clearHint, UiText.ClearScreen) && PopupButton(UiText.Blackboard) == null,
+                    "Clear screen hint is visible on hover " + visit + " at " + scale * 100 + "%");
+                WaitForUi(Timing.DismissDelay);
+                Check(clearHint.IsOpen, "Clear screen hint stays visible while the pointer is still");
+                HoverEvent(clear, WpfMouse.MouseLeaveEvent);
+                Check(!clearHint.IsOpen, "Clear screen hint closes when the pointer leaves");
+            }
             foreach (string name in new[] { "Eraser", AppInfo.Name, UiText.InkColors })
                 Check(FindButton(rail, name).ToolTip is ToolTip, name + " retains its hover hint");
             Button previous = null;
