@@ -139,7 +139,13 @@ namespace Wordsmith
             ToolTipService.SetInitialShowDelay(target, Timing.TooltipDelayMilliseconds);
             target.MouseLeave += delegate { if (tip.IsOpen) tip.IsOpen = false; };
             target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
-                if (!studio.Prefs.Tooltips || pending != null || flyout.IsOpen) e.Handled = true;
+                if (!studio.Prefs.Tooltips || pending != null) {
+                    e.Handled = true;
+                } else if (flyout.IsOpen) {
+                    // An outgoing flyout can still be open when WPF asks to show the next tool's hint.
+                    if (target != buttons[opened] && (dismiss.IsEnabled || target.IsMouseOver)) HideFlyout();
+                    else e.Handled = true;
+                }
             };
         }
         private static void SetTipDetail(TextBlock label, string text)
