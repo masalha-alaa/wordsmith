@@ -320,6 +320,22 @@ namespace Wordsmith
         }
         private static void VerifyHoverSwitch(Toolbar rail, double scale)
         {
+            var visibility = FindButton(rail, UiText.InkVisibility);
+            var pointer = FindButton(rail, CommandIds.Cursor);
+            var hint = (ToolTip)visibility.ToolTip;
+            // The private desktop has no hardware pointer. Start with the real tooltip window open.
+            hint.PlacementTarget = visibility;
+            hint.IsOpen = true;
+            Pump();
+            Check(hint.IsOpen && PresentationSource.FromVisual(hint) != null, "Ink visibility hint is on screen before switching tools");
+            HoverEvent(visibility, WpfMouse.MouseLeaveEvent);
+            HoverEvent(pointer, WpfMouse.MouseEnterEvent);
+            Check(!hint.IsOpen, "Leaving Visibility dismisses its hint before the Pointer flyout delay");
+            WaitForUi(Timing.HoverDelay);
+            Check(!hint.IsOpen && PopupButton(UiText.HighlightedCursor) != null, "Pointer options open without the previous Visibility hint");
+            hint.ClearValue(ToolTip.PlacementTargetProperty);
+            HoverEvent(pointer, WpfMouse.MouseLeaveEvent);
+            rail.HideFlyout();
             foreach (string name in new[] { "Eraser", AppInfo.Name, UiText.InkColors })
                 Check(FindButton(rail, name).ToolTip is ToolTip, name + " retains its hover hint");
             Button previous = null;

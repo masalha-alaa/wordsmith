@@ -134,7 +134,10 @@ namespace Wordsmith
                 HasDropShadow = false, Placement = PlacementMode.Mouse };
             target.ToolTip = tip;
             ToolTipService.SetInitialShowDelay(target, Timing.TooltipDelayMilliseconds);
-            target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) { if (!studio.Prefs.Tooltips || flyout.IsOpen) e.Handled = true; };
+            target.MouseLeave += delegate { if (tip.IsOpen) tip.IsOpen = false; };
+            target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
+                if (!studio.Prefs.Tooltips || pending != null || flyout.IsOpen) e.Handled = true;
+            };
         }
         private static bool OpensOnHover(string id)
         {
