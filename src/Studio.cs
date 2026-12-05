@@ -139,7 +139,7 @@ namespace Wordsmith
             return IntPtr.Zero;
         }
         internal void SetColor(string hex) { Prefs.Color = hex; Rail.Refresh(); Overlay.Redraw(); }
-        internal void Run(string command, bool keepFlyout = false)
+        internal void Run(string command)
         {
             if (closing || capturing) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
@@ -166,11 +166,10 @@ namespace Wordsmith
                 case CommandIds.Help: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
                 case CommandIds.Close: Close(); return;
             }
-            if (!keepFlyout) Rail.HideFlyout();
+            Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
             if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser))
                 Overlay.Activate();
-            if (Rail.IsLoaded) Rail.KeepOnScreen();
         }
         private void OpenDetails(string page)
         {

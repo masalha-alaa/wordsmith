@@ -44,7 +44,6 @@ namespace Wordsmith
         [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
         private delegate bool EnumChild(IntPtr window, IntPtr parameter);
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumChild callback, IntPtr parameter);
-        [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
         private static int count;
         private static void Check(bool pass, string name)
         {
@@ -175,6 +174,15 @@ namespace Wordsmith
             CheckFocusFrame(FindButton(dialog, "About"));
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             dialog.Select("Help"); Check(FindText(dialog, "Keyboard shortcuts"), "Help displays the recorded shortcuts");
+            Pump();
+            var layout = (DockPanel)((Border)dialog.Content).Child;
+            var viewer = layout.Children.OfType<ScrollViewer>().Single();
+            var bar = (ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar",viewer);
+            var track = (Track)bar.Template.FindName("PART_Track",bar);
+            Check(track.Thumb.Template.FindName("Handle",track.Thumb) != null && bar.IsVisible,
+                "Help uses the dark scrollbar when its contents overflow");
+            viewer.PageDown(); Pump();
+            Check(viewer.VerticalOffset > 0, "Dark scrollbar supports paging");
             VerifyShortcutEditor(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
             dialog.Close(); studio.Close(); Pump();
@@ -192,11 +200,17 @@ namespace Wordsmith
             studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen"));
             Check(PopupButton("Highlighter") != null, "Clicking a grouped tool opens its side window");
+            Click(FindButton(studio.Rail, "Pen"));
+            Check(PopupButton("Pen") == null && studio.Tool == Tool.Pen, "Clicking the open tool icon closes its flyout and selects the tool");
+            Click(FindButton(studio.Rail, "Pen"));
             Click(PopupButton("Highlighter"));
-            Check(studio.Tool == Tool.Marker && PopupButton("Pen") != null, "Selecting a tool keeps its side window open");
-            Click(FindButton(studio.Rail, "Highlighter"));
-            Check(PopupButton("Pen") != null, "Clicking the selected tool keeps its side window open");
-            studio.Rail.HideFlyout();
+            Check(studio.Tool == Tool.Marker && PopupButton("Pen") == null, "Selecting a tool applies it and closes its flyout");
+            Click(FindButton(studio.Rail, "Ink colors"));
+            Click(FindButton(studio.Rail, "Ink colors"));
+            Check(PopupButton(UiText.CustomColor) == null, "Clicking the palette icon a second time closes the palette");
+            Click(FindButton(studio.Rail, "Ink colors"));
+            Click(PopupButton("#E28223"));
+            Check(PopupButton(UiText.CustomColor) == null && studio.Prefs.Color == "#E28223", "Choosing a swatch closes the palette");
             CheckFocusFrame(FindButton(studio.Rail, "Highlighter"));
             CheckFocusFrame(FindButton(studio.Rail, "Redo"));
             var palette = FindButton(studio.Rail, "Ink colors");
@@ -235,25 +249,31 @@ namespace Wordsmith
         {
             if (cancel) studio.SetColor("#7382AD");
             Click(FindButton(studio.Rail, "Ink colors"));
-            bool submitted = false;
-            using (var timer = new System.Windows.Forms.Timer { Interval = 80 }) {
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                timer.Tick += delegate {
-                    var dialog = FindWindow("#32770",null);
-                    if (dialog != IntPtr.Zero && GetDlgItem(dialog,706) != IntPtr.Zero) {
-                        SetText(GetDlgItem(dialog,706),0x000C,IntPtr.Zero,"17");
-                        SetText(GetDlgItem(dialog,707),0x000C,IntPtr.Zero,"34");
-                        SetText(GetDlgItem(dialog,708),0x000C,IntPtr.Zero,"51");
-                        PostMessage(dialog,0x0111,new IntPtr(cancel ? 2 : 1),IntPtr.Zero);
-                        submitted = true; timer.Stop();
-                    } else if (clock.Elapsed.TotalSeconds > 5) {
-                        var active = FindWindow("#32770",null);
-                        if (active != IntPtr.Zero) PostMessage(active,0x0010,IntPtr.Zero,IntPtr.Zero);
-                    }
-                };
-                timer.Start(); Click(PopupButton(UiText.CustomColor));
-            }
-            Check(submitted && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
+            bool exercised = false;
+            Exception failure = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                try {
+                    var root = (Border)picker.Content;
+                    var hex = (TextBox)root.FindName("Hex");
+                    var apply = FindButton(picker,"Apply");
+                    hex.Text = "#ZZ";
+                    Check(!apply.IsEnabled, "Picker rejects incomplete or invalid hex");
+                    hex.Text = "#12ABEF";
+                    Check(((TextBox)root.FindName("Green")).Text == "171", "Hex edit updates RGB");
+                    ((TextBox)root.FindName("Red")).Text = "17";
+                    ((TextBox)root.FindName("Green")).Text = "34";
+                    ((TextBox)root.FindName("Blue")).Text = "51";
+                    Check(hex.Text == "#112233" && apply.IsEnabled, "RGB edit updates hex and preview");
+                    Pump();
+                    if (!cancel) Save(Render(root), "color-picker-check.png");
+                    exercised = true;
+                    Click(cancel ? FindButton(picker,"Cancel") : apply);
+                } catch (Exception e) { failure = e; picker.Close(); }
+            }), DispatcherPriority.ApplicationIdle);
+            Click(PopupButton(UiText.CustomColor));
+            if (failure != null) throw new InvalidOperationException("Color picker check failed",failure);
+            Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
                 cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
         }
         private static void VerifyShortcutEditor(Studio studio, Details dialog)
@@ -323,6 +343,7 @@ namespace Wordsmith
                 "Captured pen drag follows native pixel positions across displays");
             VerifyCapture(studio, samples);
             studio.Run("Undo"); studio.Run("White"); studio.Run("Cursor"); studio.SetColor(originalColor);
+            var dialog = new Details(studio, "Settings") { Owner = rail }; dialog.Show(); Pump();
             foreach (var screen in screens) {
                 var area = screen.WorkingArea;
                 Desktop.Place(rail, area.Right - 100, area.Top + 20);
@@ -337,12 +358,30 @@ namespace Wordsmith
                 Check(area.Contains((int)menuPoint.X, (int)menuPoint.Y) && menuPoint.X < origin.X &&
                     VisualTreeHelper.GetDpi(option).DpiScaleX == scale, "Menu opens beside toolbar at monitor DPI");
                 rail.HideFlyout();
-                var dialog = new Details(studio, "Settings") { Owner = rail }; dialog.Show(); Pump();
                 var dialogOrigin = dialog.PointToScreen(new Point());
                 Check(area.Contains((int)dialogOrigin.X, (int)dialogOrigin.Y) && VisualTreeHelper.GetDpi(dialog).DpiScaleX == scale,
                     "Settings opens on toolbar monitor at monitor DPI");
-                dialog.Close();
+                var picker = new InkColorPicker(rail, Colors.White);
+                picker.Show(); Pump();
+                var settingsCorner = dialog.PointToScreen(new Point(dialog.ActualWidth, 0));
+                var pickerCorner = picker.PointToScreen(new Point(picker.ActualWidth, 0));
+                Check((pickerCorner - settingsCorner).Length <= 1, "Picker and Settings share their top-right screen corner");
+                var pickerRoot = (Border)picker.Content;
+                foreach (string channel in new[] { "Red", "Green", "Blue" }) {
+                    var box = (TextBox)pickerRoot.FindName(channel);
+                    box.Focus(); box.CaretIndex = box.Text.Length; Pump();
+                    Rect first = box.GetRectFromCharacterIndex(0);
+                    Rect last = box.GetRectFromCharacterIndex(2, true);
+                    Check(box.ActualWidth <= 50 && box.Text == "255" && box.HorizontalOffset == 0 && first.Left >= 0 &&
+                        !last.IsEmpty && last.Right < box.ActualWidth - 2, channel + " displays all three digits at " + scale * 100 + "%");
+                }
+                picker.Close();
+                Desktop.Place(rail, origin.X - 40, origin.Y + 36); Pump();
+                var moved = dialog.PointToScreen(new Point());
+                Check(Math.Abs(moved.X - dialogOrigin.X + 40) <= 1 && Math.Abs(moved.Y - dialogOrigin.Y - 36) <= 1,
+                    "Open Settings follows the toolbar in physical pixels");
             }
+            dialog.Close();
             Desktop.Place(rail, previous.X, previous.Y); Pump(); rail.KeepOnScreen();
         }
         private static void VerifyCapture(Studio studio, params Point[] redSamples)

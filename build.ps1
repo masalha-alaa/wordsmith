@@ -12,6 +12,9 @@ $references = @('System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Drawi
     'WPF\PresentationFramework.dll', 'System.Xaml.dll')
 $arguments = @('/nologo', '/optimize+', '/platform:anycpu', '/utf8output', '/warnaserror+')
 $arguments += $references | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+foreach ($resource in 'VerticalScroll.xaml','InkColorPicker.xaml') {
+    $arguments += '/resource:' + (Join-Path $PSScriptRoot "assets\$resource") + ',' + $resource
+}
 $sources = @(Get-ChildItem "$PSScriptRoot\src\*.cs" | ForEach-Object { $_.FullName })
 $icon = Join-Path $PSScriptRoot 'assets\Wordsmith.ico'
 $manifest = Join-Path $PSScriptRoot 'src\app.manifest'

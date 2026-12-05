@@ -21,7 +21,11 @@ namespace Wordsmith
             this.studio = studio;
             Title = AppInfo.Name; Icon = Theme.Logo; Width = DetailsLayout.Width; Height = DetailsLayout.Height;
             WindowStartupLocation = WindowStartupLocation.Manual;
-            Loaded += delegate { ShowNearRail(); };
+            Loaded += delegate {
+                ShowNearRail();
+                studio.Rail.LocationChanged += RailMoved;
+                studio.Rail.DpiChanged += RailDpiChanged;
+            };
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
             Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; FontFamily = AppFonts.Family;
             var shell = Theme.Box(ThemeColors.Surface, DetailsLayout.CornerRadius, ControlLayout.BorderWidth);
@@ -40,23 +44,22 @@ namespace Wordsmith
             tabs.Margin = DetailsLayout.TabStripMargin; DockPanel.SetDock(tabs, Dock.Top); layout.Children.Add(tabs);
             var rule = new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge };
             DockPanel.SetDock(rule, Dock.Top); layout.Children.Add(rule);
+            scroll.Resources = Theme.ScrollResources();
             scroll.Content = body; layout.Children.Add(scroll);
             PreviewKeyDown += ShortcutKeyDown;
             Deactivated += delegate { StopRecording(); };
-            Closed += delegate { StopRecording(); };
+            Closed += delegate {
+                studio.Rail.LocationChanged -= RailMoved;
+                studio.Rail.DpiChanged -= RailDpiChanged;
+                StopRecording();
+            };
             Select(page);
         }
+        private void RailMoved(object sender, EventArgs e) { ShowNearRail(); }
+        private void RailDpiChanged(object sender, DpiChangedEventArgs e) { ShowNearRail(); }
         private void ShowNearRail()
         {
-            var rail = studio.Rail;
-            Point origin = rail.PointToScreen(new Point());
-            Rect area = Desktop.WorkArea(origin);
-            double scale = Desktop.MonitorScale(origin);
-            Width = Math.Min(Width, area.Width / scale); Height = Math.Min(Height, area.Height / scale);
-            double x = origin.X - (Width + DetailsLayout.WindowGap) * scale;
-            if (x < area.Left) x = origin.X + (rail.ActualWidth + DetailsLayout.WindowGap) * scale;
-            Desktop.Place(this, Desktop.Clamp(x, area.Left, area.Right - Width * scale),
-                Desktop.Clamp(origin.Y, area.Top, area.Bottom - Height * scale));
+            Desktop.PlaceAtSettingsPosition(this, studio.Rail);
         }
         internal void Select(string page)
         {

@@ -39,6 +39,12 @@ namespace Wordsmith
         internal const double GeometryPixelsPerDip = 1; // Pixels per device-independent pixel used to build annotation text outlines (1 = 96 DPI).
     }
 
+    internal static class ColorPickerLayout
+    {
+        internal const double Width = 280;
+        internal static readonly Thickness ActionPadding = new Thickness(14, 7, 14, 7);
+    }
+
     internal static class ThemeColors
     {
         internal static readonly Brush Surface = Theme.Brush("#191F25");

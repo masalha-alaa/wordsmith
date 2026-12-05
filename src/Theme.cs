@@ -33,6 +33,18 @@ namespace Wordsmith
             RenderOptions.SetClearTypeHint(label, AppFonts.Smoothing);
             return label;
         }
+        internal static object LoadMarkup(string resource)
+        {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+                return System.Windows.Markup.XamlReader.Load(stream);
+        }
+        internal static ResourceDictionary ScrollResources()
+        {
+            var styles = (ResourceDictionary)LoadMarkup("VerticalScroll.xaml");
+            styles["ScrollThumb"] = ThemeColors.Edge;
+            styles["ScrollHover"] = ThemeColors.Muted;
+            return styles;
+        }
         public static Border Box(Brush background, double radius, double padding)
         {
             return new Border { CornerRadius = new CornerRadius(radius), Background = background,

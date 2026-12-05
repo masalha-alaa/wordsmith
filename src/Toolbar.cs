@@ -6,15 +6,13 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using Forms = System.Windows.Forms;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace Wordsmith
 {
-    internal sealed class Toolbar : Window, Forms.IWin32Window
+    internal sealed class Toolbar : Window
     {
-        IntPtr Forms.IWin32Window.Handle { get { return new System.Windows.Interop.WindowInteropHelper(this).Handle; } }
         private readonly Studio studio;
         private readonly Border folding = new Border { ClipToBounds = true };
         private bool expanded = true;
@@ -155,12 +153,11 @@ namespace Wordsmith
                 if (Group(id)) { ShowFlyout(id); e.Handled = true; }
             };
             b.Click += delegate {
-                if (id == CommandIds.Menu || id == CommandIds.Palette || id == CommandIds.Size) {
-                    ShowFlyout(id);
-                } else if (Group(id)) {
-                    studio.Run(Command(id), true);
-                    ShowFlyout(id);
-                } else studio.Run(Command(id));
+                bool close = opened == id && flyout.IsOpen;
+                if (id != CommandIds.Menu && id != CommandIds.Palette && id != CommandIds.Size)
+                    studio.Run(Command(id));
+                if (close) HideFlyout();
+                else if (Group(id)) ShowFlyout(id);
             };
         }
         private string Command(string id)
@@ -249,13 +246,8 @@ namespace Wordsmith
         private void PickCustomColor()
         {
             HideFlyout();
-            Color current = studio.InkColor;
-            using (var picker = new Forms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B) }) {
-                if (picker.ShowDialog(this) == Forms.DialogResult.OK) {
-                    var color = picker.Color;
-                    studio.SetColor(string.Format("#{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B));
-                }
-            }
+            var picker = new InkColorPicker(this, studio.InkColor);
+            if (picker.ShowDialog() == true) studio.SetColor(picker.SelectedHex);
         }
         internal void HideFlyout()
         {
@@ -263,7 +255,9 @@ namespace Wordsmith
         }
         private void ShowFlyout(string id)
         {
-            hover.Stop(); dismiss.Stop(); pending = null; opened = id;
+            hover.Stop(); dismiss.Stop(); pending = null;
+            if (opened == id && flyout.IsOpen) return;
+            opened = id;
             var stack = new StackPanel();
             var header = Theme.Label(Studio.TitleOf(id), AppFonts.MenuHeading, ThemeColors.Muted, true);
             header.Margin = ToolbarLayout.FlyoutHeadingMargin; stack.Children.Add(header);
@@ -275,9 +269,10 @@ namespace Wordsmith
                 case CommandIds.Menu: Options(stack, ToolPresets.MenuItems); break;
                 case CommandIds.Fade:
                     Option(stack, UiText.Off, CommandIds.FadeOff, !studio.Prefs.FadeEnabled, "");
-                    for (int i = 0; i < ToolPresets.Lifetimes.Length; i++)
+                    for (int i = 0; i < ToolPresets.Lifetimes.Length; i++) {
                         Option(stack, ToolPresets.FadeNames[i], CommandIds.Fade+i,
                             studio.Prefs.FadeEnabled && studio.Prefs.FadeIndex == i, ToolPresets.Lifetimes[i]+UiText.SecondsSuffix);
+                    }
                     break;
                 case CommandIds.Size:
                     for (int i = 0; i < ToolPresets.Widths.Length; i++) {
@@ -293,7 +288,7 @@ namespace Wordsmith
                             studio.InkColor == Theme.ColorOf(color) ? ThemeColors.Active : Brushes.Transparent);
                         b.Width = ToolbarLayout.PaletteButtonWidth;
                         b.Height = ToolbarLayout.PaletteButtonHeight;
-                        b.Click += delegate { studio.SetColor(selected); ShowFlyout(id); };
+                        b.Click += delegate { HideFlyout(); studio.SetColor(selected); };
                         palette.Children.Add(b);
                     }
                     stack.Children.Add(palette);
@@ -322,7 +317,8 @@ namespace Wordsmith
         private void Option(Panel stack, string label, string command, bool selected, string hint)
         {
             var line = new DockPanel { Margin = ToolbarLayout.OptionMargin };
-            var check = Theme.Glyph(IconPaths.Check, selected ? ThemeColors.Mint : Brushes.Transparent, ToolbarLayout.CheckIconSize);
+            var check = Theme.Glyph(IconPaths.Check, ThemeColors.Mint, ToolbarLayout.CheckIconSize);
+            check.Opacity = selected ? 1 : 0;
             check.Margin = ToolbarLayout.CheckMargin; DockPanel.SetDock(check, Dock.Left); line.Children.Add(check);
             var key = Theme.Label(hint, AppFonts.MenuHint, ThemeColors.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
             var title = Theme.Label(label, AppFonts.MenuLabel, selected ? ThemeColors.Mint : ThemeColors.Ink);
@@ -332,12 +328,7 @@ namespace Wordsmith
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);
             button.Height = ToolbarLayout.OptionHeight;
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;
-            button.Click += delegate {
-                string group = opened;
-                if (group == null) return;
-                if (group == CommandIds.Menu) { HideFlyout(); studio.Run(command); }
-                else { studio.Run(command, true); ShowFlyout(group); }
-            };
+            button.Click += delegate { HideFlyout(); studio.Run(command); };
             stack.Children.Add(button);
         }
     }

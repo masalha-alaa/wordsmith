@@ -57,6 +57,21 @@ namespace Wordsmith
                 width, height, flags))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
+        internal static void PlaceAtSettingsPosition(Window window, Window rail)
+        {
+            Point origin = rail.PointToScreen(new Point());
+            Rect area = WorkArea(origin);
+            double scale = MonitorScale(origin);
+            double width = Math.Min(DetailsLayout.Width, area.Width / scale);
+            double height = Math.Min(DetailsLayout.Height, area.Height / scale);
+            window.MaxWidth = area.Width / scale;
+            window.MaxHeight = area.Height / scale;
+            double x = origin.X - (width + DetailsLayout.WindowGap) * scale;
+            if (x < area.Left) x = origin.X + (rail.ActualWidth + DetailsLayout.WindowGap) * scale;
+            double settingsRight = Clamp(x, area.Left, area.Right - width * scale) + width * scale;
+            double windowWidth = Math.Min(window.Width, window.MaxWidth);
+            Place(window, settingsRight - windowWidth * scale, Clamp(origin.Y, area.Top, area.Bottom - height * scale));
+        }
         internal static double Clamp(double value, double low, double high)
         {
             return Math.Max(low, Math.Min(Math.Max(high, low), value));
