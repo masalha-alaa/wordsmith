@@ -1,0 +1,73 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Ink;
+using System.Windows.Media;
+
+namespace Wordsmith
+{
+    public sealed class CustomShape
+    {
+        public string Id, Name;
+        public byte[] Ink;
+        private Geometry outline;
+        internal string Command { get { return "CustomShape/" + Id; } }
+
+        internal StrokeCollection OpenDrawing()
+        {
+            using (var stream = new MemoryStream(Ink, false)) return new StrokeCollection(stream);
+        }
+        internal static CustomShape Create(string id, string name, StrokeCollection strokes)
+        {
+            using (var stream = new MemoryStream()) {
+                strokes.Save(stream);
+                return new CustomShape { Id = id, Name = name.Trim(), Ink = stream.ToArray() };
+            }
+        }
+        internal Geometry Outline
+        {
+            get {
+                if (outline != null) return outline;
+                var path = new StreamGeometry();
+                using (var ctx = path.Open()) {
+                    foreach (var stroke in OpenDrawing()) {
+                        var points = stroke.StylusPoints;
+                        ctx.BeginFigure(points[0].ToPoint(), false, false);
+                        for (int i = 1; i < points.Count; i++) ctx.LineTo(points[i].ToPoint(), true, false);
+                        if (points.Count == 1) ctx.LineTo(points[0].ToPoint(), true, false);
+                    }
+                }
+                path.Freeze();
+                return outline = path;
+            }
+        }
+        internal static Geometry Place(Geometry outline, Point start, Point end)
+        {
+            var bounds = outline.Bounds;
+            var span = Math.Max(bounds.Width, bounds.Height);
+            var size = Math.Max(Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
+            if (span <= 0 || size <= 0) return Geometry.Empty;
+            double scale = size / span;
+            var group = new GeometryGroup();
+            group.Children.Add(outline);
+            group.Transform = new MatrixTransform(scale, 0, 0, scale,
+                (start.X + end.X) / 2 - (bounds.Left + bounds.Width / 2) * scale,
+                (start.Y + end.Y) / 2 - (bounds.Top + bounds.Height / 2) * scale);
+            group.Freeze();
+            return group;
+        }
+        internal bool Valid()
+        {
+            Guid id;
+            if (!Guid.TryParseExact(Id, "N", out id) || string.IsNullOrWhiteSpace(Name) || Name.Length > ShapeSettings.NameLength ||
+                Ink == null || Ink.Length == 0 || Ink.Length > ShapeSettings.MaxPoints * 64) return false;
+            try {
+                var strokes = OpenDrawing();
+                return strokes.Count <= ShapeSettings.MaxStrokes && strokes.Sum(s => s.StylusPoints.Count) <= ShapeSettings.MaxPoints &&
+                    !Outline.Bounds.IsEmpty && Math.Max(Outline.Bounds.Width, Outline.Bounds.Height) > 0;
+            } catch (ArgumentException) { return false; }
+              catch (IOException) { return false; }
+        }
+    }
+}

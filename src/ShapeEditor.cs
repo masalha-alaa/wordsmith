@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Ink;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Wordsmith
+{
+    internal sealed class ShapeEditor : Window
+    {
+        private readonly InkCanvas pad;
+        private readonly TextBox name;
+        private readonly TextBlock status;
+        private readonly Button save, undo, clear;
+        private readonly List<CustomShape> library;
+        private readonly CustomShape original;
+        internal CustomShape Result { get; private set; }
+
+        internal ShapeEditor(Toolbar owner, List<CustomShape> library, CustomShape original)
+        {
+            this.library = library; this.original = original;
+            Owner = owner; Title = original == null ? CommandIds.CreateShape : "Edit custom shape";
+            Icon = Theme.Logo; FontFamily = AppFonts.Family; FontSize = AppFonts.Body;
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.Manual; Topmost = true; ShowInTaskbar = false;
+            Background = ThemeColors.Blackboard;
+            var area = Desktop.WorkArea(owner.PointToScreen(new Point()));
+            SourceInitialized += delegate { Desktop.Place(this, area.X, area.Y, (int)area.Width, (int)area.Height); };
+
+            var content = new StackPanel { Width = ShapeSettings.PadSize + 2 };
+            Content = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+                Margin = DetailsLayout.BodyMargin, Child = content };
+            content.Children.Add(Theme.Label(Title, AppFonts.WindowTitle, ThemeColors.Ink, true));
+            var nameRow = new DockPanel { Margin = new Thickness(0, 14, 0, 12) };
+            nameRow.Children.Add(Theme.Label("Name  ", AppFonts.SettingLabel, ThemeColors.Muted));
+            name = new TextBox { Name = "ShapeName", MaxLength = ShapeSettings.NameLength, Text = original == null ? NextName() : original.Name,
+                Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge, Foreground = ThemeColors.Ink,
+                CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active, Padding = DetailsLayout.TabPadding };
+            System.Windows.Automation.AutomationProperties.SetName(name, "Shape name");
+            nameRow.Children.Add(name); content.Children.Add(nameRow);
+            pad = new InkCanvas { Name = "DrawingArea", Width = ShapeSettings.PadSize, Height = ShapeSettings.PadSize, Background = ThemeColors.Surface,
+                ClipToBounds = true, EditingMode = InkCanvasEditingMode.Ink, EditingModeInverted = InkCanvasEditingMode.EraseByStroke,
+                DefaultDrawingAttributes = new DrawingAttributes { Width = 3, Height = 3, Color = Colors.White, IgnorePressure = true } };
+            System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
+            if (original != null) pad.Strokes = original.OpenDrawing();
+            content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = pad });
+            status = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
+            status.Margin = new Thickness(0, 8, 0, 12); status.TextWrapping = TextWrapping.Wrap;
+            content.Children.Add(status);
+            var actions = new DockPanel(); content.Children.Add(actions);
+            var tools = new StackPanel { Orientation = Orientation.Horizontal };
+            undo = ActionButton("Undo stroke", false); clear = ActionButton("Clear", false);
+            undo.Click += delegate { if (pad.Strokes.Count > 0) pad.Strokes.RemoveAt(pad.Strokes.Count - 1); };
+            clear.Click += delegate { pad.Strokes.Clear(); };
+            tools.Children.Add(undo); tools.Children.Add(clear); actions.Children.Add(tools);
+            var finish = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancel = ActionButton("Cancel", false); cancel.IsCancel = true;
+            cancel.Click += delegate { DialogResult = false; };
+            save = ActionButton("Save", true); save.IsDefault = true;
+            save.Click += delegate { SaveShape(); };
+            finish.Children.Add(cancel); finish.Children.Add(save); actions.Children.Add(finish);
+            name.TextChanged += delegate { Validate(); };
+            pad.Strokes.StrokesChanged += delegate { Validate(); };
+            Validate();
+        }
+        private string NextName()
+        {
+            int number = 1;
+            while (library.Exists(s => string.Equals(s.Name, "Custom shape " + number, StringComparison.OrdinalIgnoreCase))) number++;
+            return "Custom shape " + number;
+        }
+        private static Button ActionButton(string text, bool primary)
+        {
+            var button = Theme.Button(Theme.Label(text, AppFonts.MenuLabel, primary ? ThemeColors.Mint : ThemeColors.Ink, primary),
+                text, primary ? ThemeColors.Active : Brushes.Transparent);
+            button.Padding = DetailsLayout.TabPadding;
+            return button;
+        }
+        private void Validate()
+        {
+            string title = name.Text.Trim();
+            string error = null;
+            if (title.Length == 0) error = "Enter a shape name.";
+            else if (library.Exists(s => s != original && string.Equals(s.Name, title, StringComparison.OrdinalIgnoreCase)) ||
+                ToolPresets.Shapes.Contains(title, StringComparer.OrdinalIgnoreCase)) error = "Choose a different shape name.";
+            else if (pad.Strokes.Count == 0) error = "Draw your shape inside the frame.";
+            else if (pad.Strokes.Count > ShapeSettings.MaxStrokes || pad.Strokes.Sum(s => s.StylusPoints.Count) > ShapeSettings.MaxPoints)
+                error = "Drawing too detailed. Undo a stroke or clear the frame.";
+            status.Text = error ?? "Each stroke will use the current ink color and width.";
+            save.IsEnabled = error == null;
+            save.Opacity = save.IsEnabled ? 1 : .5;
+            undo.IsEnabled = clear.IsEnabled = pad.Strokes.Count > 0;
+            undo.Opacity = clear.Opacity = undo.IsEnabled ? 1 : .5;
+        }
+        private void SaveShape()
+        {
+            if (!save.IsEnabled) return;
+            var strokes = pad.Strokes.Clone();
+            strokes.Clip(new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize));
+            var result = CustomShape.Create(original == null ? Guid.NewGuid().ToString("N") : original.Id, name.Text, strokes);
+            if (!result.Valid()) {
+                status.Text = "Draw a line inside the frame, or simplify the drawing.";
+                return;
+            }
+            Result = result; DialogResult = true;
+        }
+    }
+}

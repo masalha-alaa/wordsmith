@@ -90,6 +90,7 @@ namespace Wordsmith
         public string Gesture
         {
             get {
+                if (Key == Key.None) return "";
                 var parts = new System.Collections.Generic.List<string>();
                 if ((Modifiers & ModifierKeys.Control) != 0) parts.Add(ShortcutText.Control);
                 if ((Modifiers & ModifierKeys.Alt) != 0) parts.Add(ShortcutText.Alt);

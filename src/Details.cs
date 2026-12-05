@@ -103,7 +103,13 @@ namespace Wordsmith
                 shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
                 shortcutStatus.TextWrapping = TextWrapping.Wrap;
                 body.Children.Add(shortcutStatus);
-                foreach (var b in studio.Bindings) ShortcutRow(b);
+                for (int i = 0; i < studio.Bindings.Length; i++) {
+                    if (i == Shortcuts.All.Length) {
+                        body.Children.Add(new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge, Margin = DetailsLayout.HeadingMargin });
+                        Heading("Custom shapes");
+                    }
+                    ShortcutRow(studio.Bindings[i]);
+                }
                 RefreshShortcutStatus();
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
@@ -118,7 +124,7 @@ namespace Wordsmith
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "ShortcutKeys" });
-            var label = Theme.Label(binding.Gesture, AppFonts.Shortcut, ThemeColors.Mint);
+            var label = Theme.Label(binding.Key == Key.None ? "Assign" : binding.Gesture, AppFonts.Shortcut, ThemeColors.Mint);
             var button = Theme.Button(label, UiText.EditShortcutFor + binding.Name, ThemeColors.Surface);
             shortcutButtons.Add(binding.Command, button);
             button.HorizontalAlignment = HorizontalAlignment.Left;
@@ -135,7 +141,8 @@ namespace Wordsmith
                 label.Text = UiText.PressShortcut;
                 label.Foreground = ThemeColors.Mint;
                 button.ToolTip = null;
-                shortcutStatus.Text = UiText.CancelShortcut;
+                shortcutStatus.Text = studio.Prefs.CustomShapes.Exists(s => s.Command == binding.Command)
+                    ? "Press keys to assign, Delete to unassign, or Esc to cancel." : UiText.CancelShortcut;
                 studio.SetShortcutEditing(true);
             };
             button.LostKeyboardFocus += delegate { if (recording == button) StopRecording(); };
@@ -183,7 +190,8 @@ namespace Wordsmith
         private void StopRecording()
         {
             if (recording == null) return;
-            ((TextBlock)recording.Content).Text = studio.ShortcutHint(editingCommand);
+            string hint = studio.ShortcutHint(editingCommand);
+            ((TextBlock)recording.Content).Text = hint.Length == 0 ? "Assign" : hint;
             editFeedback.Visibility = Visibility.Collapsed; editFeedback = null;
             recording = null; editingCommand = null;
             shortcutStatus.Text = UiText.EditShortcuts;
@@ -201,6 +209,8 @@ namespace Wordsmith
             if (key == Key.Escape) { StopRecording(); return; }
             if (e.IsRepeat || key == Key.LeftCtrl || key == Key.RightCtrl || key == Key.LeftShift ||
                 key == Key.RightShift || key == Key.LeftAlt || key == Key.RightAlt || key == Key.LWin || key == Key.RWin) return;
+            if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && studio.Prefs.CustomShapes.Exists(s => s.Command == editingCommand))
+                key = Key.None;
             string error = studio.ChangeShortcut(editingCommand, key, Keyboard.Modifiers);
             if (error == null) StopRecording();
             else {
@@ -215,6 +225,10 @@ namespace Wordsmith
             button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
             button.ToolTip = name;
             return button;
+        }
+        internal void RefreshShapeShortcuts()
+        {
+            if (shortcutButtons.Count > 0) Select(CommandIds.Shortcuts);
         }
         private void Heading(string text, Button action = null)
         {

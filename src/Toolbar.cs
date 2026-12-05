@@ -27,6 +27,7 @@ namespace Wordsmith
         private readonly DispatcherTimer hintDuration = new DispatcherTimer();
         private FrameworkElement hintOwner;
         private string pending, opened;
+        private bool shapeMenuOpen;
         private readonly Canvas flyoutSurface = new Canvas();
         private Rect flyoutBounds;
         private readonly Dictionary<string, Border> flyoutPanels = new Dictionary<string, Border>();
@@ -84,7 +85,7 @@ namespace Wordsmith
             hover.Tick += delegate { hover.Stop(); if (pending != null) ShowFlyout(pending); };
             dismiss.Tick += delegate {
                 dismiss.Stop();
-                if (opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
+                if (!shapeMenuOpen && opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
             };
             LocationChanged += delegate { CloseHoverHint(); HideFlyout(); };
             SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(studio.WheelMessage); };
@@ -230,7 +231,7 @@ namespace Wordsmith
             switch (id) {
                 case CommandIds.Pointer: return pointer.ToString();
                 case CommandIds.Draw: return pen.ToString();
-                case CommandIds.Shape: return shape.ToString();
+                case CommandIds.Shape: return shape == Tool.Custom ? studio.SelectedShape.Command : shape.ToString();
                 case CommandIds.Board: return board.ToString();
                 default: return id;
             }
@@ -238,7 +239,8 @@ namespace Wordsmith
         private bool Active(string id)
         {
             switch (id) {
-                case CommandIds.Pointer: case CommandIds.Draw: case CommandIds.Shape: case CommandIds.Eraser: return Command(id) == studio.Tool.ToString();
+                case CommandIds.Shape: return shape == studio.Tool;
+                case CommandIds.Pointer: case CommandIds.Draw: case CommandIds.Eraser: return Command(id) == studio.Tool.ToString();
                 case CommandIds.Visible: return studio.Visible;
                 case CommandIds.Fade: return studio.Prefs.FadeEnabled;
                 case CommandIds.Board: return studio.Board != Board.Desktop;
@@ -258,14 +260,16 @@ namespace Wordsmith
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: pointer = studio.Tool; break;
                 case Tool.Pen: case Tool.Marker: case Tool.Text: pen = studio.Tool; break;
-                case Tool.Line: case Tool.Arrow: case Tool.Rectangle: case Tool.Ellipse: shape = studio.Tool; break;
+                case Tool.Line: case Tool.Arrow: case Tool.Rectangle: case Tool.Ellipse: case Tool.Custom: shape = studio.Tool; break;
             }
+            if (shape == Tool.Custom && studio.SelectedShape == null) shape = Defaults.ShapeTool;
             if (studio.Board != Board.Desktop) board = studio.Board;
             SetExpanded(studio.Visible);
             foreach (var pair in buttons) {
                 if (pair.Key == CommandIds.Size) continue;
                 string id = pair.Key, command = Command(id);
-                string name = Studio.TitleOf(command);
+                bool customIcon = id == CommandIds.Shape && shape == Tool.Custom;
+                string name = customIcon ? studio.SelectedShape.Name : Studio.TitleOf(command);
                 bool active = Active(id);
                 var grid = new Grid();
                 if (id == CommandIds.Palette) {
@@ -275,6 +279,12 @@ namespace Wordsmith
                     swatch.BorderThickness = ControlLayout.Border;
                     swatch.BorderBrush = ThemeColors.Muted;
                     grid.Children.Add(swatch);
+                } else if (customIcon) {
+                    double size = ToolbarLayout.IconSize;
+                    grid.Children.Add(new System.Windows.Shapes.Path { Width = size, Height = size,
+                        Data = CustomShape.Place(studio.SelectedShape.Outline, new Point(1, 1), new Point(size - 1, size - 1)),
+                        Stroke = active ? ThemeColors.Mint : ThemeColors.Ink, StrokeThickness = ControlLayout.GlyphStroke,
+                        StrokeLineJoin = PenLineJoin.Round });
                 } else {
                     string glyph = id == CommandIds.Board ? CommandIds.Board : id == CommandIds.Visible && !studio.Visible ? IconPaths.Hidden : command;
                     grid.Children.Add(Theme.Glyph(glyph, active ? ThemeColors.Mint : ThemeColors.Ink, ToolbarLayout.IconSize));
@@ -375,13 +385,39 @@ namespace Wordsmith
             switch (id) {
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
                 case CommandIds.Draw: Options(stack, ToolPresets.DrawingTools); break;
-                case CommandIds.Shape: Options(stack, ToolPresets.Shapes); break;
+                case CommandIds.Shape:
+                    Options(stack, ToolPresets.Shapes);
+                    if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
+                    foreach (var entry in studio.Prefs.CustomShapes) {
+                        var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
+                        row.ContextMenu = ShapeMenu(entry);
+                        row.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                            row.ContextMenu.PlacementTarget = row;
+                            row.ContextMenu.Placement = PlacementMode.Right;
+                            row.ContextMenu.IsOpen = true;
+                            e.Handled = true;
+                        };
+                    }
+                    break;
                 case CommandIds.Eraser:
                     Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase);
                     Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase);
                     break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
-                case CommandIds.Menu: Options(stack, ToolPresets.MenuItems); break;
+                case CommandIds.Menu:
+                    foreach (string cmd in ToolPresets.MenuItems) {
+                        if (cmd == CommandIds.Close) {
+                            var create = Option(stack, CommandIds.CreateShape, CommandIds.CreateShape, false);
+                            create.IsEnabled = studio.Prefs.CustomShapes.Count < ShapeSettings.Capacity;
+                            if (!create.IsEnabled) {
+                                create.Opacity = .55;
+                                create.ToolTip = "Delete a custom shape to make room for another.";
+                                ToolTipService.SetShowOnDisabled(create, true);
+                            }
+                        }
+                        Options(stack, cmd);
+                    }
+                    break;
                 case CommandIds.Fade:
                     Option(stack, UiText.Off, CommandIds.FadeOff, !studio.Prefs.FadeEnabled, "");
                     for (int i = 0; i < ToolPresets.Lifetimes.Length; i++) {
@@ -429,7 +465,20 @@ namespace Wordsmith
             foreach (string cmd in commands)
                 Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString());
         }
-        private void Option(Panel stack, string label, string command, bool selected, string measurement = null)
+        private ContextMenu ShapeMenu(CustomShape shapeToManage)
+        {
+            var menu = new ContextMenu { Background = ThemeColors.Panel, Foreground = ThemeColors.Ink,
+                BorderBrush = ThemeColors.Edge, FontFamily = AppFonts.Family, FontSize = AppFonts.MenuLabel };
+            var edit = new MenuItem { Header = "Edit" };
+            var delete = new MenuItem { Header = "Delete" };
+            edit.Click += delegate { studio.EditShape(shapeToManage); };
+            delete.Click += delegate { studio.DeleteShape(shapeToManage); };
+            menu.Items.Add(edit); menu.Items.Add(delete);
+            menu.Opened += delegate { shapeMenuOpen = true; hover.Stop(); dismiss.Stop(); };
+            menu.Closed += delegate { shapeMenuOpen = false; if (opened != null) dismiss.Start(); };
+            return menu;
+        }
+        private Button Option(Panel stack, string label, string command, bool selected, string measurement = null)
         {
             var line = new Grid { Margin = ToolbarLayout.OptionMargin };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -450,6 +499,7 @@ namespace Wordsmith
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;
             button.Click += delegate { HideFlyout(); studio.Run(command); };
             stack.Children.Add(button);
+            return button;
         }
     }
 }

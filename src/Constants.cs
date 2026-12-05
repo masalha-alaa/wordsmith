@@ -38,6 +38,15 @@ namespace Wordsmith
         internal const double GeometryPixelsPerDip = 1; // Pixels per device-independent pixel used to build annotation text outlines (1 = 96 DPI).
     }
 
+    internal static class ShapeSettings
+    {
+        internal const int Capacity = 5;
+        internal const int NameLength = 28;
+        internal const int MaxStrokes = 64;
+        internal const int MaxPoints = 8192;
+        internal const double PadSize = 360;
+    }
+
     internal static class ColorPickerLayout
     {
         internal const double Width = 280;
@@ -291,6 +300,7 @@ namespace Wordsmith
         internal const string Marker = "Marker";
         internal const string Text = "Text";
         internal const string Shape = "Shape";
+        internal const string CreateShape = "Create custom shape";
         internal const string Line = "Line";
         internal const string Ellipse = "Ellipse";
         internal const string Rectangle = "Rectangle";

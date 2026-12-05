@@ -103,6 +103,7 @@ namespace Wordsmith
         private Mark NewMark(Point p)
         {
             var mark = new Mark { Tool = studio.Tool, Color = studio.InkColor,
+                CustomOutline = studio.Tool == Tool.Custom ? studio.SelectedShape.Outline : null,
                 Width = studio.Tool == Tool.Marker ? Math.Max(InkSettings.MinimumMarkerWidth, studio.Prefs.Width * InkSettings.MarkerWidthFactor) : studio.Prefs.Width };
             mark.Move(p);
             return mark;

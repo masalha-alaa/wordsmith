@@ -6,13 +6,14 @@ using System.Windows.Media;
 
 namespace Wordsmith
 {
-    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser }
+    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom }
     internal enum Board { Desktop, White, Black }
 
     internal sealed class Mark
     {
         public Tool Tool;
         public Color Color;
+        public Geometry CustomOutline;
         public double Width;
         public readonly List<Point> Points = new List<Point>();
         public string Caption;
@@ -39,7 +40,7 @@ namespace Wordsmith
             double half = clickShapeSize / 2.0;
             Vector offset;
             switch (Tool) {
-                case Tool.Rectangle: case Tool.Ellipse: offset = new Vector(half, half); break;
+                case Tool.Rectangle: case Tool.Ellipse: case Tool.Custom: offset = new Vector(half, half); break;
                 case Tool.Line: case Tool.Arrow: offset = new Vector(half, 0); break;
                 default: return;
             }
@@ -67,7 +68,8 @@ namespace Wordsmith
             } else if (Points.Count == 1 || (Points.Count == 2 && start == end)) {
                 geometry = new EllipseGeometry(start, Width / 2, Width / 2);
                 filled = true;
-            } else if (Tool == Tool.Rectangle) geometry = new RectangleGeometry(new Rect(start, end));
+            } else if (Tool == Tool.Custom) geometry = CustomShape.Place(CustomOutline, start, end);
+            else if (Tool == Tool.Rectangle) geometry = new RectangleGeometry(new Rect(start, end));
             else if (Tool == Tool.Ellipse) geometry = new EllipseGeometry(new Rect(start, end));
             else {
                 var path = new StreamGeometry();

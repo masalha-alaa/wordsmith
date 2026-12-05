@@ -272,6 +272,7 @@ namespace Wordsmith
             VerifyHiddenShortcuts(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
             dialog.Close();
+            VerifyCustomShapes(studio);
             var tray = studio.TrayIcon;
             var trayActions = tray.ContextMenu.MenuItems;
             Check(tray.Visible && tray.Icon != null && tray.Text == "Wordsmith", "Wordsmith publishes its notification area icon");
@@ -280,6 +281,132 @@ namespace Wordsmith
             Check(!tray.Visible && !studio.Rail.IsVisible && !studio.Overlay.IsVisible, "Tray Exit removes the icon and closes Wordsmith");
             Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
             GC.KeepAlive(app);
+        }
+        private static void WithShapeEditor(Action open, Action<ShapeEditor, InkCanvas, TextBox> exercise)
+        {
+            Exception failure = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var editor = Application.Current.Windows.OfType<ShapeEditor>().Single();
+                try {
+                    exercise(editor, (InkCanvas)LogicalTreeHelper.FindLogicalNode(editor, "DrawingArea"),
+                        (TextBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeName"));
+                } catch (Exception e) { failure = e; }
+                finally { if (editor.IsVisible) editor.Close(); }
+            }), DispatcherPriority.ApplicationIdle);
+            open();
+            if (failure != null) throw new InvalidOperationException("Custom shape editor check failed", failure);
+        }
+        private static void VerifyCustomShapes(Studio studio)
+        {
+            var before = studio.Document.Marks.ToArray();
+            Click(FindButton(studio.Rail, AppInfo.Name));
+            WithShapeEditor(() => Click(PopupButton(CommandIds.CreateShape)), (editor, pad, name) => {
+                var save = FindButton(editor, "Save");
+                Check(!save.IsEnabled && editor.Background == ThemeColors.Blackboard, "New shapes open on a blank blackboard");
+                var workArea = Desktop.WorkArea(studio.Rail.PointToScreen(new Point()));
+                Check((editor.PointToScreen(new Point()) - workArea.TopLeft).Length <= 1 &&
+                    (editor.PointToScreen(new Point(editor.ActualWidth, editor.ActualHeight)) - workArea.BottomRight).Length <= 2,
+                    "Shape editor fills the toolbar monitor's work area");
+                var points = new StylusPointCollection(new[] { new Point(20,20), new Point(100,20), new Point(100,60) });
+                IntPtr handle = new WindowInteropHelper(editor).Handle;
+                Vector pos = pad.PointToScreen(new Point(20,20)) - editor.PointToScreen(new Point());
+                int x = (int)pos.X, y = (int)pos.Y;
+                Mouse(handle, 0x0200, 0, x, y); Mouse(handle, 0x0201, 1, x, y);
+                Mouse(handle, 0x0200, 1, x + 80, y); Mouse(handle, 0x0202, 0, x + 80, y + 40);
+                Check(pad.Strokes.Count == 1 && save.IsEnabled, "Pointer input draws directly inside the blackboard frame");
+                Click(FindButton(editor, "Undo stroke"));
+                Check(!save.IsEnabled, "Undoing the last editor stroke prevents saving an empty shape");
+                pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
+                name.Text = "Line";
+                Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
+                name.Text = "Corner";
+                Check(save.IsEnabled, "A named freehand drawing is ready to save");
+                Click(save);
+            });
+            var entry = studio.Prefs.CustomShapes.Single();
+            Check(studio.Document.Marks.SequenceEqual(before) && studio.ShortcutHint(entry.Command) == "",
+                "Saving a custom shape preserves board ink and starts without a shortcut");
+            studio.Run(CommandIds.Shortcuts);
+            var shortcuts = Application.Current.Windows.OfType<Details>().Single();
+            var assign = FindButton(shortcuts, UiText.EditShortcutFor + "Corner");
+            Check(FindText(shortcuts, "Custom shapes") && FindText(assign, "Assign"), "Shortcuts lists the unassigned custom shape");
+            Click(assign);
+            assign.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(shortcuts), 0, Key.F19)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            shortcuts.Close();
+            studio.Run("Line");
+            Click(FindButton(studio.Rail, "Line"));
+            var row = PopupButton("Corner");
+            Check(FindText(row, "F19") && row.ContextMenu.Items.Count == 2, "Shape row shows its assigned shortcut and edit/delete actions");
+            row.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+            WaitForUi(Timing.DismissDelay);
+            Check(row.ContextMenu.IsOpen && PopupButton("Corner") == row, "Right-click keeps the custom shape menu open past the flyout dismissal delay");
+            row.ContextMenu.IsOpen = false;
+            Click(row);
+            Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry && FindButton(studio.Rail, "Corner") != null,
+                "Selecting the shape activates its toolbar icon");
+            studio.Run("Pen");
+            studio.Prefs.Shortcuts = true; studio.RegisterKeys();
+            int hotkey = Array.FindIndex(studio.Bindings, b => b.Command == entry.Command) + 1;
+            SendMessage(new WindowInteropHelper(studio.Rail).Handle, WindowsApi.HotkeyMessage, new IntPtr(hotkey),
+                new IntPtr(KeyInterop.VirtualKeyFromKey(Key.F19) << 16));
+            Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry, "The registered shortcut selects its custom shape");
+            studio.Prefs.Shortcuts = false; studio.RegisterKeys();
+            var overlay = new WindowInteropHelper(studio.Overlay).Handle;
+            Mouse(overlay, 0x0200, 0, 30, 30); Mouse(overlay, 0x0201, 1, 30, 30); Mouse(overlay, 0x0202, 0, 30, 30);
+            var mark = studio.Document.Marks.Last();
+            Check(mark.Tool == Tool.Custom && mark.CustomOutline == entry.Outline, "Overlay click commits the selected custom outline");
+            var placed = CustomShape.Place(entry.Outline, mark.Points.First(), mark.Points.Last()).Bounds;
+            Check(Math.Abs(placed.Width - studio.Prefs.ClickShapeSize) < .01 && Math.Abs(placed.Height / placed.Width - .5) < .01 &&
+                mark.Intersects(new EllipseGeometry(placed.TopRight, 2, 2)), "Click size and aspect ratio reach the custom ink and eraser geometry");
+            Mouse(overlay, 0x0201, 1, 30, 30); Mouse(overlay, 0x0200, 1, 100, 65); Mouse(overlay, 0x0202, 0, 100, 65);
+            var dragged = studio.Document.Marks.Last();
+            Check(dragged != mark && dragged.Tool == Tool.Custom && dragged.Points.SequenceEqual(new[] { new Point(30,30), new Point(100,65) }) &&
+                dragged.Intersects(new EllipseGeometry(new Point(100,30), 2, 2)), "Dragging places a scaled custom shape in desktop ink");
+            studio.Run("Undo");
+            Action edit = delegate {
+                var menu = PopupButton(studio.SelectedShape.Name).ContextMenu;
+                ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            };
+            Click(FindButton(studio.Rail, studio.SelectedShape.Name));
+            WithShapeEditor(edit, (editor, pad, name) => {
+                Click(FindButton(editor, "Clear")); name.Text = "Unsaved"; Click(FindButton(editor, "Cancel"));
+            });
+            Check(studio.SelectedShape == entry && entry.OpenDrawing().Count == 1, "Canceling an edit discards drawing and name changes");
+            Click(FindButton(studio.Rail, studio.SelectedShape.Name));
+            WithShapeEditor(edit, (editor, pad, name) => {
+                name.Text = "Elbow"; Click(FindButton(editor, "Save"));
+            });
+            Check(studio.SelectedShape.Id == entry.Id && studio.SelectedShape.Name == "Elbow" &&
+                studio.ShortcutHint(entry.Command) == "F19" && mark.CustomOutline == entry.Outline, "Editing preserves shortcut identity and existing ink");
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(saved.CustomShapes.Single().Valid() && saved.CustomShapes[0].Name == "Elbow" &&
+                    saved.ShortcutOverrides.Any(o => o.Command == entry.Command && o.Key == Key.F19), "Custom shape drawing, name and shortcut survive serialization");
+            }
+            for (int i = 1; i < ShapeSettings.Capacity; i++) {
+                WithShapeEditor(() => studio.Run(CommandIds.CreateShape), (editor, pad, name) => {
+                    pad.Strokes.Add(entry.OpenDrawing()[0]); Click(FindButton(editor, "Save"));
+                });
+            }
+            Click(FindButton(studio.Rail, AppInfo.Name));
+            Check(!PopupButton(CommandIds.CreateShape).IsEnabled && studio.Prefs.CustomShapes.Count == 5, "Five saved shapes disable creation");
+            studio.Rail.HideFlyout();
+            foreach (bool confirm in new[] { false, true }) {
+                Click(FindButton(studio.Rail, "Elbow"));
+                var menu = PopupButton("Elbow").ContextMenu;
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+                timer.Tick += delegate {
+                    IntPtr box = FindWindow("#32770", "Delete custom shape");
+                    if (box != IntPtr.Zero) { timer.Stop(); PostMessage(box, 0x0111, new IntPtr(confirm ? 6 : 7), IntPtr.Zero); }
+                };
+                timer.Start(); ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); timer.Stop();
+                Check(studio.Prefs.CustomShapes.Count == (confirm ? 4 : 5), confirm ? "Confirming deletes the custom shape" : "Canceling deletion keeps the custom shape");
+            }
+            Check(studio.Tool == Defaults.ShapeTool && !studio.Bindings.Any(b => b.Command == entry.Command) &&
+                !studio.Prefs.ShortcutOverrides.Any(o => o.Command == entry.Command) && mark.Intersects(new EllipseGeometry(placed.TopRight, 2, 2)),
+                "Deleting the active shape releases its binding and preserves placed ink");
         }
         private static void CheckFocusFrame(Button button)
         {

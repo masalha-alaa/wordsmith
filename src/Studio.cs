@@ -32,7 +32,9 @@ namespace Wordsmith
         private readonly Stopwatch clock = Stopwatch.StartNew();
         internal double Now { get { return clock.Elapsed.TotalSeconds; } }
         private readonly WheelSizer wheel = new WheelSizer();
-        internal readonly Binding[] Bindings;
+        internal Binding[] Bindings { get; private set; }
+        internal CustomShape SelectedShape { get; private set; }
+        private bool shapeDialogOpen;
         private HwndSource source;
         private readonly Dictionary<int, Binding> registered = new Dictionary<int, Binding>();
         private readonly Dictionary<string, string> registrationErrors = new Dictionary<string, string>();
@@ -43,12 +45,20 @@ namespace Wordsmith
         internal Studio(Preferences preferences)
         {
             Prefs = preferences;
-            Bindings = Shortcuts.All.Select(b => {
+            RebuildBindings();
+            Overlay = new Overlay(this);
+            Rail = new Toolbar(this);
+        }
+        private void RebuildBindings()
+        {
+            foreach (int id in registered.Keys) Desktop.UnregisterHotKey(source.Handle, id);
+            registered.Clear();
+            var shapes = Prefs.CustomShapes.Select(s => new Binding(s.Command, s.Name, Key.None, ModifierKeys.None));
+            Bindings = Shortcuts.All.Concat(shapes).Select(b => {
                 var custom = Prefs.ShortcutOverrides.Find(o => o != null && o.Command == b.Command);
                 return custom == null ? b : new Binding(b.Command, b.Name, custom.Key, custom.Modifiers);
             }).ToArray();
-            Overlay = new Overlay(this);
-            Rail = new Toolbar(this);
+            RegisterKeys();
         }
         internal void Start()
         {
@@ -98,7 +108,7 @@ namespace Wordsmith
             SetShortcutEditing(true);
             Prefs.ShortcutOverrides.Clear();
             Prefs.DisabledShortcuts.Clear();
-            Array.Copy(Shortcuts.All, Bindings, Bindings.Length);
+            RebuildBindings();
             SetShortcutEditing(false);
             Rail.Refresh();
             SavePreferences();
@@ -107,12 +117,13 @@ namespace Wordsmith
         {
             int index = Array.FindIndex(Bindings, b => b.Command == command);
             var old = Bindings[index];
-            if (modifiers == ModifierKeys.None && (key < Key.F1 || key > Key.F24))
+            bool unassign = key == Key.None && index >= Shortcuts.All.Length;
+            if (!unassign && modifiers == ModifierKeys.None && (key < Key.F1 || key > Key.F24))
                 return UiText.InvalidShortcut;
             var duplicate = Array.Find(Bindings, b => b.Command != command && b.Key == key && b.Modifiers == modifiers);
-            if (duplicate != null) return string.Format(UiText.AssignedShortcut, duplicate.Name);
+            if (!unassign && duplicate != null) return string.Format(UiText.AssignedShortcut, duplicate.Name);
             var next = new Binding(command, old.Name, key, modifiers);
-            if (key != old.Key || modifiers != old.Modifiers) {
+            if (!unassign && (key != old.Key || modifiers != old.Modifiers)) {
                 string error = ProbeShortcut(next);
                 if (error != null) return error;
             }
@@ -125,7 +136,7 @@ namespace Wordsmith
                 return registrationError;
             }
             Prefs.ShortcutOverrides.RemoveAll(o => o.Command == command);
-            if (Shortcuts.All[index].Key != key || Shortcuts.All[index].Modifiers != modifiers)
+            if (!unassign && (index >= Shortcuts.All.Length || Shortcuts.All[index].Key != key || Shortcuts.All[index].Modifiers != modifiers))
                 Prefs.ShortcutOverrides.Add(new ShortcutOverride { Command = command, Key = key, Modifiers = modifiers });
             Rail.Refresh();
             SavePreferences();
@@ -152,6 +163,7 @@ namespace Wordsmith
         }
         internal string ShortcutError(Binding binding)
         {
+            if (binding.Key == Key.None) return null;
             string error;
             if (registrationErrors.TryGetValue(binding.Command, out error)) return error;
             return registered.ContainsValue(binding) ? null : ProbeShortcut(binding);
@@ -163,7 +175,7 @@ namespace Wordsmith
             for (int i = 0; i < Bindings.Length; i++) {
                 var b = Bindings[i];
                 int id = i + 1;
-                bool wanted = Prefs.Shortcuts && !editingShortcut && !Prefs.DisabledShortcuts.Contains(b.Command)
+                bool wanted = b.Key != Key.None && Prefs.Shortcuts && !editingShortcut && !shapeDialogOpen && !Prefs.DisabledShortcuts.Contains(b.Command)
                     && (Visible || b.Command == CommandIds.Visible);
                 Binding previous;
                 if (registered.TryGetValue(id, out previous)) {
@@ -212,10 +224,15 @@ namespace Wordsmith
         internal void SetColor(string hex) { Prefs.Color = hex; Rail.Refresh(); Overlay.Redraw(); }
         internal void Run(string command)
         {
-            if (closing || capturing) return;
+            if (closing || capturing || shapeDialogOpen) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
             bool wasVisible = Visible;
             Tool tool;
+            var customShape = Prefs.CustomShapes.Find(s => s.Command == command);
+            if (customShape != null) {
+                SelectedShape = customShape;
+                command = Tool.Custom.ToString();
+            }
             if (command == CommandIds.EraseWhole || command == CommandIds.ErasePartial) {
                 Prefs.PartialErase = command == CommandIds.ErasePartial;
                 command = CommandIds.Eraser;
@@ -239,6 +256,7 @@ namespace Wordsmith
                     Board target = command == CommandIds.White ? Board.White : Board.Black;
                     Board = Board == target ? Board.Desktop : target; Visible = true; break;
                 case CommandIds.Camera: Capture(); return;
+                case CommandIds.CreateShape: EditShape(null); return;
                 case CommandIds.Shortcuts: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
                 case CommandIds.Close: Close(); return;
             }
@@ -247,6 +265,48 @@ namespace Wordsmith
             Rail.Refresh(); Overlay.RefreshMode();
             if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser))
                 Overlay.Activate();
+        }
+        internal void EditShape(CustomShape shape)
+        {
+            if (shapeDialogOpen || (shape == null && Prefs.CustomShapes.Count >= ShapeSettings.Capacity)) return;
+            Rail.HideFlyout();
+            shapeDialogOpen = true;
+            RegisterKeys();
+            try {
+                var editor = new ShapeEditor(Rail, Prefs.CustomShapes, shape);
+                if (editor.ShowDialog() == true) {
+                    var result = editor.Result;
+                    if (shape == null) Prefs.CustomShapes.Add(result);
+                    else Prefs.CustomShapes[Prefs.CustomShapes.IndexOf(shape)] = result;
+                    if (SelectedShape == shape && shape != null) SelectedShape = result;
+                    ShapesChanged();
+                }
+            } finally { shapeDialogOpen = false; RegisterKeys(); }
+        }
+        internal void DeleteShape(CustomShape shape)
+        {
+            Rail.HideFlyout();
+            shapeDialogOpen = true;
+            RegisterKeys();
+            try {
+                if (MessageBox.Show(Rail, "Delete \"" + shape.Name + "\" from Shapes?", "Delete custom shape",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                Prefs.CustomShapes.Remove(shape);
+                Prefs.ShortcutOverrides.RemoveAll(o => o.Command == shape.Command);
+                Prefs.DisabledShortcuts.Remove(shape.Command);
+                if (SelectedShape == shape) {
+                    SelectedShape = null;
+                    if (Tool == Tool.Custom) Tool = Defaults.ShapeTool;
+                }
+                ShapesChanged();
+            } finally { shapeDialogOpen = false; RegisterKeys(); }
+        }
+        private void ShapesChanged()
+        {
+            RebuildBindings();
+            Rail.Refresh();
+            if (details != null) details.RefreshShapeShortcuts();
+            SavePreferences();
         }
         private void OpenDetails(string page)
         {
