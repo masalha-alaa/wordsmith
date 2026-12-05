@@ -19,6 +19,8 @@ namespace Wordsmith
         public double CompletedAt;
         public double Lifetime;
         private Geometry geometry;
+        private Geometry inkArea;
+        private Geometry eraseClip;
         private bool filled;
 
         public void Move(Point point)
@@ -26,6 +28,7 @@ namespace Wordsmith
             if (Tool == Tool.Pen || Tool == Tool.Marker || Points.Count < 2) Points.Add(point);
             else Points[1] = point;
             geometry = null;
+            inkArea = null;
         }
 
         public double Alpha(double time)
@@ -84,7 +87,18 @@ namespace Wordsmith
             if (alpha <= 0 || Points.Count == 0) return;
             var brush = new SolidColorBrush(Color) { Opacity = alpha };
             Geometry path = Outline();
+            if (eraseClip != null) dc.PushClip(eraseClip);
             dc.DrawGeometry(filled ? brush : null, filled ? null : Stroke(brush), path);
+            if (eraseClip != null) dc.Pop();
+        }
+        private Geometry InkArea()
+        {
+            if (inkArea == null) {
+                Geometry path = Outline();
+                inkArea = filled ? path : path.GetWidenedPathGeometry(Stroke(Brushes.Black));
+                inkArea.Freeze();
+            }
+            return inkArea;
         }
         public bool Intersects(Geometry sweep)
         {
@@ -92,8 +106,21 @@ namespace Wordsmith
             var bounds = path.Bounds;
             bounds.Inflate(Width, Width);
             if (!bounds.IntersectsWith(sweep.Bounds)) return false;
-            return (filled ? path : path.GetWidenedPathGeometry(Stroke(Brushes.Black)))
-                .FillContainsWithDetail(sweep) != IntersectionDetail.Empty;
+            if (eraseClip != null) sweep = Geometry.Combine(sweep, eraseClip, GeometryCombineMode.Intersect, null);
+            return InkArea().FillContainsWithDetail(sweep) != IntersectionDetail.Empty;
+        }
+        public Mark Without(Geometry sweep)
+        {
+            Geometry ink = InkArea();
+            var bounds = ink.Bounds;
+            bounds.Inflate(1, 1); // Include the original antialiased edges in the first clip.
+            Geometry remaining = Geometry.Combine(eraseClip ?? new RectangleGeometry(bounds), sweep, GeometryCombineMode.Exclude, null);
+            if (ink.FillContainsWithDetail(remaining) == IntersectionDetail.Empty) return null;
+            remaining.Freeze();
+            // Completed marks share their original stroke; each undo snapshot keeps its own clip.
+            var result = (Mark)MemberwiseClone();
+            result.eraseClip = remaining;
+            return result;
         }
     }
 
@@ -114,7 +141,7 @@ namespace Wordsmith
             Record(new List<Mark>(Marks));
             Marks.Add(mark);
         }
-        public void Erase(Point from, Point to, double radius)
+        public void Erase(Point from, Point to, double radius, bool partial = false)
         {
             Geometry sweep = from == to ? (Geometry)new EllipseGeometry(to, radius, radius) :
                 new LineGeometry(from, to).GetWidenedPathGeometry(new Pen(Brushes.Black, radius * 2) {
@@ -122,7 +149,9 @@ namespace Wordsmith
             for (int i = Marks.Count - 1; i >= 0; i--) {
                 if (!Marks[i].Intersects(sweep)) continue;
                 if (beforeErase == null) beforeErase = new List<Mark>(Marks);
-                Marks.RemoveAt(i);
+                Mark remaining = partial ? Marks[i].Without(sweep) : null;
+                if (remaining == null) Marks.RemoveAt(i);
+                else Marks[i] = remaining;
             }
         }
         public void EndErase()

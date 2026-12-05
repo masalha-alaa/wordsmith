@@ -93,12 +93,13 @@ namespace Wordsmith
             FinishText(true);
             pointer = e.GetPosition(surface); pointerInside = true;
             if (studio.Tool == Tool.Text) { StartText(pointer); e.Handled = true; return; }
-            if (studio.Tool == Tool.Eraser) { erasing = true; studio.Document.Erase(pointer, pointer, EraseRadius); }
+            if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
             else { preview = NewMark(pointer); }
             surface.CaptureMouse();
             Redraw(); e.Handled = true;
         }
         private double EraseRadius { get { return Math.Max(InkSettings.MinimumEraserRadius, studio.Prefs.Width); } }
+        private void EraseTo(Point next) { studio.Document.Erase(pointer, next, EraseRadius, studio.Prefs.PartialErase); }
         private Mark NewMark(Point p)
         {
             var mark = new Mark { Tool = studio.Tool, Color = studio.InkColor,
@@ -109,7 +110,7 @@ namespace Wordsmith
         private void Move(object sender, MouseEventArgs e)
         {
             Point next = e.GetPosition(surface);
-            if (erasing) studio.Document.Erase(pointer, next, EraseRadius);
+            if (erasing) EraseTo(next);
             if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(next);
             pointer = next; pointerInside = true;
             Redraw();
@@ -118,7 +119,7 @@ namespace Wordsmith
         {
             if (preview == null && !erasing) return;
             Point next = e.GetPosition(surface);
-            if (erasing) studio.Document.Erase(pointer, next, EraseRadius);
+            if (erasing) EraseTo(next);
             if (preview != null && next != preview.Points.Last()) preview.Move(next);
             FinishGesture(); e.Handled = true;
         }

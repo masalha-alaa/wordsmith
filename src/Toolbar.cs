@@ -188,7 +188,7 @@ namespace Wordsmith
         private static bool OpensOnHover(string id)
         {
             return id == CommandIds.Pointer || id == CommandIds.Fade || id == CommandIds.Draw || id == CommandIds.Shape
-                || id == CommandIds.Size || id == CommandIds.Board;
+                || id == CommandIds.Size || id == CommandIds.Board || id == CommandIds.Eraser;
         }
         private static bool Group(string id)
         {
@@ -279,7 +279,7 @@ namespace Wordsmith
                     string glyph = id == CommandIds.Board ? CommandIds.Board : id == CommandIds.Visible && !studio.Visible ? IconPaths.Hidden : command;
                     grid.Children.Add(Theme.Glyph(glyph, active ? ThemeColors.Mint : ThemeColors.Ink, ToolbarLayout.IconSize));
                 }
-                if (id == CommandIds.Draw || id == CommandIds.Shape || id == CommandIds.Pointer || id == CommandIds.Board || id == CommandIds.Fade) {
+                if (OpensOnHover(id)) {
                     var dot = new Ellipse { Width = ToolbarLayout.GroupDotSize, Height = ToolbarLayout.GroupDotSize, Fill = active ? ThemeColors.Mint : ThemeColors.Muted,
                         HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = ToolbarLayout.GroupDotMargin };
                     grid.Children.Add(dot);
@@ -375,6 +375,10 @@ namespace Wordsmith
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
                 case CommandIds.Draw: Options(stack, ToolPresets.DrawingTools); break;
                 case CommandIds.Shape: Options(stack, ToolPresets.Shapes); break;
+                case CommandIds.Eraser:
+                    Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase, "");
+                    Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase, "");
+                    break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
                 case CommandIds.Menu: Options(stack, ToolPresets.MenuItems); break;
                 case CommandIds.Fade:

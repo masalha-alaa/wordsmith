@@ -20,6 +20,7 @@ namespace Wordsmith
         public string Color = Defaults.InkColor;
         public int FadeIndex = Defaults.FadeIndex;
         public bool FadeEnabled = Defaults.FadeEnabled;
+        public bool PartialErase;
         public List<ShortcutOverride> ShortcutOverrides = new List<ShortcutOverride>();
         public List<string> DisabledShortcuts = new List<string>();
         public bool Shortcuts = Defaults.ShortcutsEnabled;

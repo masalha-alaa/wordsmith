@@ -216,6 +216,10 @@ namespace Wordsmith
             Overlay.FinishText(true); Overlay.FinishGesture();
             bool wasVisible = Visible;
             Tool tool;
+            if (command == CommandIds.EraseWhole || command == CommandIds.ErasePartial) {
+                Prefs.PartialErase = command == CommandIds.ErasePartial;
+                command = CommandIds.Eraser;
+            }
             if (command == CommandIds.PointerMode) command = Tool == Tool.Cursor ? CommandIds.Spotlight : CommandIds.Cursor;
             if (Enum.TryParse<Tool>(command, out tool)) { Tool = tool; Visible = true; wheel.Reset(); }
             else if (command.StartsWith(CommandIds.Quick, StringComparison.Ordinal)) { SetColor(ToolPresets.Quick[int.Parse(command.Substring(CommandIds.Quick.Length))]); }

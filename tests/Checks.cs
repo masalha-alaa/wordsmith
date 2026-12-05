@@ -131,6 +131,18 @@ namespace Wordsmith
             studio.Run("Eraser"); Mouse(hwnd,0x0200,0,30,30); Mouse(hwnd,0x0201,1,30,30); Mouse(hwnd,0x0202,0,30,30);
             Check(studio.Document.Marks.Count == 0, "Eraser removes the stroke through the live overlay");
             studio.Run("Undo");
+            var eraserButton = FindButton(studio.Rail, "Eraser");
+            HoverEvent(eraserButton, WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
+            Click(PopupButton("Partial erase"));
+            studio.Run("Pen"); studio.Run("Eraser");
+            Mouse(hwnd,0x0201,1,45,10); Mouse(hwnd,0x0200,1,45,55); Mouse(hwnd,0x0202,0,45,55);
+            var cut = studio.Document.Marks.Single();
+            Check(studio.Prefs.PartialErase && !cut.Intersects(new EllipseGeometry(new Point(45,30),2,2)) &&
+                cut.Intersects(new EllipseGeometry(new Point(60,30),2,2)), "Eraser remembers partial mode and cuts a fast native drag");
+            Click(eraserButton); Click(PopupButton("Whole mark"));
+            Check(!studio.Prefs.PartialErase && studio.Tool == Tool.Eraser, "Whole mark can be selected again");
+            studio.Run("Undo");
             studio.Run("Undo");
             studio.Run("Text"); Mouse(hwnd,0x0200,0,25,25); Mouse(hwnd,0x0201,1,25,25); Mouse(hwnd,0x0202,0,25,25);
             var edit = Keyboard.FocusedElement as TextBox;
@@ -186,6 +198,7 @@ namespace Wordsmith
             Check(fading.Alpha(5) == 1 && fading.Alpha(6.6) > 0 && fading.Alpha(6.6) < 1 && fading.Alpha(7) == 0, "Fading stroke transitions to full transparency on schedule");
             studio.Document.Add(fading); studio.Document.Clear(); studio.Document.Undo(8);
             Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
+            VerifyPartialErase();
             VerifyToolbarChanges(studio);
             var dialog = new Details(studio, "Settings") { Owner = studio.Rail }; dialog.Show(); Pump();
             CheckFocusFrame(FindButton(dialog, "Tooltips on"));
@@ -393,6 +406,64 @@ namespace Wordsmith
                 FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo).IsEnabled &&
                 FindText(dialog, "Ctrl+Shift+7"), "Reset restores default keys and enables each row while preserving the global switch");
         }
+        private static byte[] InkPixels(InkDocument doc, double time)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) doc.Draw(dc, time);
+            var bmp = new RenderTargetBitmap(120, 100, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(visual);
+            var result = new byte[120 * 100 * 4];
+            bmp.CopyPixels(result, 120 * 4, 0);
+            return result;
+        }
+        private static void VerifyPartialErase()
+        {
+            foreach (Tool tool in new[] { Tool.Pen, Tool.Marker, Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse, Tool.Text }) {
+                var doc = new InkDocument();
+                var mark = Draw(tool, new Point(10, 15), new Point(95, 65), 10);
+                mark.Caption = "MMMM"; mark.CompletedAt = 5; mark.Lifetime = 2;
+                doc.Add(mark);
+                var before = InkPixels(doc, 6.7);
+                doc.Erase(new Point(40, 0), new Point(40, 35), 5, true);
+                doc.Erase(new Point(40, 35), new Point(40, 99), 5, true);
+                doc.EndErase();
+                var after = InkPixels(doc, 6.7);
+                int removed = 0;
+                for (int i = 3; i < after.Length; i += 4) {
+                    int x = (i / 4) % 120;
+                    if (x >= 36 && x <= 43) {
+                        if (after[i] != 0) throw new InvalidOperationException(tool + " leaves ink inside the eraser sweep");
+                        if (before[i] != 0) removed++;
+                    } else if ((x < 34 || x > 45) && after[i] != before[i])
+                        throw new InvalidOperationException(tool + " changes ink outside the sweep");
+                }
+                Check(removed > 0 && doc.Marks.Count == 1 && doc.Marks[0].Alpha(6.7) == mark.Alpha(6.7),
+                    tool + " preserves surrounding ink and fade timing after partial erasure");
+                doc.Erase(new Point(40, 30), new Point(40, 60), 2); doc.EndErase();
+                doc.Undo(6.7); Check(before.SequenceEqual(InkPixels(doc, 6.7)), tool + " restores the whole drag in one Undo");
+                doc.Redo(6.7); Check(after.SequenceEqual(InkPixels(doc, 6.7)), tool + " restores the partial cut on Redo");
+            }
+            var dot = new InkDocument();
+            dot.Add(Draw(Tool.Pen, new Point(40, 40), new Point(40, 40), 20));
+            dot.Erase(new Point(40, 30), new Point(40, 30), 4, true); dot.EndErase();
+            Check(!dot.Marks.Single().Intersects(new EllipseGeometry(new Point(40, 32), 1, 1)) &&
+                dot.Marks[0].Intersects(new EllipseGeometry(new Point(40, 40), 1, 1)), "Grazing a dot shaves its edge");
+            dot.Erase(new Point(40, 40), new Point(40, 40), 20, true); dot.EndErase();
+            Check(dot.Marks.Count == 0, "Completely erased ink is removed");
+            var layers = new InkDocument();
+            var permanent = Draw(Tool.Pen, new Point(20, 40), new Point(80, 40), 8);
+            var fading = Draw(Tool.Marker, new Point(20, 40), new Point(80, 40), 18);
+            fading.Lifetime = 2;
+            layers.Add(permanent); layers.Add(fading);
+            layers.Erase(new Point(40, 35), new Point(40, 45), 4, true); layers.EndErase();
+            var overlap = new EllipseGeometry(new Point(40, 40), 1, 1);
+            Check(layers.Marks.Count == 2 && layers.Marks.All(m => !m.Intersects(overlap)),
+                "One partial sweep cuts every overlapping layer");
+            layers.Undo(3);
+            Check(layers.Marks.Single() == permanent, "Undo restores surviving ink without reviving expired highlighter");
+            layers.Redo(3);
+            Check(!layers.Marks.Single().Intersects(overlap), "Redo reapplies the cut to surviving ink");
+        }
         private static Mark Draw(Tool tool, Point from, Point to, int width)
         {
             var mark = new Mark { Tool = tool, Color = Colors.Red, Width = width }; mark.Move(from); mark.Move(to); return mark;
@@ -450,7 +521,7 @@ namespace Wordsmith
                 HoverEvent(clear, WpfMouse.MouseLeaveEvent);
                 Check(!clearHint.IsOpen, "Clear screen hint closes when the pointer leaves");
             }
-            foreach (string name in new[] { "Eraser", AppInfo.Name, UiText.InkColors })
+            foreach (string name in new[] { UiText.ClearScreen, AppInfo.Name, UiText.InkColors })
                 Check(FindButton(rail, name).ToolTip is ToolTip, name + " retains its hover hint");
             Button previous = null;
             HwndSource original = null;
@@ -459,9 +530,8 @@ namespace Wordsmith
                 var tool = FindButton(rail, row);
                 if (previous != null) {
                     HoverEvent(previous, WpfMouse.MouseLeaveEvent);
-                    var eraser = FindButton(rail, "Eraser");
-                    HoverEvent(eraser, WpfMouse.MouseEnterEvent);
-                    HoverEvent(eraser, WpfMouse.MouseLeaveEvent);
+                    HoverEvent(clear, WpfMouse.MouseEnterEvent);
+                    HoverEvent(clear, WpfMouse.MouseLeaveEvent);
                 }
                 HoverEvent(tool, WpfMouse.MouseEnterEvent);
                 Check(tool.ToolTip == null, row + " has no hint while its hover flyout is pending");

@@ -292,6 +292,8 @@ namespace Wordsmith
         internal const string Rectangle = "Rectangle";
         internal const string Arrow = "Arrow";
         internal const string Eraser = "Eraser";
+        internal const string EraseWhole = "EraseWhole";
+        internal const string ErasePartial = "ErasePartial";
         internal const string Size = "Size";
         internal const string Undo = "Undo";
         internal const string Redo = "Redo";
@@ -363,6 +365,8 @@ namespace Wordsmith
         internal const string Highlighter = "Highlighter";
         internal const string FadingInk = "Fading ink";
         internal const string PenSize = "Pen size";
+        internal const string WholeMark = "Whole mark";
+        internal const string PartialErase = "Partial erase";
         internal const string DrawingSurface = "Drawing surface";
         internal const string Whiteboard = "Whiteboard";
         internal const string Blackboard = "Blackboard";

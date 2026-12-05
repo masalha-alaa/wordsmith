@@ -20,7 +20,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
-- Eraser removes touched marks. Undo reverses a drawing action, an eraser drag, or Clear screen. Redo reapplies the last undone action.
+- Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Wordsmith remembers the mode. Undo restores one eraser drag at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
 - Use the menu for Settings, Shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
