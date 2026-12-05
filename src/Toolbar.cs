@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -86,7 +87,7 @@ namespace Wordsmith
                 if (opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
             };
             LocationChanged += delegate { CloseHoverHint(); HideFlyout(); };
-            SourceInitialized += delegate { ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(studio.WheelMessage); };
+            SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(studio.WheelMessage); };
             PreviewMouseWheel += RailWheel;
             Closed += delegate { CloseHoverHint(); HideFlyout(); };
             Refresh();
@@ -118,7 +119,9 @@ namespace Wordsmith
             double scale = Desktop.MonitorScale(origin);
             view.MaxHeight = Math.Max(ToolbarLayout.MinimumViewHeight, area.Height / scale - ToolbarLayout.ScreenVerticalMargin);
             UpdateLayout();
-            double width = ActualWidth * scale, height = ActualHeight * scale;
+            // On first placement the window is still hidden and has no arranged size.
+            view.Measure(new Size(MaxWidth, view.MaxHeight));
+            double width = view.DesiredSize.Width * scale, height = view.DesiredSize.Height * scale;
             double x = useDefault ? area.Right - width - ToolbarLayout.DefaultRightMargin * scale : origin.X;
             double y = useDefault ? area.Top + (area.Height - height) / 2 : origin.Y;
             x = Desktop.Clamp(x, area.Left, area.Right - width);

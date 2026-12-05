@@ -37,6 +37,7 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] private static extern IntPtr SetText(IntPtr handle, int msg, IntPtr w, string text);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
@@ -87,8 +88,24 @@ namespace Wordsmith
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var prefs = new Preferences { Shortcuts = false, StoragePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test-preferences.xml") };
+            var area = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
+            var saved = new Point(area.Left + 32, area.Top + 20);
+            prefs.RailLeft = saved.X / Desktop.SystemScale;
+            prefs.RailTop = saved.Y / Desktop.SystemScale;
             var studio = new Studio(prefs);
+            Point? firstVisible = null;
+            studio.Rail.SourceInitialized += delegate {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(studio.Rail).Handle);
+                source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
+                    // WM_WINDOWPOSCHANGED observes the first native show, before Start returns.
+                    if (!firstVisible.HasValue && message == 0x0047 && IsWindowVisible(handle))
+                        firstVisible = studio.Rail.PointToScreen(new Point());
+                    return IntPtr.Zero;
+                });
+            };
             studio.Start(); Pump();
+            Check(firstVisible == saved && studio.Rail.PointToScreen(new Point()) == saved,
+                "Toolbar first appears at its saved position");
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");

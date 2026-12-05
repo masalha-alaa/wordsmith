@@ -56,8 +56,9 @@ namespace Wordsmith
             Overlay.Show();
             Overlay.FitDesktop();
             Rail.Owner = Overlay;
-            Rail.Show();
+            new WindowInteropHelper(Rail).EnsureHandle();
             Rail.InitialPosition();
+            Rail.Show();
             source = HwndSource.FromHwnd(new WindowInteropHelper(Rail).Handle);
             source.AddHook(Messages);
             RegisterKeys();
