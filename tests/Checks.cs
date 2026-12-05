@@ -96,14 +96,18 @@ namespace Wordsmith
                 var face = new Typeface(Theme.UiFont, FontStyles.Normal, weight, FontStretches.Normal);
                 GlyphTypeface glyphs;
                 Check(face.TryGetGlyphTypeface(out glyphs) && glyphs.FontUri.Scheme == "pack" && glyphs.Weight == weight &&
-                    glyphs.FontUri.AbsolutePath.IndexOf("atkinsonhyperlegiblenext", StringComparison.OrdinalIgnoreCase) >= 0,
+                    glyphs.FontUri.AbsolutePath.IndexOf("/inter-", StringComparison.OrdinalIgnoreCase) >= 0,
                     "UI resolves its embedded " + weight + " typeface");
             }
             FindButton(studio.Rail, "Fading ink").RaiseEvent(new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,MouseButton.Right) {
                 RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
             Pump();
             var fadeMenu = (FrameworkElement)PresentationSource.FromVisual(PopupButton("Very long")).RootVisual;
-            Check(FindText(fadeMenu, "20 s"), "Fading ink flyout displays the longest duration");
+            var duration = FindText(fadeMenu, "20 s");
+            Check(duration != null, "Fading ink flyout displays the longest duration");
+            Check(TextOptions.GetTextRenderingMode(duration) == TextRenderingMode.Auto &&
+                RenderOptions.GetClearTypeHint(duration) == ClearTypeHint.Enabled,
+                "Flyout text allows Windows font smoothing on its opaque background");
             Save(Render(fadeMenu), "fading-ink-check.png");
             studio.Rail.HideFlyout();
             var penButton = FindButton(studio.Rail, "Pen");
@@ -182,8 +186,8 @@ namespace Wordsmith
             Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
             var dialog = new Details(studio, "Settings") { Owner = studio.Rail }; dialog.Show(); Pump();
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
-            dialog.Select("Help"); Check(FindText(dialog, "Keyboard shortcuts"), "Help displays the recorded shortcuts");
-            dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
+            dialog.Select("Help"); Check(FindText(dialog, "Keyboard shortcuts") != null, "Help displays the recorded shortcuts");
+            dialog.Select("About"); Check(FindText(dialog, "Version 1.0") != null, "About opens with app information");
             dialog.Close(); studio.Close(); Pump();
             Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
             GC.KeepAlive(app);
@@ -287,12 +291,15 @@ namespace Wordsmith
             }
             return null;
         }
-        private static bool FindText(DependencyObject node, string text)
+        private static TextBlock FindText(DependencyObject node, string text)
         {
             var label = node as TextBlock;
-            if (label != null && label.Text == text) return true;
-            for (int i=0; i<VisualTreeHelper.GetChildrenCount(node); i++) if (FindText(VisualTreeHelper.GetChild(node,i),text)) return true;
-            return false;
+            if (label != null && label.Text == text) return label;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                var found = FindText(VisualTreeHelper.GetChild(node, i), text);
+                if (found != null) return found;
+            }
+            return null;
         }
     }
 }

@@ -21,7 +21,7 @@ namespace Wordsmith
             Edge = Brush("#38454D"), Hover = Brush("#303D44"), Active = Brush("#23483F"),
             Mint = Brush("#79F2C1"), Ink = Brush("#E8F1F0"), Muted = Brush("#B8C8CC");
         public static readonly FontFamily UiFont = new FontFamily(
-            System.IO.Packaging.PackUriHelper.Create(new System.Uri("application:///")), "./assets/fonts/#Atkinson Hyperlegible Next");
+            System.IO.Packaging.PackUriHelper.Create(new System.Uri("application:///")), "./assets/fonts/#Inter");
         public static readonly Typeface TextFace = new Typeface("Segoe UI");
         public static readonly BitmapFrame Logo = LoadLogo();
         private static BitmapFrame LoadLogo()
@@ -37,8 +37,10 @@ namespace Wordsmith
         {
             var label = new TextBlock { Text = value, FontFamily = UiFont, FontSize = size, Foreground = color,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
-            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
-            TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
+            // UI labels sit inside solid panels. Let Windows apply its font smoothing
+            // there even when the outer window has transparent corners.
+            RenderOptions.SetClearTypeHint(label, ClearTypeHint.Enabled);
+            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Ideal);
             return label;
         }
         public static Border Box(Brush background, double radius, double padding)

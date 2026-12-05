@@ -18,7 +18,7 @@ $manifest = Join-Path $PSScriptRoot 'src\app.manifest'
 $fontBundle = Join-Path $output 'fonts.resources'
 $writer = [System.Resources.ResourceWriter]::new($fontBundle)
 try {
-    foreach ($name in 'AtkinsonHyperlegibleNext-Regular.ttf', 'AtkinsonHyperlegibleNext-SemiBold.ttf', 'OFL.txt') {
+    foreach ($name in 'Inter-Regular.ttf', 'Inter-SemiBold.ttf', 'OFL.txt') {
         $stream = [IO.File]::OpenRead((Join-Path "$PSScriptRoot\assets\fonts" $name))
         $writer.AddResource('assets/fonts/' + $name.ToLowerInvariant(), $stream, $true)
     }

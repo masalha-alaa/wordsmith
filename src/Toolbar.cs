@@ -250,7 +250,7 @@ namespace Wordsmith
             var line = new DockPanel { Margin = new Thickness(8,0,10,0) };
             var check = Theme.Glyph("Check", selected ? Theme.Mint : Brushes.Transparent, 13);
             check.Margin = new Thickness(0,0,7,0); DockPanel.SetDock(check, Dock.Left); line.Children.Add(check);
-            var key = Theme.Label(hint, 14, Theme.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
+            var key = Theme.Label(hint, 15, Theme.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
             var title = Theme.Label(label, 15, selected ? Theme.Mint : Theme.Ink, selected); title.Margin = new Thickness(0,0,16,0); line.Children.Add(title);
             var button = Theme.Button(line, label, selected ? Theme.Active : Brushes.Transparent); button.Height = 36; button.MinWidth = 190;
             button.Click += delegate { HideFlyout(); studio.Run(command); };
