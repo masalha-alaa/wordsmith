@@ -17,6 +17,11 @@ namespace Wordsmith
     public sealed class Preferences
     {
         public int Width = Defaults.PenWidth;
+        private int clickShapeSize = Defaults.ClickShapeSize;
+        public int ClickShapeSize {
+            get { return clickShapeSize; }
+            set { clickShapeSize = Math.Max(InkSettings.MinimumClickShapeSize, Math.Min(InkSettings.MaximumClickShapeSize, value)); }
+        }
         public string Color = Defaults.InkColor;
         public int FadeIndex = Defaults.FadeIndex;
         public bool FadeEnabled = Defaults.FadeEnabled;

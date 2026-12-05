@@ -17,6 +17,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 
 - With **Pen** or **Highlighter** selected, roll the mouse wheel to change their shared size setting from 1 to 64 px. The toolbar circle grows or shrinks with the setting. Click it for five size presets.
 - Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
+- Click to place a shape centered at the pointer, or drag to draw it at any size. A click places a horizontal line, a right-pointing arrow, a circle, or a square. Change the default of 32 px under **Settings → Ink → Click shape size**.
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.

@@ -96,6 +96,7 @@ namespace Wordsmith
     internal static class Defaults
     {
         internal const int PenWidth = 4;
+        internal const int ClickShapeSize = 32;
         internal const int FadeIndex = 1;
         internal const bool FadeEnabled = false;
         internal const bool ShortcutsEnabled = true;
@@ -115,6 +116,8 @@ namespace Wordsmith
         internal const double MaxFadeSeconds = 1.2;
         internal const double FadeFraction = .4;
         internal const double MinimumArrowLength = .1;
+        internal const int MinimumClickShapeSize = 4;
+        internal const int MaximumClickShapeSize = 512;
         internal const double ArrowHeadLengthFraction = .55;
         internal const double MinimumArrowHeadLength = 12;
         internal const double ArrowHeadWidthFactor = 3.2;
@@ -225,6 +228,7 @@ namespace Wordsmith
         internal const double TrackWidth = 33;
         internal const double TrackHeight = 17;
         internal const double SwitchWidth = 43;
+        internal const double ShapeSizeFieldWidth = 68;
         internal const double SwitchHeight = 32;
         internal static readonly Thickness SwitchMargin = new Thickness(8, 0, 0, 0);
         internal static readonly Thickness DescriptionMargin = new Thickness(0, 3, 0, 0);
@@ -384,6 +388,7 @@ namespace Wordsmith
         internal const string Screenshots = "Screenshots";
         internal const string CopyToClipboard = "Copy to clipboard";
         internal const string Ink = "Ink";
+        internal const string ClickShapeSize = "Click shape size";
         internal const string EditShortcuts = "Select a shortcut to change it.";
         internal const string CancelShortcut = "Press a new shortcut, or Esc to cancel.";
         internal const string PressShortcut = "Press keys…";
@@ -424,6 +429,7 @@ namespace Wordsmith
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
+        internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";
         internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen or Highlighter selected, roll the wheel up to thicken the stroke or down to narrow it.";
         internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";
     }

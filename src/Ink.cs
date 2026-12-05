@@ -31,6 +31,22 @@ namespace Wordsmith
             inkArea = null;
         }
 
+        public void FinishAt(Point end, int clickShapeSize)
+        {
+            if (end != Points[Points.Count - 1]) { Move(end); return; }
+            if (Points.Count != 1) return;
+
+            double half = clickShapeSize / 2.0;
+            Vector offset;
+            switch (Tool) {
+                case Tool.Rectangle: case Tool.Ellipse: offset = new Vector(half, half); break;
+                case Tool.Line: case Tool.Arrow: offset = new Vector(half, 0); break;
+                default: return;
+            }
+            Points[0] = end - offset;
+            Move(end + offset);
+        }
+
         public double Alpha(double time)
         {
             if (Lifetime <= 0) return 1;

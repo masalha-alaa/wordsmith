@@ -90,6 +90,7 @@ namespace Wordsmith
                 Heading(UiText.Screenshots);
                 Toggle(UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
                 Heading(UiText.Ink);
+                ClickShapeSizeSetting();
                 Paragraph(HelpText.InkSettings);
             } else if (page == CommandIds.Shortcuts) {
                 var reset = ShortcutIcon(IconPaths.Reset, UiText.ResetShortcuts);
@@ -249,6 +250,35 @@ namespace Wordsmith
             desc.TextWrapping = TextWrapping.Wrap;
             desc.Margin = DetailsLayout.DescriptionMargin;
             labels.Children.Add(desc); row.Children.Add(labels); body.Children.Add(row);
+        }
+        private void ClickShapeSizeSetting()
+        {
+            var row = new DockPanel();
+            var units = Theme.Label(UiText.PixelSuffix, AppFonts.SettingLabel, ThemeColors.Muted);
+            DockPanel.SetDock(units, Dock.Right); row.Children.Add(units);
+            var input = new TextBox {
+                Name = "ClickShapeSize", Text = studio.Prefs.ClickShapeSize.ToString(), Width = DetailsLayout.ShapeSizeFieldWidth,
+                Padding = DetailsLayout.TabPadding, FontSize = AppFonts.SettingLabel, TextAlignment = TextAlignment.Center,
+                Foreground = ThemeColors.Ink, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
+                CaretBrush = ThemeColors.Ink, SelectionBrush = ThemeColors.Active
+            };
+            System.Windows.Automation.AutomationProperties.SetName(input, UiText.ClickShapeSize);
+            Action apply = delegate {
+                int value;
+                if (int.TryParse(input.Text, out value) && value != studio.Prefs.ClickShapeSize) {
+                    studio.Prefs.ClickShapeSize = value;
+                    studio.SavePreferences();
+                }
+                input.Text = studio.Prefs.ClickShapeSize.ToString();
+            };
+            input.LostKeyboardFocus += delegate { apply(); };
+            input.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Enter) { apply(); input.SelectAll(); e.Handled = true; }
+            };
+            DockPanel.SetDock(input, Dock.Right); row.Children.Add(input);
+            row.Children.Add(Theme.Label(UiText.ClickShapeSize, AppFonts.SettingLabel, ThemeColors.Ink, true));
+            body.Children.Add(row);
+            Paragraph(string.Format(HelpText.ClickShapeSize, InkSettings.MinimumClickShapeSize, InkSettings.MaximumClickShapeSize));
         }
     }
 }

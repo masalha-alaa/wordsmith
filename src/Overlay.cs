@@ -120,7 +120,7 @@ namespace Wordsmith
             if (preview == null && !erasing) return;
             Point next = e.GetPosition(surface);
             if (erasing) EraseTo(next);
-            if (preview != null && next != preview.Points.Last()) preview.Move(next);
+            if (preview != null) preview.FinishAt(next, studio.Prefs.ClickShapeSize);
             FinishGesture(); e.Handled = true;
         }
         internal void FinishGesture()

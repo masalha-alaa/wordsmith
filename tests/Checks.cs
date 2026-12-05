@@ -121,6 +121,8 @@ namespace Wordsmith
             Check(studio.Prefs.Width == startWidth-1, "Reverse wheel detents decrease Pen by two pixels");
             studio.Wheel(120*100); Check(studio.Prefs.Width == 64, "Maximum pen width is 64 px");
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
+            VerifyClickShapes(studio, hwnd);
+            studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen size"));
             Check(Math.Abs(HintEdge("Fine", "2 px", true) - HintEdge("Very large", "22 px", true)) < 1,
                 "Size measurements share their right edge in the side window");
@@ -246,6 +248,15 @@ namespace Wordsmith
             CheckFocusFrame(FindButton(dialog, "Tooltips on"));
             CheckFocusFrame(FindButton(dialog, "About"));
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
+            var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
+            Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
+            shapeSize.Text = "45";
+            shapeSize.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.Enter)
+                { RoutedEvent = Keyboard.KeyDownEvent });
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var storedPrefs = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(studio.Prefs.ClickShapeSize == 45 && storedPrefs.ClickShapeSize == 45, "Editing click shape size applies immediately and persists");
+            }
             Click(FindButton(dialog, "Shortcuts"));
             Check(FindText(dialog, "Keyboard shortcuts") && !FindText(dialog, "Using the toolbar"), "Shortcuts opens directly to key assignments");
             Pump();
@@ -275,6 +286,38 @@ namespace Wordsmith
             button.Focus(); button.UpdateLayout();
             var border = (Border)button.Template.FindName(ControlLayout.ButtonFrame,button);
             Check(border.BorderThickness == new Thickness(0), "No focus border on " + AutomationProperties.GetName(button));
+        }
+        private static void VerifyClickShapes(Studio studio, IntPtr hwnd)
+        {
+            var center = new Point(30, 30);
+            int originalSize = studio.Prefs.ClickShapeSize;
+            studio.Prefs.ClickShapeSize = 45;
+            foreach (Tool tool in new[] { Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse }) {
+                studio.Run(tool.ToString());
+                int before = studio.Document.Marks.Count;
+                Pump();
+                Mouse(hwnd, 0x0200, 0, 30, 30);
+                Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0202, 0, 30, 30);
+                var mark = studio.Document.Marks.Last();
+                var half = new Vector(22.5, tool == Tool.Line || tool == Tool.Arrow ? 0 : 22.5);
+                Check(studio.Document.Marks.Count == before + 1 && mark.Tool == tool &&
+                    mark.Points.SequenceEqual(new[] { center - half, center + half }),
+                    "A click places a centered " + tool + " at the configured pixel size");
+                studio.Run("Undo"); studio.Run("Redo");
+                Check(studio.Document.Marks.Count == before + 1 && studio.Document.Marks.Last() == mark,
+                    "A clicked " + tool + " is one undoable mark");
+                Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0200, 1, 32, 34); Mouse(hwnd, 0x0202, 0, 32, 34);
+                Check(studio.Document.Marks.Last().Points.SequenceEqual(new[] { center, new Point(32, 34) }),
+                    "A short " + tool + " drag preserves its endpoints");
+            }
+            foreach (Tool tool in new[] { Tool.Pen, Tool.Marker }) {
+                studio.Run(tool.ToString());
+                Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0202, 0, 30, 30);
+                Check(studio.Document.Marks.Last().Points.SequenceEqual(new[] { center }), tool + " clicks still draw dots");
+            }
+            studio.Prefs.ClickShapeSize = originalSize;
+            studio.Document.Clear();
+            studio.Run("Line");
         }
         private static void VerifyToolbarChanges(Studio studio)
         {
