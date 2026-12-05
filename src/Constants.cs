@@ -1,0 +1,454 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Wordsmith
+{
+    internal static class AppFonts
+    {
+        internal const string FamilyName = "Segoe UI";
+        internal static readonly FontFamily Family = new FontFamily(FamilyName);
+        internal static readonly FontWeight Regular = FontWeights.Normal;
+        internal static readonly FontWeight Emphasis = FontWeights.SemiBold;
+        internal static readonly Typeface AnnotationFace = new Typeface(Family, FontStyles.Normal, Regular, FontStretches.Normal);
+        internal const ClearTypeHint Smoothing = ClearTypeHint.Enabled;
+
+        // WPF font sizes are in device-independent pixels.
+        internal const double MenuLabel = 14;
+        internal const double MenuHint = 12;
+        internal const double MenuHeading = 14;
+        internal const double PenWidthReadout = 13;
+        internal const double TooltipHeading = 14;
+        internal const double TooltipDetail = 13;
+        internal const double WindowTitle = 18;
+        internal const double Tab = 14;
+        internal const double Shortcut = 14;
+        internal const double ShortcutLabel = 14;
+        internal const double SectionHeading = 18;
+        internal const double Body = 15;
+        internal const double SettingLabel = 15;
+        internal const double SettingDescription = 14;
+        internal const double BodyLineHeight = 20;
+
+        internal const double AnnotationBase = 16;
+        internal const double AnnotationWidthFactor = 2;
+        internal const double AnnotationMaximum = 162;
+        internal const double GeometryPixelsPerDip = 1;
+    }
+
+    internal static class ThemeColors
+    {
+        internal static readonly Brush Surface = Theme.Brush("#191F25");
+        internal static readonly Brush Panel = Theme.Brush("#20282F");
+        internal static readonly Brush Edge = Theme.Brush("#38454D");
+        internal static readonly Brush Hover = Theme.Brush("#303D44");
+        internal static readonly Brush Active = Theme.Brush("#23483F");
+        internal static readonly Brush Mint = Theme.Brush("#79F2C1");
+        internal static readonly Brush Ink = Theme.Brush("#E8F1F0");
+        internal static readonly Brush Muted = Theme.Brush("#A5B5B9");
+        internal static readonly Brush SwatchOutline = Theme.Brush("#789095");
+        internal static readonly Brush Blackboard = Theme.Brush("#121619");
+        internal static readonly Brush InputSurface = Theme.Brush("#01000000");
+        internal static readonly Brush SpotlightFill = Theme.Brush("#55FFE174");
+        internal static readonly Brush SpotlightOutline = Theme.Brush("#BCFFE174");
+        internal static readonly Brush PointerOutline = Theme.Brush("#AA172128");
+        internal static readonly Brush Whiteboard = Brushes.White;
+        internal static readonly Brush PointerInner = Brushes.White;
+    }
+
+    internal static class InkColors
+    {
+        internal const string Cyan = "#0CBBE4";
+        internal const string Yellow = "#FFF000";
+        internal const string Magenta = "#EC008C";
+        internal const string Black = "#000000";
+    }
+
+    internal static class ToolPresets
+    {
+        internal static readonly int[] Widths = { 2, 4, 8, 14, 22 };
+        internal static readonly string[] SizeNames = { "Fine", "Small", "Medium", "Large", "Very large" };
+        internal static readonly double[] Lifetimes = { 2, 5, 10, 20 };
+        internal static readonly string[] FadeNames = { "Short", "Medium", "Long", "Very long" };
+        internal static readonly string[] Quick = { InkColors.Cyan, InkColors.Yellow, InkColors.Magenta, InkColors.Black };
+        internal static readonly string[] Palette = { "#29BF69", "#39F334", "#286A9D", InkColors.Cyan,
+            "#B61018", "#DE4441", "#8B005C", InkColors.Magenta, "#E8BD11", InkColors.Yellow, "#BA5007", "#E28223",
+            "#FFFFFF", "#585D62", "#BAC3C5", InkColors.Black };
+        internal static readonly string[] DrawingRows = new[] { CommandIds.Pointer, CommandIds.Fade, CommandIds.Draw, CommandIds.Shape, CommandIds.Eraser, CommandIds.Size };
+        internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
+        internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight };
+        internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text };
+        internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Arrow };
+        internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
+        internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Help, CommandIds.About, CommandIds.Close };
+        internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Help, CommandIds.About };
+    }
+
+    internal static class Defaults
+    {
+        internal const int PenWidth = 4;
+        internal const int FadeIndex = 1;
+        internal const bool FadeEnabled = false;
+        internal const bool ShortcutsEnabled = true;
+        internal const bool TooltipsEnabled = true;
+        internal const bool CopyCapture = false;
+        internal const string InkColor = InkColors.Cyan;
+        internal const Tool PointerTool = Tool.Cursor;
+        internal const Board Surface = Board.Desktop;
+        internal const bool Visible = true;
+        internal const Tool DrawTool = Tool.Pen;
+        internal const Tool ShapeTool = Tool.Line;
+        internal const Board BoardTool = Board.White;
+    }
+
+    internal static class InkSettings
+    {
+        internal const double MaxFadeSeconds = 1.2;
+        internal const double FadeFraction = .4;
+        internal const double MinimumArrowLength = .1;
+        internal const double ArrowHeadLengthFraction = .55;
+        internal const double MinimumArrowHeadLength = 12;
+        internal const double ArrowHeadWidthFactor = 3.2;
+        internal const double ArrowWingFactor = .54;
+        internal const double HighlighterOpacity = .38;
+        internal const int UndoLimit = 100;
+        internal const int MinimumWidth = 1;
+        internal const int MaximumWidth = 64;
+        internal const double MinimumEraserRadius = 8;
+        internal const double MinimumMarkerWidth = 10;
+        internal const double MarkerWidthFactor = 3;
+        internal const double MinimumMoveSquared = .20;
+        internal const double SpotlightBorder = 1.5;
+        internal const double SpotlightRadius = 24;
+        internal const double MinimumPointerRadius = 1;
+        internal const double PointerOuterStroke = 2.5;
+        internal const double PointerInnerStroke = 1;
+    }
+
+    internal static class Timing
+    {
+        internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(180);
+        internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(320);
+        internal const int TooltipDelayMilliseconds = 600;
+        internal static readonly TimeSpan AnimationInterval = TimeSpan.FromMilliseconds(30);
+        internal const int CaptureDelayMilliseconds = 90;
+    }
+
+    internal static class ToolbarLayout
+    {
+        internal const double MaximumWidth = 50;
+        internal const double LogoSize = 32;
+        internal const double GripRadius = 5;
+        internal const double GripHeight = 44;
+        internal const int QuickColorColumns = 2;
+        internal const double QuickColorWidth = 38;
+        internal const double QuickColorHeight = 36;
+        internal static readonly Thickness QuickColorMargin = new Thickness(0, 1, 0, 4);
+        internal const double QuickDotSize = 13;
+        internal const double CornerRadius = 12;
+        internal const double Padding = 4;
+        internal const double DotOutlineWidth = .7;
+        internal const double MinimumViewHeight = 150;
+        internal const double ScreenVerticalMargin = 12;
+        internal const double DefaultRightMargin = 18;
+        internal const double GripAnchorY = 18;
+        internal static readonly Thickness DividerMargin = new Thickness(7, 4, 7, 4);
+        internal static readonly Thickness TooltipPadding = new Thickness(9, 5, 9, 5);
+        internal const double ButtonWidth = 40;
+        internal const double SwatchButtonHeight = 27;
+        internal const double ButtonHeight = 33;
+        internal static readonly Thickness ButtonMargin = new Thickness(0, .5, 0, .5);
+        internal const double SwatchRadius = 4;
+        internal const double SwatchWidth = 29;
+        internal const double SwatchHeight = 15;
+        internal const double IconSize = 19;
+        internal const double GroupDotSize = 2.5;
+        internal static readonly Thickness GroupDotMargin = new Thickness(0, 0, 4, 4);
+        internal static readonly Thickness FlyoutHeadingMargin = new Thickness(7, 3, 7, 6);
+        internal const int PaletteColumns = 4;
+        internal const double PaletteDotSize = 24;
+        internal const double PaletteButtonWidth = 37;
+        internal const double PaletteButtonHeight = 34;
+        internal const double FlyoutRadius = 9;
+        internal const double FlyoutPadding = 5;
+        internal const double FlyoutGap = 3;
+        internal const double FlyoutTopOffset = 3;
+        internal static readonly Thickness OptionMargin = new Thickness(6, 0, 7, 0);
+        internal const double CheckIconSize = 13;
+        internal static readonly Thickness CheckMargin = new Thickness(0, 0, 7, 0);
+        internal static readonly Thickness OptionLabelMargin = new Thickness(0, 0, 9, 0);
+        internal const double OptionHeight = 32;
+        internal const double MinimumOptionWidth = 178;
+    }
+
+    internal static class DetailsLayout
+    {
+        internal const double Width = 410;
+        internal const double Height = 482;
+        internal static readonly Thickness BodyMargin = new Thickness(19, 17, 19, 18);
+        internal const double CornerRadius = 12;
+        internal const double TitleBarHeight = 54;
+        internal static readonly Thickness TitleBarMargin = new Thickness(14, 0, 9, 0);
+        internal const double CloseIconSize = 16;
+        internal const double CloseButtonSize = 32;
+        internal const double LogoSize = 28;
+        internal static readonly Thickness LogoMargin = new Thickness(0, 0, 9, 0);
+        internal static readonly Thickness TabStripMargin = new Thickness(13, 0, 13, 10);
+        internal const double WindowGap = 8;
+        internal static readonly Thickness TabPadding = new Thickness(10, 5, 10, 6);
+        internal static readonly Thickness TabMargin = new Thickness(0, 0, 3, 0);
+        internal static readonly Thickness ShortcutRowMargin = new Thickness(0, 3, 0, 3);
+        internal const double AboutLogoSize = 70;
+        internal static readonly Thickness AboutLogoMargin = new Thickness(0, 4, 0, 10);
+        internal static readonly Thickness HeadingMargin = new Thickness(0, 4, 0, 8);
+        internal static readonly Thickness ParagraphMargin = new Thickness(0, 0, 0, 13);
+        internal static readonly Thickness ToggleRowMargin = new Thickness(0, 2, 0, 12);
+        internal const double ThumbSize = 13;
+        internal const double ThumbRadius = 7;
+        internal const double TrackRadius = 9;
+        internal const double TrackPadding = 2;
+        internal const double TrackWidth = 33;
+        internal const double TrackHeight = 17;
+        internal const double SwitchWidth = 43;
+        internal const double SwitchHeight = 32;
+        internal static readonly Thickness SwitchMargin = new Thickness(8, 0, 0, 0);
+        internal static readonly Thickness DescriptionMargin = new Thickness(0, 3, 0, 0);
+    }
+
+    internal static class EditorLayout
+    {
+        internal const double MinimumWidth = 90;
+        internal const double MinimumHeight = 30;
+        internal const double Padding = 2;
+        internal const double MinimumAvailableWidth = 100;
+        internal const double MinimumAvailableHeight = 50;
+        internal const double TextInset = Padding + ControlLayout.BorderWidth;
+    }
+
+    internal static class ControlLayout
+    {
+        internal const double GlyphViewSize = 24;
+        internal const double GlyphStroke = 1.65;
+        internal const double ButtonRadius = 6;
+        internal const double BorderWidth = 1;
+        internal static readonly Thickness Border = new Thickness(BorderWidth);
+        internal const string ButtonFrame = "Frame";
+    }
+
+    internal static class AppInfo
+    {
+        internal const string MajorMinorVersion = "1.0";
+        internal const string Name = "Wordsmith";
+        internal const string Description = "Windows desktop annotation toolbar";
+        internal const string Version = MajorMinorVersion + ".0.0";
+        internal const string IconResource = "Wordsmith.ico";
+        internal const string PreferencesFile = "preferences.xml";
+        internal const string TempFileSuffix = ".tmp";
+        internal const string OverlayTitle = Name + " ink";
+        internal const string MutexName = @"Local\Wordsmith.DesktopInk.1";
+        internal const string DisplayVersion = "Version " + MajorMinorVersion;
+    }
+
+    internal static class CaptureSettings
+    {
+        internal const string ClipboardBusy = "The clipboard is busy. You can still save the PNG.";
+        internal const string SaveTitle = "Save annotated screenshot";
+        internal const string FileFilter = "PNG image (*.png)|*.png";
+        internal const string Extension = ".png";
+        internal const string TimestampFormat = "yyyy-MM-dd HH-mm-ss";
+        internal const string NamePrefix = AppInfo.Name + " ";
+        internal const string ErrorTitle = AppInfo.Name + " screenshot";
+    }
+
+    internal static class CommandIds
+    {
+        internal const string Visible = "Visible";
+        internal const string Pointer = "Pointer";
+        internal const string PointerMode = "PointerMode";
+        internal const string Cursor = "Cursor";
+        internal const string Spotlight = "Spotlight";
+        internal const string Draw = "Draw";
+        internal const string Pen = "Pen";
+        internal const string Marker = "Marker";
+        internal const string Text = "Text";
+        internal const string Shape = "Shape";
+        internal const string Line = "Line";
+        internal const string Ellipse = "Ellipse";
+        internal const string Rectangle = "Rectangle";
+        internal const string Arrow = "Arrow";
+        internal const string Eraser = "Eraser";
+        internal const string Size = "Size";
+        internal const string Undo = "Undo";
+        internal const string Clear = "Clear";
+        internal const string Board = "Board";
+        internal const string Desktop = "Desktop";
+        internal const string White = "White";
+        internal const string Black = "Black";
+        internal const string Camera = "Camera";
+        internal const string Menu = "Menu";
+        internal const string Palette = "Palette";
+        internal const string Fade = "Fade";
+        internal const string FadeOff = "FadeOff";
+        internal const string Quick = "Quick";
+        internal const string Help = "Help";
+        internal const string Settings = "Settings";
+        internal const string About = "About";
+        internal const string Close = "Close";
+    }
+
+    internal static class Shortcuts
+    {
+        internal static readonly Binding[] All = {
+            new Binding(CommandIds.Visible, UiText.ShowHideInk, Key.D1),
+            new Binding(CommandIds.PointerMode, UiText.CursorModes, Key.D2),
+            new Binding(CommandIds.Pen, CommandIds.Pen, Key.D3),
+            new Binding(CommandIds.Marker, UiText.Highlighter, Key.D4),
+            new Binding(CommandIds.Eraser, CommandIds.Eraser, Key.D5),
+            new Binding(CommandIds.Undo, CommandIds.Undo, Key.D6),
+            new Binding(CommandIds.Clear, UiText.ClearScreen, Key.D7),
+            new Binding(CommandIds.Fade, UiText.FadingInk, Key.F),
+            new Binding(CommandIds.Text, CommandIds.Text, Key.T),
+            new Binding(CommandIds.Line, CommandIds.Line, Key.L),
+            new Binding(CommandIds.Ellipse, CommandIds.Ellipse, Key.E),
+            new Binding(CommandIds.Rectangle, CommandIds.Rectangle, Key.R),
+            new Binding(CommandIds.Arrow, CommandIds.Arrow, Key.A),
+            new Binding(CommandIds.White, UiText.Whiteboard, Key.W),
+            new Binding(CommandIds.Black, UiText.Blackboard, Key.B),
+            new Binding(CommandIds.Camera, UiText.TakeScreenshot, Key.Snapshot),
+            new Binding(CommandIds.Quick + "0", UiText.QuickColorPrefix + "1", Key.D1, true),
+            new Binding(CommandIds.Quick + "1", UiText.QuickColorPrefix + "2", Key.D2, true),
+            new Binding(CommandIds.Quick + "2", UiText.QuickColorPrefix + "3", Key.D3, true),
+            new Binding(CommandIds.Quick + "3", UiText.QuickColorPrefix + "4", Key.D4, true)
+        };
+    }
+
+    internal static class ShortcutText
+    {
+        internal const string Alt = "Alt";
+        internal const string Control = "Ctrl";
+        internal const string ShiftJoiner = "+Shift+";
+        internal const string PrintScreen = "PrtSc";
+    }
+
+    internal static class UiText
+    {
+        internal const string PixelSuffix = " px";
+        internal const string SecondsSuffix = " s";
+        internal const string Off = "Off";
+        internal const string DragToolbar = "Drag to move the toolbar";
+        internal const string QuickColorPrefix = "Quick color ";
+        internal const string CloseWindow = "Close window";
+        internal const string InkVisibility = "Ink visibility";
+        internal const string HighlightedCursor = "Highlighted cursor";
+        internal const string DrawingTools = "Drawing tools";
+        internal const string Shapes = "Shapes";
+        internal const string Highlighter = "Highlighter";
+        internal const string FadingInk = "Fading ink";
+        internal const string PenSize = "Pen size";
+        internal const string DrawingSurface = "Drawing surface";
+        internal const string Whiteboard = "Whiteboard";
+        internal const string Blackboard = "Blackboard";
+        internal const string ClearScreen = "Clear screen";
+        internal const string TakeScreenshot = "Take screenshot";
+        internal const string CloseToolbar = "Close toolbar";
+        internal const string InkColors = "Ink colors";
+        internal const string HelpAndShortcuts = "Help & shortcuts";
+        internal const string ShowHideInk = "Show / hide ink";
+        internal const string CursorModes = "Cursor / highlighted cursor";
+        internal const string Toolbar = "Toolbar";
+        internal const string Tooltips = "Tooltips";
+        internal const string GlobalShortcuts = "Global shortcuts";
+        internal const string UnavailableShortcuts = "Shortcuts in use by another app: ";
+        internal const string Screenshots = "Screenshots";
+        internal const string CopyToClipboard = "Copy to clipboard";
+        internal const string Ink = "Ink";
+        internal const string UsingTheToolbar = "Using the toolbar";
+        internal const string KeyboardShortcuts = "Keyboard shortcuts";
+        internal const string OnSuffix = " on";
+        internal const string OffSuffix = " off";
+
+        internal static readonly Dictionary<string, string> ToolTitles = new Dictionary<string, string> {
+            { CommandIds.Visible, UiText.InkVisibility },
+            { CommandIds.Pointer, CommandIds.Pointer },
+            { CommandIds.Spotlight, UiText.HighlightedCursor },
+            { CommandIds.Draw, UiText.DrawingTools },
+            { CommandIds.Shape, UiText.Shapes },
+            { CommandIds.Marker, UiText.Highlighter },
+            { CommandIds.Fade, UiText.FadingInk },
+            { CommandIds.Size, UiText.PenSize },
+            { CommandIds.Board, UiText.DrawingSurface },
+            { CommandIds.White, UiText.Whiteboard },
+            { CommandIds.Black, UiText.Blackboard },
+            { CommandIds.Clear, UiText.ClearScreen },
+            { CommandIds.Camera, UiText.TakeScreenshot },
+            { CommandIds.Menu, AppInfo.Name },
+            { CommandIds.Close, UiText.CloseToolbar },
+            { CommandIds.Palette, UiText.InkColors },
+            { CommandIds.Help, UiText.HelpAndShortcuts }
+        };
+    }
+
+    internal static class HelpText
+    {
+        internal const string Tooltips = "Show tool names and shortcuts on hover.";
+        internal const string GlobalShortcuts = "Switch tools while another app is active.";
+        internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
+        internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen selected, roll the wheel up to thicken the stroke or down to narrow it.";
+        internal const string MoveToolbar = "Drag the nib to move the toolbar. Hover or right-click a grouped tool to see its options. Click the eye to hide your ink and collapse the toolbar.";
+        internal const string Drawing = "Select Cursor to work in the app underneath. Choose Pen to draw and use the wheel to change its width. The eraser removes touched marks. Undo also restores erased or cleared ink.";
+        internal const string TextAndBoards = "With Text selected, click to type. Enter places the text, Shift+Enter adds a line and Esc cancels. Select a board again to return to the desktop.";
+        internal const string FadingAndCapture = "Choose a fading-ink duration before drawing. The camera saves the desktop and visible ink together.";
+        internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";
+    }
+
+    internal static class WindowsApi
+    {
+        internal const int WheelDelta = 120;
+        internal const int PassThroughStyles = 0x20 | 0x08000000; // WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+        internal const int ExtendedStyleIndex = -20;
+        internal const uint HotkeyNoRepeat = 0x4000u;
+        internal const uint HotkeyShift = 4u;
+        internal const uint HotkeyAlt = 1u;
+        internal const uint HotkeyControl = 2u;
+        internal const int HotkeyMessage = 0x0312;
+        internal const int MouseWheelMessage = 0x020A;
+        internal const int HighWordShift = 16;
+        internal const double DipsPerInch = 96;
+        internal const string User32 = "user32.dll";
+        internal const string DwmApi = "dwmapi.dll";
+    }
+
+    internal static class IconPaths
+    {
+        internal const string Check = "Check";
+        internal const string Hidden = "Hidden";
+
+        // All rail glyphs share a 24-unit coordinate system and round stroke terminals.
+        internal static readonly Dictionary<string,string> ByName = new Dictionary<string,string> {
+            {CommandIds.Visible,"M2,12 Q6,5 12,5 Q18,5 22,12 Q18,19 12,19 Q6,19 2,12 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12"},
+            {IconPaths.Hidden,"M3,3 L21,21 M5,8 Q3,10 2,12 Q7,19 12,19 Q15,19 17,17 M8,6 Q16,2 22,12 L20,15"},
+            {CommandIds.Cursor,"M5,3 L20,13 L13,14 L10,21 Z"},
+            {CommandIds.Spotlight,"M3,12 A9,9 0 1 1 16,20 M8,9 L21,15 L15,16 L13,22 Z"},
+            {CommandIds.Fade,"M17,4 L19,2 M9,2 L15,2 M12,4 A8.5,8.5 0 1 1 5,17 M4,14 L3.5,12 M4,9 L5,7 M8,5 L8.8,4.5 M12,8 L12,12 L15,10"},
+            {CommandIds.Pen,"M4,20 L5.5,14.5 L16,4 Q17.5,2.5 19,4 L20,5 Q21.5,6.5 20,8 L9.5,18.5 Z M14,6 L18,10 M5.5,14.5 L9.5,18.5"},
+            {CommandIds.Marker,"M4,20 L5,15 L9,11 L8,10 L15,3 L21,9 L14,16 L13,15 L9,19 Z M9,11 L13,15 M3,22 L12,22"},
+            {CommandIds.Text,"M3,6 L3,4 L21,4 L21,6 M12,4 L12,20 M8,20 L16,20"},
+            {CommandIds.Line,"M4,20 L20,4"},
+            {CommandIds.Ellipse,"M21,12 A9,7.5 0 1 1 3,12 A9,7.5 0 1 1 21,12"},
+            {CommandIds.Rectangle,"M3,5 L21,5 L21,19 L3,19 Z"},
+            {CommandIds.Arrow,"M4,20 L20,4 M11,4 L20,4 L20,13"},
+            {CommandIds.Eraser,"M3,14 L13,4 Q14,3 15,4 L21,10 L11,20 L8,20 Z M8,9 L16,17 M10,20 L21,20"},
+            {CommandIds.Undo,"M9,5 L3,11 L9,16 M4,11 L14,11 Q21,11 21,19"},
+            {CommandIds.Clear,"M4,6 L20,6 M9,6 L9,3 L15,3 L15,6 M6,7 L7,21 L17,21 L18,7 M10,10 L10.5,17 M14,10 L13.5,17"},
+            {CommandIds.Board,"M3,4 L21,4 L21,16 L3,16 Z M9,17 L6,21 M15,17 L18,21 M6,7 L18,7"},
+            {CommandIds.Camera,"M3,7 L8,7 L10,4 L14,4 L16,7 L21,7 L21,19 L3,19 Z M15.5,12.5 A3.5,3.5 0 1 1 8.5,12.5 A3.5,3.5 0 1 1 15.5,12.5"},
+            {CommandIds.Menu,"M4,6 L20,6 M4,12 L20,12 M4,18 L16,18"},
+            {IconPaths.Check,"M4,12 L9,17 L20,6"}, {CommandIds.Close,"M6,6 L18,18 M18,6 L6,18"},
+            {CommandIds.Settings,"M3,7 L9,7 M14,7 L21,7 M3,17 L13,17 M18,17 L21,17 M14,7 A2.5,2.5 0 1 1 9,7 A2.5,2.5 0 1 1 14,7 M18,17 A2.5,2.5 0 1 1 13,17 A2.5,2.5 0 1 1 18,17"},
+            {CommandIds.Help,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M9,9 Q9,6 12,6 Q17,6 14,11 Q12,12 12,14 M12,17 L12,17.3"},
+            {CommandIds.About,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M12,11 L12,17 M12,7 L12,7.2"}
+        };
+    }
+}

@@ -32,7 +32,7 @@ namespace Wordsmith
         {
             if (Lifetime <= 0) return 1;
             double remaining = Lifetime - (time - CompletedAt);
-            return Math.Max(0, Math.Min(1, remaining / Math.Min(1.2, Lifetime * .4)));
+            return Math.Max(0, Math.Min(1, remaining / Math.Min(InkSettings.MaxFadeSeconds, Lifetime * InkSettings.FadeFraction)));
         }
 
         private Geometry Outline()
@@ -42,7 +42,7 @@ namespace Wordsmith
             filled = false;
             if (Tool == Tool.Text) {
                 var text = new FormattedText(Caption ?? "", System.Globalization.CultureInfo.CurrentUICulture,
-                    FlowDirection.LeftToRight, Theme.TextFace, FontSize(Width), Brushes.White, 1.0);
+                    FlowDirection.LeftToRight, AppFonts.AnnotationFace, FontSize(Width), Brushes.White, AppFonts.GeometryPixelsPerDip);
                 geometry = text.BuildGeometry(start);
                 filled = true;
             } else if (Points.Count == 1 || (Points.Count == 2 && start == end)) {
@@ -55,11 +55,12 @@ namespace Wordsmith
                 using (var ctx = path.Open()) {
                     ctx.BeginFigure(start, false, false);
                     for (int i = 1; i < Points.Count; i++) ctx.LineTo(Points[i], true, true);
-                    if (Tool == Tool.Arrow && (end-start).Length > .1) {
+                    if (Tool == Tool.Arrow && (end-start).Length > InkSettings.MinimumArrowLength) {
                         Vector direction = start-end;
-                        double length = Math.Min(direction.Length * .55, Math.Max(12, Width * 3.2));
+                        double length = Math.Min(direction.Length * InkSettings.ArrowHeadLengthFraction,
+                            Math.Max(InkSettings.MinimumArrowHeadLength, Width * InkSettings.ArrowHeadWidthFactor));
                         direction.Normalize();
-                        Vector wing = new Vector(-direction.Y, direction.X) * length * .54;
+                        Vector wing = new Vector(-direction.Y, direction.X) * length * InkSettings.ArrowWingFactor;
                         Point basePoint = end + direction * length;
                         ctx.BeginFigure(basePoint + wing, false, false);
                         ctx.LineTo(end, true, true);
@@ -72,14 +73,14 @@ namespace Wordsmith
             return geometry;
         }
 
-        public static double FontSize(double width) { return Math.Min(160, 14 + width * 2); }
+        public static double FontSize(double width) { return Math.Min(AppFonts.AnnotationMaximum, AppFonts.AnnotationBase + width * AppFonts.AnnotationWidthFactor); }
         private Pen Stroke(Brush brush)
         {
             return new Pen(brush, Width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         }
         public void Draw(DrawingContext dc, double time)
         {
-            double alpha = Alpha(time) * (Tool == Tool.Marker ? .38 : 1);
+            double alpha = Alpha(time) * (Tool == Tool.Marker ? InkSettings.HighlighterOpacity : 1);
             if (alpha <= 0 || Points.Count == 0) return;
             var brush = new SolidColorBrush(Color) { Opacity = alpha };
             Geometry path = Outline();
@@ -104,7 +105,7 @@ namespace Wordsmith
         public bool CanUndo { get { return undo.Count > 0; } }
         private void Record(List<Mark> before)
         {
-            if (undo.Count >= 100) undo.RemoveAt(0);
+            if (undo.Count >= InkSettings.UndoLimit) undo.RemoveAt(0);
             undo.Add(before);
         }
         public void Add(Mark mark)

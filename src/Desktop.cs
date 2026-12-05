@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -11,12 +10,12 @@ namespace Wordsmith
 {
     internal static class Desktop
     {
-        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
-        [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
-        [DllImport("user32.dll")] internal static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
-        [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(IntPtr hwnd, int id);
-        [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
-        [DllImport("dwmapi.dll")] internal static extern int DwmFlush();
+        [DllImport(WindowsApi.User32)] private static extern int GetWindowLong(IntPtr hwnd, int index);
+        [DllImport(WindowsApi.User32)] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+        [DllImport(WindowsApi.User32)] internal static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+        [DllImport(WindowsApi.User32)] internal static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+        [DllImport(WindowsApi.User32)] private static extern bool GetCursorPos(out NativePoint point);
+        [DllImport(WindowsApi.DwmApi)] internal static extern int DwmFlush();
         [StructLayout(LayoutKind.Sequential)] private struct NativePoint { internal int X, Y; }
         internal static Point Pointer()
         {
@@ -28,9 +27,8 @@ namespace Wordsmith
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) return;
-            int style = GetWindowLong(handle, -20);
-            const int flags = 0x20 | 0x08000000; // WS_EX_TRANSPARENT and WS_EX_NOACTIVATE
-            SetWindowLong(handle, -20, enabled ? style | flags : style & ~flags);
+            int style = GetWindowLong(handle, WindowsApi.ExtendedStyleIndex);
+            SetWindowLong(handle, WindowsApi.ExtendedStyleIndex, enabled ? style | WindowsApi.PassThroughStyles : style & ~WindowsApi.PassThroughStyles);
         }
         internal static Rect WorkArea(Visual visual, Point screenDip)
         {
@@ -58,24 +56,13 @@ namespace Wordsmith
         public readonly bool Alt;
         public Binding(string command, string name, Key key, bool alt = false)
         { Command = command; Name = name; Key = key; Alt = alt; }
-        public string Gesture { get { return (Alt ? "Alt" : "Ctrl") + "+Shift+" +
-            (Key >= Key.D0 && Key <= Key.D9 ? ((int)Key - (int)Key.D0).ToString() : Key == Key.Snapshot ? "PrtSc" : Key.ToString()); } }
+        public string Gesture { get { return (Alt ? ShortcutText.Alt : ShortcutText.Control) + ShortcutText.ShiftJoiner +
+            (Key >= Key.D0 && Key <= Key.D9 ? ((int)Key - (int)Key.D0).ToString() : Key == Key.Snapshot ? ShortcutText.PrintScreen : Key.ToString()); } }
 
-        public static readonly Binding[] All = {
-            new Binding("Visible","Show / hide ink",Key.D1), new Binding("PointerMode","Cursor / highlighted cursor",Key.D2),
-            new Binding("Pen","Pen",Key.D3), new Binding("Marker","Highlighter",Key.D4), new Binding("Eraser","Eraser",Key.D5),
-            new Binding("Undo","Undo",Key.D6), new Binding("Clear","Clear screen",Key.D7), new Binding("Fade","Fading ink",Key.F),
-            new Binding("Text","Text",Key.T), new Binding("Line","Line",Key.L), new Binding("Ellipse","Ellipse",Key.E),
-            new Binding("Rectangle","Rectangle",Key.R), new Binding("Arrow","Arrow",Key.A),
-            new Binding("White","Whiteboard",Key.W), new Binding("Black","Blackboard",Key.B),
-            new Binding("Camera","Take screenshot",Key.Snapshot),
-            new Binding("Quick0","Quick color 1",Key.D1,true), new Binding("Quick1","Quick color 2",Key.D2,true),
-            new Binding("Quick2","Quick color 3",Key.D3,true), new Binding("Quick3","Quick color 4",Key.D4,true)
-        };
         public static string Hint(string command)
         {
-            if (command == "Cursor" || command == "Spotlight") command = "PointerMode";
-            foreach (var binding in All) if (binding.Command == command) return binding.Gesture;
+            if (command == CommandIds.Cursor || command == CommandIds.Spotlight) command = CommandIds.PointerMode;
+            foreach (var binding in Shortcuts.All) if (binding.Command == command) return binding.Gesture;
             return "";
         }
     }

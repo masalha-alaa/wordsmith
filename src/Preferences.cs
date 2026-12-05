@@ -7,23 +7,23 @@ namespace Wordsmith
 {
     public sealed class Preferences
     {
-        public int Width = 4;
-        public string Color = "#0CBBE4";
-        public int FadeIndex = 1;
-        public bool FadeEnabled = false;
-        public bool Shortcuts = true;
-        public bool Tooltips = true;
-        public bool CopyCapture = false;
+        public int Width = Defaults.PenWidth;
+        public string Color = Defaults.InkColor;
+        public int FadeIndex = Defaults.FadeIndex;
+        public bool FadeEnabled = Defaults.FadeEnabled;
+        public bool Shortcuts = Defaults.ShortcutsEnabled;
+        public bool Tooltips = Defaults.TooltipsEnabled;
+        public bool CopyCapture = Defaults.CopyCapture;
         public double RailLeft = double.NaN, RailTop = double.NaN;
-        internal string StoragePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wordsmith", "preferences.xml");
+        internal string StoragePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name, AppInfo.PreferencesFile);
         internal static Preferences Load()
         {
             try {
                 using (var file = File.OpenRead(new Preferences().StoragePath)) {
                     var p = (Preferences)new XmlSerializer(typeof(Preferences)).Deserialize(file);
-                    p.Width = Math.Max(1, Math.Min(64, p.Width));
-                    p.FadeIndex = Math.Max(0, Math.Min(3, p.FadeIndex));
-                    if (string.IsNullOrEmpty(p.Color) || !(ColorConverter.ConvertFromString(p.Color) is Color)) p.Color = "#0CBBE4";
+                    p.Width = Math.Max(InkSettings.MinimumWidth, Math.Min(InkSettings.MaximumWidth, p.Width));
+                    p.FadeIndex = Math.Max(0, Math.Min(ToolPresets.Lifetimes.Length - 1, p.FadeIndex));
+                    if (string.IsNullOrEmpty(p.Color) || !(ColorConverter.ConvertFromString(p.Color) is Color)) p.Color = Defaults.InkColor;
                     return p;
                 }
             } catch (Exception e) {
@@ -33,7 +33,7 @@ namespace Wordsmith
         }
         internal void Save()
         {
-            string path = StoragePath, temp = path + ".tmp";
+            string path = StoragePath, temp = path + AppInfo.TempFileSuffix;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             using (var file = File.Create(temp)) new XmlSerializer(typeof(Preferences)).Serialize(file, this);
             if (File.Exists(path)) File.Replace(temp, path, null);
@@ -46,9 +46,9 @@ namespace Wordsmith
         public int Apply(int width, int delta)
         {
             remainder += delta;
-            int steps = remainder / 120;
-            remainder %= 120;
-            return Math.Max(1, Math.Min(64, width + steps));
+            int steps = remainder / WindowsApi.WheelDelta;
+            remainder %= WindowsApi.WheelDelta;
+            return Math.Max(InkSettings.MinimumWidth, Math.Min(InkSettings.MaximumWidth, width + steps));
         }
         public void Reset() { remainder = 0; }
     }

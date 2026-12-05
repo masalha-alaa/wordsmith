@@ -22,7 +22,7 @@ namespace Wordsmith
         internal Overlay(Studio studio)
         {
             this.studio = studio;
-            Title = "Wordsmith ink";
+            Title = AppInfo.OverlayTitle;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
             Background = Brushes.Transparent; ShowActivated = false; ShowInTaskbar = false; Topmost = true;
             WindowStartupLocation = WindowStartupLocation.Manual;
@@ -43,11 +43,11 @@ namespace Wordsmith
                 if (e.Key == Key.Escape) {
                     if (editor != null) FinishText(false);
                     else if (preview != null) { preview = null; FinishGesture(); }
-                    else studio.Run("Cursor");
+                    else studio.Run(CommandIds.Cursor);
                     e.Handled = true;
                 }
             };
-            animation = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+            animation = new DispatcherTimer { Interval = Timing.AnimationInterval };
             animation.Tick += delegate {
                 bool update = false;
                 if (studio.Visible && studio.Tool == Tool.Spotlight) {
@@ -90,11 +90,11 @@ namespace Wordsmith
             surface.CaptureMouse();
             Redraw(); e.Handled = true;
         }
-        private double EraseRadius { get { return Math.Max(8, studio.Prefs.Width); } }
+        private double EraseRadius { get { return Math.Max(InkSettings.MinimumEraserRadius, studio.Prefs.Width); } }
         private Mark NewMark(Point p)
         {
             var mark = new Mark { Tool = studio.Tool, Color = studio.InkColor,
-                Width = studio.Tool == Tool.Marker ? Math.Max(10, studio.Prefs.Width * 3) : studio.Prefs.Width };
+                Width = studio.Tool == Tool.Marker ? Math.Max(InkSettings.MinimumMarkerWidth, studio.Prefs.Width * InkSettings.MarkerWidthFactor) : studio.Prefs.Width };
             mark.Move(p);
             return mark;
         }
@@ -102,7 +102,7 @@ namespace Wordsmith
         {
             Point next = e.GetPosition(surface);
             if (erasing) studio.Document.Erase(pointer, next, EraseRadius);
-            if (preview != null && (next-pointer).LengthSquared >= .20) preview.Move(next);
+            if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(next);
             pointer = next; pointerInside = true;
             Redraw();
         }
@@ -125,18 +125,18 @@ namespace Wordsmith
         private void Commit(Mark mark)
         {
             mark.CompletedAt = studio.Now;
-            mark.Lifetime = studio.Prefs.FadeEnabled ? Studio.Lifetimes[studio.Prefs.FadeIndex] : 0;
+            mark.Lifetime = studio.Prefs.FadeEnabled ? ToolPresets.Lifetimes[studio.Prefs.FadeIndex] : 0;
             studio.Document.Add(mark);
         }
         private void StartText(Point location)
         {
             textMark = NewMark(location);
-            editor = new TextBox { AcceptsReturn = true, FontFamily = Theme.Font, FontSize = Mark.FontSize(textMark.Width),
-                MinWidth = 90, MinHeight = 30, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = Theme.Mint,
-                Background = Theme.Surface, BorderBrush = Theme.Mint, BorderThickness = new Thickness(1),
-                Padding = new Thickness(2), SelectionBrush = Theme.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                MaxWidth = Math.Max(100, Width-location.X), MaxHeight = Math.Max(50, Height-location.Y) };
-            Canvas.SetLeft(editor, location.X-3); Canvas.SetTop(editor, location.Y-3);
+            editor = new TextBox { AcceptsReturn = true, FontFamily = AppFonts.Family, FontSize = Mark.FontSize(textMark.Width),
+                MinWidth = EditorLayout.MinimumWidth, MinHeight = EditorLayout.MinimumHeight, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = ThemeColors.Mint,
+                Background = ThemeColors.Surface, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
+                Padding = new Thickness(EditorLayout.Padding), SelectionBrush = ThemeColors.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, Width-location.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, Height-location.Y) };
+            Canvas.SetLeft(editor, location.X-EditorLayout.TextInset); Canvas.SetTop(editor, location.Y-EditorLayout.TextInset);
             editor.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; FinishText(true); }
             };
@@ -154,18 +154,19 @@ namespace Wordsmith
         internal void Paint(DrawingContext dc, bool includePointer)
         {
             if (!studio.Visible) return;
-            Brush background = studio.Board == Board.White ? Brushes.White : studio.Board == Board.Black ? Theme.Brush("#121619") :
-                includePointer && !Passive ? Theme.Brush("#01000000") : null;
+            Brush background = studio.Board == Board.White ? ThemeColors.Whiteboard : studio.Board == Board.Black ? ThemeColors.Blackboard :
+                includePointer && !Passive ? ThemeColors.InputSurface : null;
             if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, Width, Height));
             studio.Document.Draw(dc, studio.Now);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
             if (studio.Tool == Tool.Spotlight)
-                dc.DrawEllipse(Theme.Brush("#55FFE174"), new Pen(Theme.Brush("#BCFFE174"), 1.5), pointer, 24, 24);
+                dc.DrawEllipse(ThemeColors.SpotlightFill, new Pen(ThemeColors.SpotlightOutline, InkSettings.SpotlightBorder),
+                    pointer, InkSettings.SpotlightRadius, InkSettings.SpotlightRadius);
             else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen)) {
-                double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(1, studio.Prefs.Width / 2.0);
-                dc.DrawEllipse(null, new Pen(Theme.Brush("#AA172128"), 2.5), pointer, radius, radius);
-                dc.DrawEllipse(null, new Pen(Brushes.White, 1), pointer, radius, radius);
+                double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(InkSettings.MinimumPointerRadius, studio.Prefs.Width / 2.0);
+                dc.DrawEllipse(null, new Pen(ThemeColors.PointerOutline, InkSettings.PointerOuterStroke), pointer, radius, radius);
+                dc.DrawEllipse(null, new Pen(ThemeColors.PointerInner, InkSettings.PointerInnerStroke), pointer, radius, radius);
             }
         }
         private sealed class Surface : FrameworkElement

@@ -127,7 +127,7 @@ namespace Wordsmith
             studio.Run("Marker");
             Check(!studio.Wheel(120) && studio.Prefs.Width == 8, "Highlighter leaves the wheel unhandled");
             studio.Run("Quick2");
-            Check(studio.InkColor == Theme.ColorOf(Studio.Quick[2]), "Recorded quick-color command selects magenta");
+            Check(studio.InkColor == Theme.ColorOf(ToolPresets.Quick[2]), "Recorded quick-color command selects magenta");
             studio.Run("Fade3"); Check(studio.Prefs.FadeEnabled && studio.Prefs.FadeIndex == 3, "Very long fading-ink preset");
             studio.Run("FadeOff");
             var paper = NewFrame();

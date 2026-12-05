@@ -1,7 +1,8 @@
 using System.Reflection;
+using Wordsmith;
 
-[assembly: AssemblyTitle("Wordsmith")]
-[assembly: AssemblyProduct("Wordsmith")]
-[assembly: AssemblyDescription("Windows desktop annotation toolbar")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyTitle(AppInfo.Name)]
+[assembly: AssemblyProduct(AppInfo.Name)]
+[assembly: AssemblyDescription(AppInfo.Description)]
+[assembly: AssemblyVersion(AppInfo.Version)]
+[assembly: AssemblyFileVersion(AppInfo.Version)]
