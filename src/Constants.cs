@@ -22,12 +22,12 @@ namespace Wordsmith
         internal const double MenuHeading = 15;         // Title at the top of a menu, such as "Fading ink".
         internal const double TooltipHeading = 15;      // Tool name on the first line of a hover tooltip.
         internal const double TooltipDetail = 14;       // Shortcut or instruction below the tool name in a tooltip.
-        internal const double WindowTitle = 18;         // The "Wordsmith" title above the Settings, Help, and About tabs.
-        internal const double Tab = 14;                 // Names of the Settings, Help & shortcuts, and About tabs.
-        internal const double Shortcut = 14;            // Key combination in the Help shortcut list, such as "Ctrl+Shift+3".
+        internal const double WindowTitle = 18;         // The "Wordsmith" title above the Settings, Shortcuts, and About tabs.
+        internal const double Tab = 14;                 // Names of the Settings, Shortcuts, and About tabs.
+        internal const double Shortcut = 14;            // Key combination in the Shortcuts tab, such as "Ctrl+Shift+3".
         internal const double ShortcutLabel = 14;       // Action name beside that key combination, such as "Pen".
         internal const double SectionHeading = 18;      // Section titles inside a tab, such as "Toolbar" or "Keyboard shortcuts".
-        internal const double Body = 15;                // Paragraph text in Settings, Help, and About.
+        internal const double Body = 15;                // Paragraph text in Settings, Shortcuts, and About.
         internal const double SettingLabel = 15;        // Name beside a settings switch, such as "Tooltips".
         internal const double SettingDescription = 14;  // Explanatory text beneath a settings switch name.
         internal const double BodyLineHeight = 20;      // Height of each line in a paragraph, in device-independent pixels.
@@ -46,6 +46,7 @@ namespace Wordsmith
 
     internal static class ThemeColors
     {
+        internal static readonly Brush ShortcutError = Theme.Brush("#FF9090");
         internal static readonly Brush Surface = Theme.Brush("#191F25");
         internal static readonly Brush Panel = Theme.Brush("#20282F");
         internal static readonly Brush Edge = Theme.Brush("#38454D");
@@ -88,8 +89,8 @@ namespace Wordsmith
         internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text };
         internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Arrow };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
-        internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Help, CommandIds.About, CommandIds.Close };
-        internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Help, CommandIds.About };
+        internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About, CommandIds.Close };
+        internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About };
     }
 
     internal static class Defaults
@@ -135,6 +136,7 @@ namespace Wordsmith
 
     internal static class Timing
     {
+        internal static readonly TimeSpan ShortcutStatusInterval = TimeSpan.FromSeconds(2);
         internal static readonly TimeSpan CollapseDuration = TimeSpan.FromMilliseconds(180);
         internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(180);
         internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(320);
@@ -200,6 +202,8 @@ namespace Wordsmith
         internal const double CornerRadius = 12;
         internal const double TitleBarHeight = 54;
         internal static readonly Thickness TitleBarMargin = new Thickness(14, 0, 9, 0);
+        internal const double ShortcutIconSize = 16;
+        internal const double ShortcutIconButtonSize = 27;
         internal const double CloseIconSize = 16;
         internal const double CloseButtonSize = 32;
         internal const double LogoSize = 28;
@@ -302,7 +306,7 @@ namespace Wordsmith
         internal const string Fade = "Fade";
         internal const string FadeOff = "FadeOff";
         internal const string Quick = "Quick";
-        internal const string Help = "Help";
+        internal const string Shortcuts = "Shortcuts";
         internal const string Settings = "Settings";
         internal const string About = "About";
         internal const string Close = "Close";
@@ -317,8 +321,8 @@ namespace Wordsmith
             new Binding(CommandIds.Marker, UiText.Highlighter, Key.D4),
             new Binding(CommandIds.Eraser, CommandIds.Eraser, Key.D5),
             new Binding(CommandIds.Undo, CommandIds.Undo, Key.D6),
-            new Binding(CommandIds.Redo, CommandIds.Redo, Key.Y),
-            new Binding(CommandIds.Clear, UiText.ClearScreen, Key.D7),
+            new Binding(CommandIds.Redo, CommandIds.Redo, Key.D7),
+            new Binding(CommandIds.Clear, UiText.ClearScreen, Key.C),
             new Binding(CommandIds.Fade, UiText.FadingInk, Key.F),
             new Binding(CommandIds.Text, CommandIds.Text, Key.T),
             new Binding(CommandIds.Line, CommandIds.Line, Key.L),
@@ -367,23 +371,24 @@ namespace Wordsmith
         internal const string CloseToolbar = "Close toolbar";
         internal const string CustomColor = "Custom color…";
         internal const string InkColors = "Ink colors";
-        internal const string HelpAndShortcuts = "Help & shortcuts";
         internal const string ShowHideInk = "Show / hide ink";
         internal const string CursorModes = "Cursor / highlighted cursor";
         internal const string Toolbar = "Toolbar";
         internal const string Tooltips = "Tooltips";
         internal const string GlobalShortcuts = "Global shortcuts";
-        internal const string UnavailableShortcuts = "Shortcuts in use by another app: ";
         internal const string Screenshots = "Screenshots";
         internal const string CopyToClipboard = "Copy to clipboard";
         internal const string Ink = "Ink";
-        internal const string UsingTheToolbar = "Using the toolbar";
         internal const string EditShortcuts = "Select a shortcut to change it.";
         internal const string CancelShortcut = "Press a new shortcut, or Esc to cancel.";
         internal const string PressShortcut = "Press keys…";
         internal const string InvalidShortcut = "Include Ctrl, Alt, Shift, or Win, or use a function key.";
-        internal const string ReservedShortcut = "Windows or another app is using that shortcut.";
+        internal const string ReservedShortcut = "Shortcut already registered by Windows or another app.";
+        internal const string UnavailableShortcut = "Windows could not register this global shortcut.";
         internal const string AssignedShortcut = "Already assigned to {0}.";
+        internal const string DisableShortcutFor = "Disable shortcut for ";
+        internal const string EnableShortcutFor = "Enable shortcut for ";
+        internal const string ResetShortcuts = "Restore default shortcuts";
         internal const string EditShortcutFor = "Edit shortcut for ";
         internal const string KeyboardShortcuts = "Keyboard shortcuts";
         internal const string OnSuffix = " on";
@@ -405,21 +410,16 @@ namespace Wordsmith
             { CommandIds.Camera, UiText.TakeScreenshot },
             { CommandIds.Menu, AppInfo.Name },
             { CommandIds.Close, UiText.CloseToolbar },
-            { CommandIds.Palette, UiText.InkColors },
-            { CommandIds.Help, UiText.HelpAndShortcuts }
+            { CommandIds.Palette, UiText.InkColors }
         };
     }
 
     internal static class HelpText
     {
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
-        internal const string GlobalShortcuts = "Switch tools while another app is active.";
+        internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
         internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen selected, roll the wheel up to thicken the stroke or down to narrow it.";
-        internal const string MoveToolbar = "Drag the nib to move the toolbar. Hover or right-click a grouped tool to see its options. Click the eye to hide your ink and collapse the toolbar.";
-        internal const string Drawing = "Select Cursor to work in the app underneath. Choose Pen to draw and use the wheel to change its width. The eraser removes touched marks. Undo also restores erased or cleared ink.";
-        internal const string TextAndBoards = "With Text selected, click to type. Enter places the text, Shift+Enter adds a line and Esc cancels. Select a board again to return to the desktop.";
-        internal const string FadingAndCapture = "Choose a fading-ink duration before drawing. The camera saves the desktop and visible ink together.";
         internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";
     }
 
@@ -429,6 +429,7 @@ namespace Wordsmith
         internal const int PassThroughStyles = 0x20 | 0x08000000; // WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
         internal const int ExtendedStyleIndex = -20;
         internal const uint HotkeyNoRepeat = 0x4000u;
+        internal const int HotkeyAlreadyRegistered = 1409;
         internal const int HotkeyMessage = 0x0312;
         internal const int MouseWheelMessage = 0x020A;
         internal const int HighWordShift = 16;
@@ -445,10 +446,14 @@ namespace Wordsmith
     {
         internal const string Check = "Check";
         internal const string Hidden = "Hidden";
+        internal const string Block = "Block";
+        internal const string Reset = "Reset";
 
         // All rail glyphs share a 24-unit coordinate system and round stroke terminals.
         internal static readonly Dictionary<string,string> ByName = new Dictionary<string,string> {
             {CommandIds.Visible,"M2,12 Q6,5 12,5 Q18,5 22,12 Q18,19 12,19 Q6,19 2,12 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12"},
+            {IconPaths.Block,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 Z M5.6,5.6 L18.4,18.4"},
+            {IconPaths.Reset,"M3,5 V11 H9 M3.4,10 A8.6,8.6 0 1 1 5.1,18"},
             {IconPaths.Hidden,"M3,3 L21,21 M5,8 Q3,10 2,12 Q7,19 12,19 Q15,19 17,17 M8,6 Q16,2 22,12 L20,15"},
             {CommandIds.Cursor,"M5,3 L20,13 L13,14 L10,21 Z"},
             {CommandIds.Spotlight,"M3,12 A9,9 0 1 1 16,20 M8,9 L21,15 L15,16 L13,22 Z"},
@@ -469,7 +474,7 @@ namespace Wordsmith
             {CommandIds.Menu,"M4,12 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0 M11,12 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0 M18,12 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0"},
             {IconPaths.Check,"M4,12 L9,17 L20,6"}, {CommandIds.Close,"M6,6 L18,18 M18,6 L6,18"},
             {CommandIds.Settings,"M3,7 L9,7 M14,7 L21,7 M3,17 L13,17 M18,17 L21,17 M14,7 A2.5,2.5 0 1 1 9,7 A2.5,2.5 0 1 1 14,7 M18,17 A2.5,2.5 0 1 1 13,17 A2.5,2.5 0 1 1 18,17"},
-            {CommandIds.Help,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M9,9 Q9,6 12,6 Q17,6 14,11 Q12,12 12,14 M12,17 L12,17.3"},
+            {CommandIds.Shortcuts,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M9,9 Q9,6 12,6 Q17,6 14,11 Q12,12 12,14 M12,17 L12,17.3"},
             {CommandIds.About,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M12,11 L12,17 M12,7 L12,7.2"}
         };
     }

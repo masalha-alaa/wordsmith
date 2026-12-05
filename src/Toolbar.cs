@@ -61,7 +61,7 @@ namespace Wordsmith
                 button.Click += delegate { HideFlyout(); studio.Run(CommandIds.Quick+slot); };
                 button.ToolTipOpening += delegate {
                     var labels = (StackPanel)((ToolTip)button.ToolTip).Content;
-                    ((TextBlock)labels.Children[1]).Text = studio.ShortcutHint(cmd);
+                    SetTipDetail((TextBlock)labels.Children[1], studio.ShortcutHint(cmd));
                 };
                 quick.Children.Add(button);
             }
@@ -130,7 +130,9 @@ namespace Wordsmith
         {
             var stack = new StackPanel();
             stack.Children.Add(Theme.Label(name, AppFonts.TooltipHeading, ThemeColors.Ink, true));
-            if (!string.IsNullOrEmpty(detail)) stack.Children.Add(Theme.Label(detail, AppFonts.TooltipDetail, ThemeColors.Muted));
+            var description = Theme.Label(detail, AppFonts.TooltipDetail, ThemeColors.Muted);
+            SetTipDetail(description, detail);
+            stack.Children.Add(description);
             var tip = new ToolTip { Content = stack, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge, Padding = ToolbarLayout.TooltipPadding,
                 HasDropShadow = false, Placement = PlacementMode.Mouse };
             target.ToolTip = tip;
@@ -139,6 +141,11 @@ namespace Wordsmith
             target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
                 if (!studio.Prefs.Tooltips || pending != null || flyout.IsOpen) e.Handled = true;
             };
+        }
+        private static void SetTipDetail(TextBlock label, string text)
+        {
+            label.Text = text;
+            label.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
         private static bool OpensOnHover(string id)
         {
@@ -171,9 +178,6 @@ namespace Wordsmith
             b.MouseLeave += delegate {
                 if (pending == id) { hover.Stop(); pending = null; }
                 if (pending == null) dismiss.Start();
-            };
-            b.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                if (Group(id)) { ShowFlyout(id); e.Handled = true; }
             };
             b.Click += delegate {
                 bool close = opened == id && flyout.IsOpen;
@@ -249,7 +253,7 @@ namespace Wordsmith
                 else {
                     var stack = (StackPanel)((ToolTip)pair.Value.ToolTip).Content;
                     ((TextBlock)stack.Children[0]).Text = name;
-                    if (stack.Children.Count > 1) ((TextBlock)stack.Children[1]).Text = studio.ShortcutHint(command);
+                    SetTipDetail((TextBlock)stack.Children[1], studio.ShortcutHint(command));
                 }
             }
         }

@@ -174,17 +174,19 @@ namespace Wordsmith
             CheckFocusFrame(FindButton(dialog, "Tooltips on"));
             CheckFocusFrame(FindButton(dialog, "About"));
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
-            dialog.Select("Help"); Check(FindText(dialog, "Keyboard shortcuts"), "Help displays the recorded shortcuts");
+            Click(FindButton(dialog, "Shortcuts"));
+            Check(FindText(dialog, "Keyboard shortcuts") && !FindText(dialog, "Using the toolbar"), "Shortcuts opens directly to key assignments");
             Pump();
             var layout = (DockPanel)((Border)dialog.Content).Child;
             var viewer = layout.Children.OfType<ScrollViewer>().Single();
             var bar = (ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar",viewer);
             var track = (Track)bar.Template.FindName("PART_Track",bar);
             Check(track.Thumb.Template.FindName("Handle",track.Thumb) != null && bar.IsVisible,
-                "Help uses the dark scrollbar when its contents overflow");
+                "Shortcuts uses the dark scrollbar when its contents overflow");
             viewer.PageDown(); Pump();
             Check(viewer.VerticalOffset > 0, "Dark scrollbar supports paging");
             VerifyShortcutEditor(studio, dialog);
+            VerifyHiddenShortcuts(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
             dialog.Close(); studio.Close(); Pump();
             Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
@@ -199,6 +201,10 @@ namespace Wordsmith
         private static void VerifyToolbarChanges(Studio studio)
         {
             studio.Run("Pen");
+            var penButton = FindButton(studio.Rail, "Pen");
+            penButton.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+            Check(PopupButton("Highlighter") == null, "Right-clicking a grouped tool does not open its options");
             Click(FindButton(studio.Rail, "Pen"));
             Check(PopupButton("Highlighter") != null, "Clicking a grouped tool opens its side window");
             Click(FindButton(studio.Rail, "Pen"));
@@ -279,6 +285,8 @@ namespace Wordsmith
         }
         private static void VerifyShortcutEditor(Studio studio, Details dialog)
         {
+            Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Redo") == "Ctrl+Shift+7",
+                "Clear and Redo show their default shortcuts");
             var button = FindButton(dialog, "Edit shortcut for Pen");
             Click(button);
             var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F9)
@@ -291,11 +299,76 @@ namespace Wordsmith
                 Check(saved.ShortcutOverrides.Any(o => o.Command == "Pen" && o.Key == Key.F9), "Shortcut edit persists to disk");
             }
             Check(studio.ChangeShortcut("Redo",Key.F9,ModifierKeys.None) != null &&
-                studio.ShortcutHint("Redo") == "Ctrl+Shift+Y", "Conflicting shortcut leaves the previous binding intact");
+                studio.ShortcutHint("Redo") == "Ctrl+Shift+7", "Conflicting shortcut leaves the previous binding intact");
             Click(button);
             button.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.Escape)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            Check(dialog.IsVisible && studio.ShortcutHint("Pen") == "F9", "Escape cancels shortcut recording without closing Help");
+            Check(dialog.IsVisible && studio.ShortcutHint("Pen") == "F9", "Escape cancels shortcut recording without closing Shortcuts");
+        }
+        private static void VerifyHiddenShortcuts(Studio studio, Details dialog)
+        {
+            var other = new WindowInteropHelper(dialog).Handle;
+            var rail = new WindowInteropHelper(studio.Rail).Handle;
+            Check(studio.ChangeShortcut(CommandIds.Visible, Key.F21, ModifierKeys.None) == null &&
+                studio.ChangeShortcut(CommandIds.Clear, Key.F23, ModifierKeys.None) == null &&
+                studio.ChangeShortcut(CommandIds.Redo, Key.F24, ModifierKeys.None) == null, "Set up distinct global shortcuts");
+            uint oldVisibility = (uint)KeyInterop.VirtualKeyFromKey(Key.F21), newVisibility = (uint)KeyInterop.VirtualKeyFromKey(Key.F22);
+            uint clear = (uint)KeyInterop.VirtualKeyFromKey(Key.F23), redo = (uint)KeyInterop.VirtualKeyFromKey(Key.F24);
+            Check(Desktop.RegisterHotKey(other, 1, 0, redo), "Another window claims Redo");
+            studio.Prefs.Shortcuts = true;
+            studio.Run("Cursor"); studio.RegisterKeys();
+            dialog.Select(CommandIds.Shortcuts); dialog.UpdateLayout();
+            var redoButton = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo);
+            var clearButton = FindButton(dialog, UiText.EditShortcutFor + UiText.ClearScreen);
+            Check(((TextBlock)redoButton.Content).Foreground == ThemeColors.ShortcutError &&
+                Equals(((ToolTip)redoButton.ToolTip).Content, UiText.ReservedShortcut) &&
+                clearButton.ToolTip == null, "Only the externally claimed shortcut is red with a conflict tooltip");
+            var undoLabel = (TextBlock)FindButton(dialog, UiText.EditShortcutFor + CommandIds.Undo).Content;
+            Check(Math.Abs(undoLabel.PointToScreen(new Point()).X -
+                ((TextBlock)redoButton.Content).PointToScreen(new Point()).X) < .01, "Shortcut labels share their left edge");
+
+            studio.Run(CommandIds.Visible);
+            Check(!studio.Visible && Desktop.RegisterHotKey(other, 2, 0, clear) &&
+                !Desktop.RegisterHotKey(other, 3, 0, oldVisibility), "Hidden ink releases Clear and retains Visibility");
+            var visibilityButton = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
+            Click(visibilityButton);
+            visibilityButton.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F22)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Check(studio.ShortcutHint(CommandIds.Visible) == "F22" && Desktop.RegisterHotKey(other, 3, 0, oldVisibility) &&
+                !Desktop.RegisterHotKey(other, 4, 0, newVisibility), "Editing hidden Visibility immediately swaps the registered keys");
+            int id = Array.FindIndex(studio.Bindings, b => b.Command == CommandIds.Visible) + 1;
+            SendMessage(rail, WindowsApi.HotkeyMessage, new IntPtr(id), new IntPtr(oldVisibility << 16));
+            Check(!studio.Visible, "An old hotkey notification cannot toggle visibility after an edit");
+            SendMessage(rail, WindowsApi.HotkeyMessage, new IntPtr(id), new IntPtr(newVisibility << 16));
+            Check(studio.Visible, "The edited visibility shortcut shows ink without restarting");
+            Desktop.UnregisterHotKey(other, 1); Desktop.UnregisterHotKey(other, 2); Desktop.UnregisterHotKey(other, 3);
+            dialog.Select(CommandIds.Shortcuts); dialog.UpdateLayout();
+            redoButton = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo);
+            Check(redoButton.ToolTip == null && ((TextBlock)redoButton.Content).Foreground == ThemeColors.Mint &&
+                !Desktop.RegisterHotKey(other, 1, 0, redo), "Available again, Redo is registered and its warning clears");
+            Click(FindButton(dialog, UiText.DisableShortcutFor + CommandIds.Redo));
+            Check(!redoButton.IsEnabled && Desktop.RegisterHotKey(other, 1, 0, redo) && studio.ShortcutHint(CommandIds.Redo) == "",
+                "Disabling a shortcut immediately releases the custom chord and hides its toolbar hint");
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(saved.DisabledShortcuts.Contains(CommandIds.Redo) &&
+                    saved.ShortcutOverrides.Any(o => o.Command == CommandIds.Redo && o.Key == Key.F24),
+                    "Saved preferences retain the disabled shortcut and its custom keys");
+            }
+            Desktop.UnregisterHotKey(other, 1);
+            Click(FindButton(dialog, UiText.EnableShortcutFor + CommandIds.Redo));
+            Check(redoButton.IsEnabled && !Desktop.RegisterHotKey(other, 1, 0, redo) && studio.ShortcutHint(CommandIds.Redo) == "F24",
+                "Enabling a shortcut restores its custom keys immediately");
+            studio.Prefs.Shortcuts = false; studio.RegisterKeys();
+            Check(Desktop.RegisterHotKey(other, 1, 0, newVisibility), "Disabling global shortcuts releases Visibility too");
+            Desktop.UnregisterHotKey(other, 1);
+            Click(FindButton(dialog, UiText.DisableShortcutFor + CommandIds.Redo));
+            Click(FindButton(dialog, UiText.ResetShortcuts));
+            dialog.UpdateLayout();
+            Check(studio.Bindings.SequenceEqual(Shortcuts.All) && studio.Prefs.DisabledShortcuts.Count == 0 &&
+                studio.Prefs.ShortcutOverrides.Count == 0 && !studio.Prefs.Shortcuts &&
+                FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo).IsEnabled &&
+                FindText(dialog, "Ctrl+Shift+7"), "Reset restores default keys and enables each row while preserving the global switch");
         }
         private static Mark Draw(Tool tool, Point from, Point to, int width)
         {

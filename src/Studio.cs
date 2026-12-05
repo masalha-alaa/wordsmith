@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
@@ -32,8 +33,9 @@ namespace Wordsmith
         private readonly WheelSizer wheel = new WheelSizer();
         internal readonly Binding[] Bindings;
         private HwndSource source;
-        private readonly List<int> registered = new List<int>();
-        internal readonly List<string> Unavailable = new List<string>();
+        private readonly Dictionary<int, Binding> registered = new Dictionary<int, Binding>();
+        private readonly Dictionary<string, string> registrationErrors = new Dictionary<string, string>();
+        private bool editingShortcut;
         private Details details;
         private bool capturing, closing;
 
@@ -71,7 +73,25 @@ namespace Wordsmith
         {
             if (command == CommandIds.Cursor || command == CommandIds.Spotlight) command = CommandIds.PointerMode;
             var binding = Array.Find(Bindings, b => b.Command == command);
-            return binding == null ? "" : binding.Gesture;
+            return binding == null || Prefs.DisabledShortcuts.Contains(command) ? "" : binding.Gesture;
+        }
+        internal void ToggleShortcut(string command)
+        {
+            if (!Prefs.DisabledShortcuts.Remove(command)) Prefs.DisabledShortcuts.Add(command);
+            RegisterKeys();
+            Rail.Refresh();
+            SavePreferences();
+        }
+        internal void ResetShortcuts()
+        {
+            // Release old chords first, including any assigned to another command in the default layout.
+            SetShortcutEditing(true);
+            Prefs.ShortcutOverrides.Clear();
+            Prefs.DisabledShortcuts.Clear();
+            Array.Copy(Shortcuts.All, Bindings, Bindings.Length);
+            SetShortcutEditing(false);
+            Rail.Refresh();
+            SavePreferences();
         }
         internal string ChangeShortcut(string command, Key key, ModifierKeys modifiers)
         {
@@ -82,12 +102,17 @@ namespace Wordsmith
             var duplicate = Array.Find(Bindings, b => b.Command != command && b.Key == key && b.Modifiers == modifiers);
             if (duplicate != null) return string.Format(UiText.AssignedShortcut, duplicate.Name);
             var next = new Binding(command, old.Name, key, modifiers);
+            if (key != old.Key || modifiers != old.Modifiers) {
+                string error = ProbeShortcut(next);
+                if (error != null) return error;
+            }
             Bindings[index] = next;
             RegisterKeys();
-            if (Unavailable.Contains(next.Gesture)) {
+            string registrationError;
+            if (registrationErrors.TryGetValue(command, out registrationError)) {
                 Bindings[index] = old;
-                RegisterKeys(true);
-                return UiText.ReservedShortcut;
+                RegisterKeys();
+                return registrationError;
             }
             Prefs.ShortcutOverrides.RemoveAll(o => o.Command == command);
             if (Shortcuts.All[index].Key != key || Shortcuts.All[index].Modifiers != modifiers)
@@ -96,26 +121,62 @@ namespace Wordsmith
             SavePreferences();
             return null;
         }
-        internal void RegisterKeys(bool suspend = false)
+        internal void SetShortcutEditing(bool editing)
+        {
+            editingShortcut = editing;
+            RegisterKeys();
+        }
+        private string TryRegister(int id, Binding binding)
+        {
+            uint modifiers = WindowsApi.HotkeyNoRepeat | (uint)binding.Modifiers;
+            if (Desktop.RegisterHotKey(source.Handle, id, modifiers, (uint)KeyInterop.VirtualKeyFromKey(binding.Key))) return null;
+            return Marshal.GetLastWin32Error() == WindowsApi.HotkeyAlreadyRegistered ? UiText.ReservedShortcut : UiText.UnavailableShortcut;
+        }
+        private string ProbeShortcut(Binding binding)
+        {
+            // Separate ID so a queued probe notification can never run a command.
+            int probeId = Bindings.Length + 1;
+            string error = TryRegister(probeId, binding);
+            if (error == null) Desktop.UnregisterHotKey(source.Handle, probeId);
+            return error;
+        }
+        internal string ShortcutError(Binding binding)
+        {
+            string error;
+            if (registrationErrors.TryGetValue(binding.Command, out error)) return error;
+            return registered.ContainsValue(binding) ? null : ProbeShortcut(binding);
+        }
+        internal void RegisterKeys()
         {
             if (source == null || source.IsDisposed) return;
-            foreach (int id in registered) Desktop.UnregisterHotKey(source.Handle, id);
-            registered.Clear(); Unavailable.Clear();
-            if (suspend || !Prefs.Shortcuts) return;
+            registrationErrors.Clear();
             for (int i = 0; i < Bindings.Length; i++) {
                 var b = Bindings[i];
-                uint modifiers = WindowsApi.HotkeyNoRepeat | (uint)b.Modifiers;
-                if (Desktop.RegisterHotKey(source.Handle, i+1, modifiers, (uint)KeyInterop.VirtualKeyFromKey(b.Key))) registered.Add(i+1);
-                else Unavailable.Add(b.Gesture);
+                int id = i + 1;
+                bool wanted = Prefs.Shortcuts && !editingShortcut && !Prefs.DisabledShortcuts.Contains(b.Command)
+                    && (Visible || b.Command == CommandIds.Visible);
+                Binding previous;
+                if (registered.TryGetValue(id, out previous)) {
+                    if (wanted && previous == b) continue;
+                    Desktop.UnregisterHotKey(source.Handle, id);
+                    registered.Remove(id);
+                }
+                if (!wanted) continue;
+                string error = TryRegister(id, b);
+                if (error == null) registered.Add(id, b);
+                else registrationErrors.Add(b.Command, error);
             }
         }
         private IntPtr Messages(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (message == WindowsApi.HotkeyMessage) {
-                int index = wParam.ToInt32()-1;
-                if (index >= 0 && index < Bindings.Length) {
+                Binding binding;
+                long chord = lParam.ToInt64();
+                if (registered.TryGetValue(wParam.ToInt32(), out binding) &&
+                    (chord & 0xffff & ~WindowsApi.HotkeyNoRepeat) == (int)binding.Modifiers &&
+                    ((chord >> WindowsApi.HighWordShift) & 0xffff) == KeyInterop.VirtualKeyFromKey(binding.Key)) {
                     handled = true;
-                    if (!capturing && (details == null || !details.IsActive)) Run(Bindings[index].Command);
+                    if (!capturing && (binding.Command == CommandIds.Visible || details == null || !details.IsActive)) Run(binding.Command);
                 }
             }
             return IntPtr.Zero;
@@ -143,6 +204,7 @@ namespace Wordsmith
         {
             if (closing || capturing) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
+            bool wasVisible = Visible;
             Tool tool;
             if (command == CommandIds.PointerMode) command = Tool == Tool.Cursor ? CommandIds.Spotlight : CommandIds.Cursor;
             if (Enum.TryParse<Tool>(command, out tool)) { Tool = tool; Visible = true; wheel.Reset(); }
@@ -163,9 +225,10 @@ namespace Wordsmith
                     Board target = command == CommandIds.White ? Board.White : Board.Black;
                     Board = Board == target ? Board.Desktop : target; Visible = true; break;
                 case CommandIds.Camera: Capture(); return;
-                case CommandIds.Help: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
+                case CommandIds.Shortcuts: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
                 case CommandIds.Close: Close(); return;
             }
+            if (Visible != wasVisible) RegisterKeys();
             Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
             if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser))
@@ -195,7 +258,7 @@ namespace Wordsmith
         {
             SystemEvents.DisplaySettingsChanged -= DisplayChanged;
             if (source != null && !source.IsDisposed) {
-                foreach (int id in registered) Desktop.UnregisterHotKey(source.Handle, id);
+                foreach (int id in registered.Keys) Desktop.UnregisterHotKey(source.Handle, id);
                 source.RemoveHook(Messages);
             }
             SavePreferences();

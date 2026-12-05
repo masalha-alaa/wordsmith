@@ -21,6 +21,7 @@ namespace Wordsmith
         public int FadeIndex = Defaults.FadeIndex;
         public bool FadeEnabled = Defaults.FadeEnabled;
         public List<ShortcutOverride> ShortcutOverrides = new List<ShortcutOverride>();
+        public List<string> DisabledShortcuts = new List<string>();
         public bool Shortcuts = Defaults.ShortcutsEnabled;
         public bool Tooltips = Defaults.TooltipsEnabled;
         public bool CopyCapture = Defaults.CopyCapture;

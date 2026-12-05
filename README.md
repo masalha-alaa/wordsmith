@@ -16,33 +16,35 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 ## Annotate
 
 - Select **Pen** and draw over the desktop. **Roll the mouse wheel up or down to change the pen width** from 1 to 64 px. The toolbar shows the current width. Click the size readout for five presets.
-- Hover or right-click a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
+- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
 - Eraser removes touched marks. Undo reverses a drawing action, an eraser drag, or Clear screen. Redo reapplies the last undone action.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
-- Use the menu for Settings, Help & shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
+- Use the menu for Settings, Shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
 
 ## Shortcuts
 
-Open **Help & shortcuts**, select a shortcut, and press the new key combination. Press Esc to cancel. The defaults are listed below.
+Open **Shortcuts**, select a shortcut, and press the new key combination. Changes take effect immediately. Press Esc to cancel. The defaults are listed below.
+
+Click the block icon beside a shortcut to disable it. Click it again to enable the same keys. The reset icon beside **Keyboard shortcuts** restores all default bindings and enables each shortcut.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+Shift+1 | Hide or show ink |
 | Ctrl+Shift+2 | Switch cursor mode |
 | Ctrl+Shift+3 / 4 / 5 | Pen / Highlighter / Eraser |
-| Ctrl+Shift+6 / 7 | Undo / Clear screen |
-| Ctrl+Shift+Y | Redo |
+| Ctrl+Shift+6 / 7 | Undo / Redo |
+| Ctrl+Shift+C | Clear screen |
 | Ctrl+Shift+F / T | Fading ink / Text |
 | Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |
 | Ctrl+Shift+W / B | Whiteboard / Blackboard |
 | Ctrl+Shift+Print Screen | Take screenshot |
 | Alt+Shift+1 through 4 | Quick colors |
 
-Settings lists any global shortcuts another program has already claimed. All tools are available directly from the toolbar.
+When ink is hidden, only the show/hide shortcut stays active. Turning off **Global shortcuts** releases that shortcut too. Unavailable global shortcuts appear in red in **Shortcuts**. Hover over one to see why.
 
 ## Verify
 

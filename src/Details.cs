@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Wordsmith
 {
@@ -16,6 +18,8 @@ namespace Wordsmith
         private string editingCommand;
         private TextBlock editFeedback;
         private TextBlock shortcutStatus;
+        private readonly Dictionary<string, Button> shortcutButtons = new Dictionary<string, Button>();
+        private readonly DispatcherTimer shortcutTimer = new DispatcherTimer { Interval = Timing.ShortcutStatusInterval };
         internal Details(Studio studio, string page)
         {
             this.studio = studio;
@@ -46,12 +50,16 @@ namespace Wordsmith
             DockPanel.SetDock(rule, Dock.Top); layout.Children.Add(rule);
             scroll.Resources = Theme.ScrollResources();
             scroll.Content = body; layout.Children.Add(scroll);
+            Grid.SetIsSharedSizeScope(body, true);
             PreviewKeyDown += ShortcutKeyDown;
-            Deactivated += delegate { StopRecording(); };
+            shortcutTimer.Tick += delegate { RefreshShortcutStatus(); };
+            Activated += delegate { RefreshShortcutStatus(); };
+            Deactivated += delegate { shortcutTimer.Stop(); StopRecording(); };
             Closed += delegate {
                 studio.Rail.LocationChanged -= RailMoved;
                 studio.Rail.DpiChanged -= RailDpiChanged;
                 StopRecording();
+                shortcutTimer.Stop();
             };
             Select(page);
         }
@@ -64,10 +72,12 @@ namespace Wordsmith
         internal void Select(string page)
         {
             StopRecording();
+            shortcutTimer.Stop();
+            shortcutButtons.Clear();
             tabs.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
             foreach (string id in ToolPresets.DetailsTabs) {
                 string target = id;
-                var b = Theme.Button(Theme.Label(id == CommandIds.Help ? UiText.HelpAndShortcuts : id, AppFonts.Tab, id == page ? ThemeColors.Mint : ThemeColors.Muted, true),
+                var b = Theme.Button(Theme.Label(id, AppFonts.Tab, id == page ? ThemeColors.Mint : ThemeColors.Muted, true),
                     id, id == page ? ThemeColors.Active : Brushes.Transparent);
                 b.Padding = DetailsLayout.TabPadding; b.Margin = DetailsLayout.TabMargin;
                 b.Click += delegate { Select(target); }; tabs.Children.Add(b);
@@ -77,22 +87,23 @@ namespace Wordsmith
                 Toggle(UiText.Tooltips, HelpText.Tooltips, studio.Prefs.Tooltips, v => studio.Prefs.Tooltips = v);
                 Toggle(UiText.GlobalShortcuts, HelpText.GlobalShortcuts, studio.Prefs.Shortcuts,
                     delegate(bool v) { studio.Prefs.Shortcuts = v; studio.RegisterKeys(); });
-                if (studio.Unavailable.Count > 0) Paragraph(UiText.UnavailableShortcuts + string.Join(", ", studio.Unavailable.ToArray()) + ".");
                 Heading(UiText.Screenshots);
                 Toggle(UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
                 Heading(UiText.Ink);
                 Paragraph(HelpText.InkSettings);
-            } else if (page == CommandIds.Help) {
-                Heading(UiText.UsingTheToolbar);
-                Paragraph(HelpText.MoveToolbar);
-                Paragraph(HelpText.Drawing);
-                Paragraph(HelpText.TextAndBoards);
-                Paragraph(HelpText.FadingAndCapture);
-                Heading(UiText.KeyboardShortcuts);
+            } else if (page == CommandIds.Shortcuts) {
+                var reset = ShortcutIcon(IconPaths.Reset, UiText.ResetShortcuts);
+                reset.Click += delegate {
+                    StopRecording();
+                    studio.ResetShortcuts();
+                    Select(CommandIds.Shortcuts);
+                };
+                Heading(UiText.KeyboardShortcuts, reset);
                 shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
                 shortcutStatus.TextWrapping = TextWrapping.Wrap;
                 body.Children.Add(shortcutStatus);
                 foreach (var b in studio.Bindings) ShortcutRow(b);
+                RefreshShortcutStatus();
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
@@ -102,9 +113,15 @@ namespace Wordsmith
         }
         private void ShortcutRow(Binding binding)
         {
-            var row = new DockPanel { Margin = DetailsLayout.ShortcutRowMargin };
+            var row = new Grid { Margin = DetailsLayout.ShortcutRowMargin };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "ShortcutKeys" });
             var label = Theme.Label(binding.Gesture, AppFonts.Shortcut, ThemeColors.Mint);
             var button = Theme.Button(label, UiText.EditShortcutFor + binding.Name, ThemeColors.Surface);
+            shortcutButtons.Add(binding.Command, button);
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTipService.SetShowsToolTipOnKeyboardFocus(button, false);
             var feedback = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
             feedback.TextWrapping = TextWrapping.Wrap;
             feedback.Visibility = Visibility.Collapsed;
@@ -115,13 +132,52 @@ namespace Wordsmith
                 recording = button; editFeedback = feedback;
                 button.Focus();
                 label.Text = UiText.PressShortcut;
+                label.Foreground = ThemeColors.Mint;
+                button.ToolTip = null;
                 shortcutStatus.Text = UiText.CancelShortcut;
-                studio.RegisterKeys(true);
+                studio.SetShortcutEditing(true);
             };
             button.LostKeyboardFocus += delegate { if (recording == button) StopRecording(); };
-            DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
+            var block = ShortcutIcon(IconPaths.Block, UiText.DisableShortcutFor + binding.Name);
+            Action updateBlock = delegate {
+                bool disabled = studio.Prefs.DisabledShortcuts.Contains(binding.Command);
+                string action = (disabled ? UiText.EnableShortcutFor : UiText.DisableShortcutFor) + binding.Name;
+                block.ToolTip = action;
+                System.Windows.Automation.AutomationProperties.SetName(block, action);
+                block.Background = disabled ? ThemeColors.Active : Brushes.Transparent;
+                button.IsEnabled = !disabled;
+            };
+            updateBlock();
+            block.Click += delegate {
+                StopRecording();
+                studio.ToggleShortcut(binding.Command);
+                updateBlock();
+                RefreshShortcutStatus();
+            };
+            Grid.SetColumn(block, 1); row.Children.Add(block);
+            Grid.SetColumn(button, 2); row.Children.Add(button);
             row.Children.Add(Theme.Label(binding.Name, AppFonts.ShortcutLabel, ThemeColors.Ink));
             body.Children.Add(row); body.Children.Add(feedback);
+        }
+        private void RefreshShortcutStatus()
+        {
+            if (recording != null || shortcutButtons.Count == 0) return;
+            studio.RegisterKeys();
+            foreach (var binding in studio.Bindings) {
+                var button = shortcutButtons[binding.Command];
+                if (!button.IsEnabled) {
+                    ((TextBlock)button.Content).Foreground = ThemeColors.Muted;
+                    button.ToolTip = null;
+                    continue;
+                }
+                string error = studio.ShortcutError(binding);
+                ((TextBlock)button.Content).Foreground = error == null ? ThemeColors.Mint : ThemeColors.ShortcutError;
+                if (error == null) button.ToolTip = null;
+                else if (button.ToolTip == null || !Equals(((ToolTip)button.ToolTip).Content, error))
+                    button.ToolTip = new ToolTip { Content = error, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
+                        Foreground = ThemeColors.Ink, FontFamily = AppFonts.Family, FontSize = AppFonts.TooltipDetail };
+            }
+            if (IsActive) shortcutTimer.Start();
         }
         private void StopRecording()
         {
@@ -130,7 +186,8 @@ namespace Wordsmith
             editFeedback.Visibility = Visibility.Collapsed; editFeedback = null;
             recording = null; editingCommand = null;
             shortcutStatus.Text = UiText.EditShortcuts;
-            studio.RegisterKeys();
+            studio.SetShortcutEditing(false);
+            if (IsActive) RefreshShortcutStatus();
         }
         private void ShortcutKeyDown(object sender, KeyEventArgs e)
         {
@@ -151,9 +208,19 @@ namespace Wordsmith
                 editFeedback.BringIntoView();
             }
         }
-        private void Heading(string text)
+        private static Button ShortcutIcon(string icon, string name)
         {
-            var heading = Theme.Label(text, AppFonts.SectionHeading, ThemeColors.Ink, true); heading.Margin = DetailsLayout.HeadingMargin; body.Children.Add(heading);
+            var button = Theme.Button(Theme.Glyph(icon, ThemeColors.Muted, DetailsLayout.ShortcutIconSize), name, Brushes.Transparent);
+            button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
+            button.ToolTip = name;
+            return button;
+        }
+        private void Heading(string text, Button action = null)
+        {
+            var row = new DockPanel { Margin = DetailsLayout.HeadingMargin };
+            if (action != null) { DockPanel.SetDock(action, Dock.Right); row.Children.Add(action); }
+            row.Children.Add(Theme.Label(text, AppFonts.SectionHeading, ThemeColors.Ink, true));
+            body.Children.Add(row);
         }
         private void Paragraph(string text)
         {
