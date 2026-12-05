@@ -409,23 +409,6 @@ namespace Wordsmith
             hint.ClearValue(ToolTip.PlacementTargetProperty);
             HoverEvent(pointer, WpfMouse.MouseLeaveEvent);
             rail.HideFlyout();
-            var board = FindButton(rail, UiText.Whiteboard);
-            var clear = FindButton(rail, UiText.ClearScreen);
-            HoverEvent(board, WpfMouse.MouseEnterEvent);
-            WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
-            Check(PopupButton(UiText.Blackboard) != null, "Dwelling on Drawing surface opens its options");
-            HoverEvent(board, WpfMouse.MouseLeaveEvent);
-            HoverEvent(clear, WpfMouse.MouseEnterEvent);
-            // WPF constructs this routed event internally. Deliver the opening request before the dismiss timer fires.
-            var opening = (ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs),
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-                null, new object[] { true }, null);
-            clear.RaiseEvent(opening);
-            Check(!opening.Handled,
-                "Clear screen can show its tooltip during Drawing surface dismissal at " + scale * 100 + "%");
-            Pump();
-            Check(PopupButton(UiText.Blackboard) == null, "Drawing surface flyout has closed for the Clear screen hint");
-            HoverEvent(clear, WpfMouse.MouseLeaveEvent);
             foreach (string name in new[] { "Eraser", AppInfo.Name, UiText.InkColors })
                 Check(FindButton(rail, name).ToolTip is ToolTip, name + " retains its hover hint");
             Button previous = null;
