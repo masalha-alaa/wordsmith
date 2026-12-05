@@ -131,7 +131,7 @@ namespace Wordsmith
         private void StartText(Point location)
         {
             textMark = NewMark(location);
-            editor = new TextBox { AcceptsReturn = true, FontFamily = Theme.Font, FontSize = Mark.FontSize(textMark.Width),
+            editor = new TextBox { AcceptsReturn = true, FontFamily = Theme.TextFace.FontFamily, FontSize = Mark.FontSize(textMark.Width),
                 MinWidth = 90, MinHeight = 30, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = Theme.Mint,
                 Background = Theme.Surface, BorderBrush = Theme.Mint, BorderThickness = new Thickness(1),
                 Padding = new Thickness(2), SelectionBrush = Theme.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

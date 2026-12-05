@@ -26,7 +26,7 @@ namespace Wordsmith
         internal Toolbar(Studio studio)
         {
             this.studio = studio;
-            Title = "Wordsmith"; Icon = Theme.Logo; FontFamily = Theme.Font;
+            Title = "Wordsmith"; Icon = Theme.Logo; FontFamily = Theme.UiFont; UseLayoutRounding = true;
             AllowsTransparency = true; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Transparent;
             SizeToContent = SizeToContent.WidthAndHeight; MaxWidth = 50; WindowStartupLocation = WindowStartupLocation.Manual;
@@ -98,8 +98,8 @@ namespace Wordsmith
         private void Tip(FrameworkElement target, string name, string detail)
         {
             var stack = new StackPanel();
-            stack.Children.Add(Theme.Label(name, 12, Theme.Ink, true));
-            if (!string.IsNullOrEmpty(detail)) stack.Children.Add(Theme.Label(detail, 11, Theme.Muted));
+            stack.Children.Add(Theme.Label(name, 15, Theme.Ink, true));
+            if (!string.IsNullOrEmpty(detail)) stack.Children.Add(Theme.Label(detail, 13, Theme.Muted));
             var tip = new ToolTip { Content = stack, Background = Theme.Panel, BorderBrush = Theme.Edge, Padding = new Thickness(9,5,9,5),
                 HasDropShadow = false, Placement = PlacementMode.Mouse };
             target.ToolTip = tip;
@@ -163,7 +163,7 @@ namespace Wordsmith
                 bool active = Active(id);
                 var grid = new Grid();
                 if (id == "Size") {
-                    var label = Theme.Label(studio.Prefs.Width.ToString()+" px", 11, Theme.Muted, true);
+                    var label = Theme.Label(studio.Prefs.Width.ToString()+" px", 13, Theme.Ink, true);
                     label.HorizontalAlignment = HorizontalAlignment.Center; grid.Children.Add(label);
                 } else if (id == "Palette") {
                     var swatch = Theme.Box(new SolidColorBrush(studio.InkColor), 4, 0);
@@ -196,8 +196,8 @@ namespace Wordsmith
         {
             HideFlyout(); opened = id;
             var stack = new StackPanel();
-            var header = Theme.Label(Studio.TitleOf(id), 12, Theme.Muted, true);
-            header.Margin = new Thickness(7,3,7,6); stack.Children.Add(header);
+            var header = Theme.Label(Studio.TitleOf(id), 16, Theme.Ink, true);
+            header.Margin = new Thickness(9,5,9,8); stack.Children.Add(header);
             switch (id) {
                 case "Pointer": Options(stack, "Cursor", "Spotlight"); break;
                 case "Draw": Options(stack, "Pen", "Marker", "Text"); break;
@@ -226,6 +226,7 @@ namespace Wordsmith
                     stack.Children.Add(palette); break;
             }
             var wrap = Theme.Box(Theme.Panel, 9, 5); wrap.BorderBrush = Theme.Edge; wrap.BorderThickness = new Thickness(1); wrap.Child = stack;
+            wrap.UseLayoutRounding = true;
             wrap.MouseEnter += delegate { dismiss.Stop(); }; wrap.MouseLeave += delegate { dismiss.Start(); };
             wrap.PreviewMouseWheel += RailWheel;
             wrap.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -246,12 +247,12 @@ namespace Wordsmith
         }
         private void Option(Panel stack, string label, string command, bool selected, string hint)
         {
-            var line = new DockPanel { Margin = new Thickness(6,0,7,0) };
+            var line = new DockPanel { Margin = new Thickness(8,0,10,0) };
             var check = Theme.Glyph("Check", selected ? Theme.Mint : Brushes.Transparent, 13);
             check.Margin = new Thickness(0,0,7,0); DockPanel.SetDock(check, Dock.Left); line.Children.Add(check);
-            var key = Theme.Label(hint, 10, Theme.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
-            var title = Theme.Label(label, 12, selected ? Theme.Mint : Theme.Ink); title.Margin = new Thickness(0,0,9,0); line.Children.Add(title);
-            var button = Theme.Button(line, label, selected ? Theme.Active : Brushes.Transparent); button.Height = 32; button.MinWidth = 178;
+            var key = Theme.Label(hint, 14, Theme.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
+            var title = Theme.Label(label, 15, selected ? Theme.Mint : Theme.Ink, selected); title.Margin = new Thickness(0,0,16,0); line.Children.Add(title);
+            var button = Theme.Button(line, label, selected ? Theme.Active : Brushes.Transparent); button.Height = 36; button.MinWidth = 190;
             button.Click += delegate { HideFlyout(); studio.Run(command); };
             stack.Children.Add(button);
         }

@@ -18,7 +18,7 @@ namespace Wordsmith
             Title = "Wordsmith"; Icon = Theme.Logo; Width = 410; Height = 482;
             ShowNearRail();
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
-            Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; FontFamily = Theme.Font;
+            Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; FontFamily = Theme.UiFont; UseLayoutRounding = true;
             var shell = Theme.Box(Theme.Surface, 12, 1); shell.BorderBrush = Theme.Edge; shell.BorderThickness = new Thickness(1);
             var layout = new DockPanel(); shell.Child = layout; Content = shell;
             var titlebar = new DockPanel { Height = 54, Margin = new Thickness(14,0,9,0), Background = Brushes.Transparent };
@@ -52,7 +52,7 @@ namespace Wordsmith
             tabs.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
             foreach (string id in new[] { "Settings", "Help", "About" }) {
                 string target = id;
-                var b = Theme.Button(Theme.Label(id == "Help" ? "Help & shortcuts" : id, 12, id == page ? Theme.Mint : Theme.Muted, true),
+                var b = Theme.Button(Theme.Label(id == "Help" ? "Help & shortcuts" : id, 14, id == page ? Theme.Mint : Theme.Muted, true),
                     id, id == page ? Theme.Active : Brushes.Transparent);
                 b.Padding = new Thickness(10,5,10,6); b.Margin = new Thickness(0,0,3,0);
                 b.Click += delegate { Select(target); }; tabs.Children.Add(b);
@@ -76,8 +76,8 @@ namespace Wordsmith
                 Heading("Keyboard shortcuts");
                 foreach (var b in Binding.All) {
                     var row = new DockPanel { Margin = new Thickness(0,3,0,3) };
-                    var key = Theme.Label(b.Gesture, 12, Theme.Mint); DockPanel.SetDock(key, Dock.Right); row.Children.Add(key);
-                    row.Children.Add(Theme.Label(b.Name, 12, Theme.Ink)); body.Children.Add(row);
+                    var key = Theme.Label(b.Gesture, 14, Theme.Mint); DockPanel.SetDock(key, Dock.Right); row.Children.Add(key);
+                    row.Children.Add(Theme.Label(b.Name, 14, Theme.Ink)); body.Children.Add(row);
                 }
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = 70, Width = 70, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,4,0,10) };
@@ -87,11 +87,11 @@ namespace Wordsmith
         }
         private void Heading(string text)
         {
-            var heading = Theme.Label(text, 16, Theme.Ink, true); heading.Margin = new Thickness(0,4,0,8); body.Children.Add(heading);
+            var heading = Theme.Label(text, 18, Theme.Ink, true); heading.Margin = new Thickness(0,4,0,8); body.Children.Add(heading);
         }
         private void Paragraph(string text)
         {
-            var p = Theme.Label(text, 13, Theme.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = 20;
+            var p = Theme.Label(text, 15, Theme.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = 22;
             p.Margin = new Thickness(0,0,0,13); body.Children.Add(p);
         }
         private void Toggle(string name, string description, bool value, Action<bool> update)
@@ -104,8 +104,8 @@ namespace Wordsmith
             button.Width = 43; button.Height = 32; button.VerticalAlignment = VerticalAlignment.Top; button.Margin = new Thickness(8,0,0,0);
             button.Click += delegate { update(!value); studio.SavePreferences(); Select("Settings"); };
             DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
-            var labels = new StackPanel(); labels.Children.Add(Theme.Label(name, 13, Theme.Ink, true));
-            var desc = Theme.Label(description, 12, Theme.Muted); desc.TextWrapping = TextWrapping.Wrap; desc.Margin = new Thickness(0,3,0,0);
+            var labels = new StackPanel(); labels.Children.Add(Theme.Label(name, 15, Theme.Ink, true));
+            var desc = Theme.Label(description, 14, Theme.Muted); desc.TextWrapping = TextWrapping.Wrap; desc.Margin = new Thickness(0,3,0,0);
             labels.Children.Add(desc); row.Children.Add(labels); body.Children.Add(row);
         }
     }
