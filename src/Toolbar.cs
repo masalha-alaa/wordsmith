@@ -376,8 +376,8 @@ namespace Wordsmith
                 case CommandIds.Draw: Options(stack, ToolPresets.DrawingTools); break;
                 case CommandIds.Shape: Options(stack, ToolPresets.Shapes); break;
                 case CommandIds.Eraser:
-                    Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase, "");
-                    Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase, "");
+                    Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase, studio.ShortcutHint(CommandIds.EraseWhole));
+                    Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase, studio.ShortcutHint(CommandIds.ErasePartial));
                     break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
                 case CommandIds.Menu: Options(stack, ToolPresets.MenuItems); break;

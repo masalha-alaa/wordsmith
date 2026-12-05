@@ -134,6 +134,8 @@ namespace Wordsmith
             var eraserButton = FindButton(studio.Rail, "Eraser");
             HoverEvent(eraserButton, WpfMouse.MouseEnterEvent);
             WaitForUi(Timing.HoverDelay);
+            Check(FindText(PopupButton("Whole mark"), "Ctrl+Shift+5") && FindText(PopupButton("Partial erase"), "Ctrl+Shift+6"),
+                "Both eraser modes display their own shortcuts in the side window");
             Click(PopupButton("Partial erase"));
             studio.Run("Pen"); studio.Run("Eraser");
             Mouse(hwnd,0x0201,1,45,10); Mouse(hwnd,0x0200,1,45,55); Mouse(hwnd,0x0202,0,45,55);
@@ -142,6 +144,28 @@ namespace Wordsmith
                 cut.Intersects(new EllipseGeometry(new Point(60,30),2,2)), "Eraser remembers partial mode and cuts a fast native drag");
             Click(eraserButton); Click(PopupButton("Whole mark"));
             Check(!studio.Prefs.PartialErase && studio.Tool == Tool.Eraser, "Whole mark can be selected again");
+            // A running copy of Wordsmith or another app may own the default numeric chords.
+            Check(studio.ChangeShortcut(CommandIds.EraseWhole, Key.F18, ModifierKeys.None) == null &&
+                studio.ChangeShortcut(CommandIds.ErasePartial, Key.F19, ModifierKeys.None) == null,
+                "Both eraser modes can be rebound independently");
+            studio.Prefs.Shortcuts = true;
+            studio.RegisterKeys();
+            foreach (Key key in new[] { Key.F19, Key.F18 }) {
+                int id = Array.FindIndex(studio.Bindings, b => b.Key == key && b.Modifiers == ModifierKeys.None) + 1;
+                studio.Run("Pen");
+                SendMessage(new WindowInteropHelper(studio.Rail).Handle, WindowsApi.HotkeyMessage, new IntPtr(id),
+                    new IntPtr(KeyInterop.VirtualKeyFromKey(key) << 16));
+                Check(studio.Tool == Tool.Eraser && studio.Prefs.PartialErase == (key == Key.F19),
+                    "Eraser shortcut selects its mode regardless of the last mode: " + key);
+            }
+            studio.Prefs.Shortcuts = false;
+            studio.RegisterKeys();
+            studio.ToggleShortcut(CommandIds.EraseWhole);
+            Click(eraserButton);
+            Check(FindText(PopupButton("Partial erase"), "F19") && !FindText(PopupButton("Whole mark"), "F18"),
+                "The eraser side window reflects edited and disabled shortcuts");
+            Click(eraserButton);
+            studio.ResetShortcuts();
             studio.Run("Undo");
             studio.Run("Undo");
             studio.Run("Text"); Mouse(hwnd,0x0200,0,25,25); Mouse(hwnd,0x0201,1,25,25); Mouse(hwnd,0x0202,0,25,25);
@@ -321,8 +345,8 @@ namespace Wordsmith
         }
         private static void VerifyShortcutEditor(Studio studio, Details dialog)
         {
-            Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Redo") == "Ctrl+Shift+7",
-                "Clear and Redo show their default shortcuts");
+            Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Undo") == "Ctrl+Shift+7" &&
+                studio.ShortcutHint("Redo") == "Ctrl+Shift+8", "Clear, Undo and Redo show their default shortcuts");
             var button = FindButton(dialog, "Edit shortcut for Pen");
             Click(button);
             var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F9)
@@ -335,7 +359,7 @@ namespace Wordsmith
                 Check(saved.ShortcutOverrides.Any(o => o.Command == "Pen" && o.Key == Key.F9), "Shortcut edit persists to disk");
             }
             Check(studio.ChangeShortcut("Redo",Key.F9,ModifierKeys.None) != null &&
-                studio.ShortcutHint("Redo") == "Ctrl+Shift+7", "Conflicting shortcut leaves the previous binding intact");
+                studio.ShortcutHint("Redo") == "Ctrl+Shift+8", "Conflicting shortcut leaves the previous binding intact");
             Click(button);
             button.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.Escape)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
@@ -404,7 +428,8 @@ namespace Wordsmith
             Check(studio.Bindings.SequenceEqual(Shortcuts.All) && studio.Prefs.DisabledShortcuts.Count == 0 &&
                 studio.Prefs.ShortcutOverrides.Count == 0 && !studio.Prefs.Shortcuts &&
                 FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo).IsEnabled &&
-                FindText(dialog, "Ctrl+Shift+7"), "Reset restores default keys and enables each row while preserving the global switch");
+                FindText(FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo), "Ctrl+Shift+8"),
+                "Reset restores default keys and enables each row while preserving the global switch");
         }
         private static byte[] InkPixels(InkDocument doc, double time)
         {

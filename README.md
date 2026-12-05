@@ -36,8 +36,10 @@ Click the block icon beside a shortcut to disable it. Click it again to enable t
 | --- | --- |
 | Ctrl+Shift+1 | Hide or show ink |
 | Ctrl+Shift+2 | Switch cursor mode |
-| Ctrl+Shift+3 / 4 / 5 | Pen / Highlighter / Eraser |
-| Ctrl+Shift+6 / 7 | Undo / Redo |
+| Ctrl+Shift+3 / 4 | Pen / Highlighter |
+| Ctrl+Shift+5 | Whole mark eraser |
+| Ctrl+Shift+6 | Partial erase |
+| Ctrl+Shift+7 / 8 | Undo / Redo |
 | Ctrl+Shift+C | Clear screen |
 | Ctrl+Shift+F / T | Fading ink / Text |
 | Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |

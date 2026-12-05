@@ -36,6 +36,10 @@ namespace Wordsmith
                     p.Width = Math.Max(InkSettings.MinimumWidth, Math.Min(InkSettings.MaximumWidth, p.Width));
                     p.FadeIndex = Math.Max(0, Math.Min(ToolPresets.Lifetimes.Length - 1, p.FadeIndex));
                     if (string.IsNullOrEmpty(p.Color) || !(ColorConverter.ConvertFromString(p.Color) is Color)) p.Color = Defaults.InkColor;
+                    // The original Eraser shortcut now selects whole-mark erase.
+                    foreach (var binding in p.ShortcutOverrides)
+                        if (binding != null && binding.Command == CommandIds.Eraser) binding.Command = CommandIds.EraseWhole;
+                    if (p.DisabledShortcuts.Remove(CommandIds.Eraser)) p.DisabledShortcuts.Add(CommandIds.EraseWhole);
                     return p;
                 }
             } catch (Exception e) {
