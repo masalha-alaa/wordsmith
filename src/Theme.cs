@@ -34,8 +34,10 @@ namespace Wordsmith
         }
         public static TextBlock Label(string value, double size, Brush color, bool bold = false)
         {
-            return new TextBlock { Text = value, FontFamily = Font, FontSize = size, Foreground = color,
+            var label = new TextBlock { Text = value, FontFamily = Font, FontSize = size, Foreground = color,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
+            RenderOptions.SetClearTypeHint(label, ClearTypeHint.Enabled);
+            return label;
         }
         public static Border Box(Brush background, double radius, double padding)
         {
