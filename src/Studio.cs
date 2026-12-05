@@ -198,7 +198,7 @@ namespace Wordsmith
         }
         internal bool Wheel(int delta)
         {
-            if (Tool != Tool.Pen || !Visible || capturing) return false;
+            if ((Tool != Tool.Pen && Tool != Tool.Marker) || !Visible || capturing) return false;
             int width = wheel.Apply(Prefs.Width, delta);
             if (width != Prefs.Width) { Prefs.Width = width; Overlay.Redraw(); Rail.RefreshPenWidth(); }
             return true;

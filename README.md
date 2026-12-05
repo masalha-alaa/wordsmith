@@ -15,7 +15,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 
 ## Annotate
 
-- Select **Pen** and draw over the desktop. **Roll the mouse wheel up or down to change the pen width** from 1 to 64 px. The toolbar shows the current width. Click the size readout for five presets.
+- With **Pen** or **Highlighter** selected, roll the mouse wheel to change their shared size setting from 1 to 64 px. The toolbar circle grows or shrinks with the setting. Click it for five size presets.
 - Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.

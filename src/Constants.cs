@@ -424,7 +424,7 @@ namespace Wordsmith
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
-        internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen selected, roll the wheel up to thicken the stroke or down to narrow it.";
+        internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen or Highlighter selected, roll the wheel up to thicken the stroke or down to narrow it.";
         internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";
     }
 

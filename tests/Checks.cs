@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -121,6 +122,8 @@ namespace Wordsmith
             studio.Wheel(120*100); Check(studio.Prefs.Width == 64, "Maximum pen width is 64 px");
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             Click(FindButton(studio.Rail, "Pen size"));
+            Check(Math.Abs(HintEdge("Fine", "2 px", true) - HintEdge("Very large", "22 px", true)) < 1,
+                "Size measurements share their right edge in the side window");
             Click(PopupButton("Medium"));
             Check(studio.Prefs.Width == 8, "Size flyout selects its medium preset");
             Wheel(hwnd,120);
@@ -181,7 +184,22 @@ namespace Wordsmith
             var stroke = Draw(Tool.Pen, new Point(10,10), new Point(50,10), 8);
             studio.Document.Add(stroke);
             studio.Run("Marker");
-            Check(!studio.Wheel(120) && studio.Prefs.Width == 8, "Highlighter leaves the wheel unhandled");
+            Wheel(hwnd, 120);
+            Check(studio.Prefs.Width == 9 && AutomationProperties.GetItemStatus(FindButton(studio.Rail, "Pen size")) == "9 px",
+                "Highlighter wheel input updates the shared size and toolbar badge");
+            Mouse(hwnd,0x0201,1,20,50); Mouse(hwnd,0x0202,0,60,50);
+            var highlight = studio.Document.Marks.Last();
+            Check(highlight.Tool == Tool.Marker && highlight.Width == 9 * InkSettings.MarkerWidthFactor,
+                "Highlighter draws at the wheel-adjusted width");
+            studio.Run("Undo");
+            Wheel(new WindowInteropHelper(studio.Rail).Handle, -120);
+            Check(studio.Prefs.Width == 8, "Scrolling down over the toolbar reduces the Highlighter size");
+            Check(studio.ChangeShortcut(CommandIds.Pen, Key.F20, ModifierKeys.None) == null, "Assign a short Pen shortcut");
+            Click(FindButton(studio.Rail, "Highlighter"));
+            Check(Math.Abs(HintEdge("Pen", "F20", false) - HintEdge("Highlighter", "Ctrl+Shift+4", false)) < 1,
+                "Short and long keyboard shortcuts share their left edge in the side window");
+            studio.Rail.HideFlyout();
+            studio.ResetShortcuts();
             studio.Run("Quick2");
             Check(studio.InkColor == Theme.ColorOf(ToolPresets.Quick[2]), "Recorded quick-color command selects magenta");
             studio.Run("Fade3"); Check(studio.Prefs.FadeEnabled && studio.Prefs.FadeIndex == 3, "Very long fading-ink preset");
@@ -509,6 +527,14 @@ namespace Wordsmith
                 var b = FindButton(source.RootVisual, name); if (b != null) return b;
             }
             return null;
+        }
+        private static double HintEdge(string option, string hint, bool right)
+        {
+            var row = (Panel)PopupButton(option).Content;
+            var text = row.Children.OfType<TextBlock>().Single(label => label.Text == hint);
+            var edge = right ? text.ContentEnd.GetCharacterRect(LogicalDirection.Backward)
+                : text.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            return text.PointToScreen(right ? edge.TopRight : edge.TopLeft).X;
         }
         private static void VerifyHoverSwitch(Toolbar rail, double scale)
         {

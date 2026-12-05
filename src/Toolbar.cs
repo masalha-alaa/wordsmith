@@ -369,6 +369,7 @@ namespace Wordsmith
             Border existing;
             if (flyoutPanels.TryGetValue(id, out existing)) return existing;
             var stack = new StackPanel();
+            Grid.SetIsSharedSizeScope(stack, true);
             var header = Theme.Label(Studio.TitleOf(id), AppFonts.MenuHeading, ThemeColors.Muted, true);
             header.Margin = ToolbarLayout.FlyoutHeadingMargin; stack.Children.Add(header);
             switch (id) {
@@ -376,8 +377,8 @@ namespace Wordsmith
                 case CommandIds.Draw: Options(stack, ToolPresets.DrawingTools); break;
                 case CommandIds.Shape: Options(stack, ToolPresets.Shapes); break;
                 case CommandIds.Eraser:
-                    Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase, studio.ShortcutHint(CommandIds.EraseWhole));
-                    Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase, studio.ShortcutHint(CommandIds.ErasePartial));
+                    Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase);
+                    Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase);
                     break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
                 case CommandIds.Menu: Options(stack, ToolPresets.MenuItems); break;
@@ -426,19 +427,24 @@ namespace Wordsmith
         private void Options(Panel stack, params string[] commands)
         {
             foreach (string cmd in commands)
-                Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString(), studio.ShortcutHint(cmd));
+                Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString());
         }
-        private void Option(Panel stack, string label, string command, bool selected, string hint)
+        private void Option(Panel stack, string label, string command, bool selected, string measurement = null)
         {
-            var line = new DockPanel { Margin = ToolbarLayout.OptionMargin };
+            var line = new Grid { Margin = ToolbarLayout.OptionMargin };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition {
+                Width = GridLength.Auto, SharedSizeGroup = measurement == null ? "Shortcut" : null
+            });
             var check = Theme.Glyph(IconPaths.Check, ThemeColors.Mint, ToolbarLayout.CheckIconSize);
             check.Opacity = selected ? 1 : 0;
-            check.Margin = ToolbarLayout.CheckMargin; DockPanel.SetDock(check, Dock.Left); line.Children.Add(check);
-            var key = Theme.Label(hint, AppFonts.MenuHint, ThemeColors.Muted); DockPanel.SetDock(key, Dock.Right); line.Children.Add(key);
+            check.Margin = ToolbarLayout.CheckMargin; line.Children.Add(check);
             var title = Theme.Label(label, AppFonts.MenuLabel, selected ? ThemeColors.Mint : ThemeColors.Ink);
-            // TextOptions.SetTextFormattingMode(title, AppFonts.MenuLabelFormatting);
             title.Margin = ToolbarLayout.OptionLabelMargin;
-            line.Children.Add(title);
+            Grid.SetColumn(title, 1); line.Children.Add(title);
+            var hint = Theme.Label(measurement ?? studio.ShortcutHint(command), AppFonts.MenuHint, ThemeColors.Muted);
+            Grid.SetColumn(hint, 2); line.Children.Add(hint);
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);
             button.Height = ToolbarLayout.OptionHeight;
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;
