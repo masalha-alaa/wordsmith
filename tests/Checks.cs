@@ -205,7 +205,13 @@ namespace Wordsmith
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
-            dialog.Close(); studio.Close(); Pump();
+            dialog.Close();
+            var tray = studio.TrayIcon;
+            var trayActions = tray.ContextMenu.MenuItems;
+            Check(tray.Visible && tray.Icon != null && tray.Text == "Wordsmith", "Wordsmith publishes its notification area icon");
+            Check(trayActions.Count == 1 && trayActions[0].Text == "Exit Wordsmith", "Tray menu offers only Exit Wordsmith");
+            trayActions[0].PerformClick(); Pump();
+            Check(!tray.Visible && !studio.Rail.IsVisible && !studio.Overlay.IsVisible, "Tray Exit removes the icon and closes Wordsmith");
             Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
             GC.KeepAlive(app);
         }

@@ -24,6 +24,7 @@ namespace Wordsmith
         internal readonly InkDocument Document = new InkDocument();
         internal readonly Toolbar Rail;
         internal readonly Overlay Overlay;
+        internal Forms.NotifyIcon TrayIcon { get; private set; }
         internal Tool Tool = Defaults.PointerTool;
         internal Board Board = Defaults.Surface;
         internal bool Visible = Defaults.Visible;
@@ -65,6 +66,14 @@ namespace Wordsmith
             SystemEvents.DisplaySettingsChanged += DisplayChanged;
             Rail.Closed += delegate { Close(); };
             Application.Current.Exit += delegate { Stop(); };
+            var menu = new Forms.ContextMenu();
+            menu.MenuItems.Add("Exit " + AppInfo.Name, delegate { Close(); });
+            using (var stream = typeof(Studio).Assembly.GetManifestResourceStream(AppInfo.IconResource)) {
+                TrayIcon = new Forms.NotifyIcon {
+                    Text = AppInfo.Name, ContextMenu = menu,
+                    Icon = new Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize), Visible = true
+                };
+            }
         }
         private void DisplayChanged(object sender, EventArgs args)
         {
@@ -257,6 +266,12 @@ namespace Wordsmith
         }
         private void Stop()
         {
+            var icon = TrayIcon.Icon;
+            var menu = TrayIcon.ContextMenu;
+            TrayIcon.Visible = false;
+            TrayIcon.Dispose();
+            menu.Dispose();
+            icon.Dispose();
             SystemEvents.DisplaySettingsChanged -= DisplayChanged;
             if (source != null && !source.IsDisposed) {
                 foreach (int id in registered.Keys) Desktop.UnregisterHotKey(source.Handle, id);

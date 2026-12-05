@@ -24,6 +24,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
 - Use the menu for Settings, Shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
+- To quit from the Windows notification area, right-click the Wordsmith icon and select **Exit Wordsmith**.
 
 ## Shortcuts
 
