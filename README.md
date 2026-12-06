@@ -60,3 +60,7 @@ When ink is hidden, only the show/hide shortcut stays active. Turning off **Glob
 ## Verify
 
 Run `.\build.ps1 -Test` to compile the executable and run the Windows integration checks. The capture check reads one pixel on the active display. The UI checks open real windows on a private desktop, exercise native input and rendering, and write verification images and a test preferences file under `build\`.
+
+## Microsoft Store
+
+The [submission guide](store/Submission.md) covers building the MSIX and publishing a release. See the [privacy policy](PRIVACY.md) for how Wordsmith handles drawings and captures.

@@ -1,11 +1,11 @@
 [CmdletBinding()]
-param([switch]$Test)
+param([switch]$Test, [string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path "$framework\csc.exe")) {
     $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319'
 }
-$output = Join-Path $PSScriptRoot 'build'
+$output = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $PSScriptRoot 'build' }
 New-Item -ItemType Directory -Force $output | Out-Null
 $references = @('System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Drawing.dll',
     'System.Windows.Forms.dll', 'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll',
