@@ -55,6 +55,7 @@ namespace Wordsmith
             };
             animation = new DispatcherTimer { Interval = Timing.AnimationInterval };
             animation.Tick += delegate {
+                if (!IsVisible) return;
                 bool update = false;
                 if (studio.Visible && studio.Tool == Tool.Spotlight) {
                     Point position = surface.PointFromScreen(Desktop.Pointer());

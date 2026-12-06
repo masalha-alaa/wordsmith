@@ -49,6 +49,12 @@ namespace Wordsmith
             grip.Height = ToolbarLayout.GripHeight; grip.Child = logo; grip.Cursor = Cursors.SizeAll;
             Tip(grip, AppInfo.Name, UiText.DragToolbar);
             grip.MouseLeftButtonDown += delegate { HideFlyout(); DragMove(); KeepOnScreen(); };
+            var gripMenu = Theme.ContextMenu();
+            var hide = new MenuItem { Header = "Hide toolbar" };
+            hide.Click += delegate { studio.HideToTray(); };
+            gripMenu.Items.Add(hide);
+            gripMenu.Opened += delegate { CloseHoverHint(); HideFlyout(); };
+            AttachContextMenu(grip, gripMenu);
             rail.Children.Add(grip);
             Divider(rail);
             Row(rail, CommandIds.Visible);
@@ -323,7 +329,7 @@ namespace Wordsmith
                 if (expanded != value) return;
                 folding.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
                 folding.BeginAnimation(HeightProperty, null);
-                if (IsLoaded) KeepOnScreen();
+                if (IsVisible) KeepOnScreen();
             };
             folding.BeginAnimation(HeightProperty, slide);
         }
@@ -400,13 +406,7 @@ namespace Wordsmith
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
                     foreach (var entry in studio.Prefs.CustomShapes) {
                         var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
-                        row.ContextMenu = ShapeMenu(entry);
-                        row.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                            row.ContextMenu.PlacementTarget = row;
-                            row.ContextMenu.Placement = PlacementMode.Right;
-                            row.ContextMenu.IsOpen = true;
-                            e.Handled = true;
-                        };
+                        AttachContextMenu(row, ShapeMenu(entry));
                     }
                     break;
                 case CommandIds.Eraser:
@@ -490,10 +490,7 @@ namespace Wordsmith
         }
         private ContextMenu ShapeMenu(CustomShape shapeToManage)
         {
-            var menu = (ContextMenu)Theme.LoadMarkup("ShapeMenu.xaml");
-            menu.Background = ThemeColors.Panel; menu.Foreground = ThemeColors.Ink;
-            menu.BorderBrush = ThemeColors.Edge; menu.FontFamily = AppFonts.Family; menu.FontSize = AppFonts.MenuLabel;
-            menu.Resources["RowHover"] = ThemeColors.Hover;
+            var menu = Theme.ContextMenu();
             var edit = new MenuItem { Header = "Edit" };
             var delete = new MenuItem { Header = "Delete" };
             edit.Click += delegate { studio.EditShape(shapeToManage); };
@@ -502,6 +499,16 @@ namespace Wordsmith
             menu.Opened += delegate { shapeMenuOpen = true; hover.Stop(); dismiss.Stop(); };
             menu.Closed += delegate { shapeMenuOpen = false; if (opened != null) dismiss.Start(); };
             return menu;
+        }
+        private static void AttachContextMenu(FrameworkElement target, ContextMenu menu)
+        {
+            target.ContextMenu = menu;
+            menu.PlacementTarget = target;
+            menu.Placement = PlacementMode.Right;
+            target.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                menu.IsOpen = true;
+                e.Handled = true;
+            };
         }
         private Button Option(Panel stack, string label, string command, bool selected, string measurement = null)
         {

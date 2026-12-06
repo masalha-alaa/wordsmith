@@ -45,6 +45,14 @@ namespace Wordsmith
             styles["ScrollHover"] = ThemeColors.Muted;
             return styles;
         }
+        internal static ContextMenu ContextMenu()
+        {
+            var menu = (ContextMenu)LoadMarkup("ShapeMenu.xaml");
+            menu.Background = ThemeColors.Panel; menu.Foreground = ThemeColors.Ink;
+            menu.BorderBrush = ThemeColors.Edge; menu.FontFamily = AppFonts.Family; menu.FontSize = AppFonts.MenuLabel;
+            menu.Resources["RowHover"] = ThemeColors.Hover;
+            return menu;
+        }
         public static Border Box(Brush background, double radius, double padding)
         {
             return new Border { CornerRadius = new CornerRadius(radius), Background = background,

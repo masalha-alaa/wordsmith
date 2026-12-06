@@ -294,10 +294,53 @@ namespace Wordsmith
             var trayActions = tray.ContextMenu.MenuItems;
             Check(tray.Visible && tray.Icon != null && tray.Text == "Wordsmith", "Wordsmith publishes its notification area icon");
             Check(trayActions.Count == 1 && trayActions[0].Text == "Exit Wordsmith", "Tray menu offers only Exit Wordsmith");
+            VerifyHideToTray(studio);
             trayActions[0].PerformClick(); Pump();
             Check(!tray.Visible && !studio.Rail.IsVisible && !studio.Overlay.IsVisible, "Tray Exit removes the icon and closes Wordsmith");
             Check(File.Exists(prefs.StoragePath), "Normal application shutdown persists preferences");
             GC.KeepAlive(app);
+        }
+        private static void VerifyHideToTray(Studio studio)
+        {
+            var rail = studio.Rail;
+            var handle = new WindowInteropHelper(rail).Handle;
+            var panel = (Border)((Viewbox)rail.Content).Child;
+            var grip = (Border)((Panel)panel.Child).Children[0];
+            var tray = studio.TrayIcon;
+            // The isolated desktop has no Explorer notification area. Raise the same WinForms mouse event Explorer delivers.
+            var notifyClick = tray.GetType().GetMethod("OnMouseClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Action<System.Windows.Forms.MouseButtons> trayClick = button => {
+                notifyClick.Invoke(tray, new object[] { new System.Windows.Forms.MouseEventArgs(button, 1, 0, 0, 0) }); Pump();
+            };
+            studio.Run("Pen"); rail.KeepOnScreen(); Pump();
+            Point position = rail.PointToScreen(new Point());
+            var marks = studio.Document.Marks.ToArray();
+            Check(studio.ChangeShortcut(CommandIds.Visible, Key.F21, ModifierKeys.None) == null, "Set a test shortcut for tray suspension");
+            studio.Prefs.Shortcuts = true; studio.RegisterKeys();
+            studio.Run(CommandIds.Settings);
+            var settings = Application.Current.Windows.OfType<Details>().Single();
+            grip.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+            Pump();
+            var menu = grip.ContextMenu;
+            var hide = (MenuItem)menu.Items[0];
+            Check(menu.IsOpen && menu.Items.Count == 1 && Equals(hide.Header, "Hide toolbar"), "Right-clicking the nib opens Hide toolbar");
+            menu.IsOpen = false;
+            hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+            Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible, "Hide toolbar leaves only the tray icon");
+            uint key = (uint)KeyInterop.VirtualKeyFromKey(Key.F21);
+            Check(Desktop.RegisterHotKey(handle, 200, 0, key), "Hiding to tray releases the global shortcut");
+            Desktop.UnregisterHotKey(handle, 200);
+            trayClick(System.Windows.Forms.MouseButtons.Right);
+            Check(!rail.IsVisible, "A right tray click keeps the toolbar hidden");
+            trayClick(System.Windows.Forms.MouseButtons.Left);
+            Check(rail.IsVisible && studio.Overlay.IsVisible && rail.PointToScreen(new Point()) == position && studio.Tool == Tool.Pen &&
+                studio.Document.Marks.SequenceEqual(marks), "One left tray click restores position, drawing tool and ink");
+            Check(!Desktop.RegisterHotKey(handle, 200, 0, key), "Restoring from tray reclaims the shortcut");
+            studio.Run(CommandIds.Visible);
+            studio.HideToTray(); trayClick(System.Windows.Forms.MouseButtons.Left);
+            Check(rail.IsVisible && !studio.Visible && studio.Overlay.Passive, "Restoring a collapsed toolbar preserves hidden ink");
+            studio.HideToTray();
         }
         private static void WithShapeEditor(Action open, Action<ShapeEditor, InkCanvas, TextBox> exercise)
         {

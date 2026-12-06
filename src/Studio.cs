@@ -83,11 +83,26 @@ namespace Wordsmith
                     Text = AppInfo.Name, ContextMenu = menu,
                     Icon = new Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize), Visible = true
                 };
+                TrayIcon.MouseClick += delegate(object sender, Forms.MouseEventArgs e) {
+                    if (e.Button == Forms.MouseButtons.Left && !closing && !Rail.IsVisible) {
+                        Overlay.Show(); Overlay.FitDesktop();
+                        Rail.InitialPosition(); Rail.Show();
+                        RegisterKeys();
+                    }
+                };
             }
+        }
+        internal void HideToTray()
+        {
+            if (closing || capturing || shapeDialogOpen || !Rail.IsVisible) return;
+            Overlay.FinishText(true); Overlay.FinishGesture();
+            if (details != null) details.Close();
+            Rail.HideFlyout(); Rail.Hide(); Overlay.Hide();
+            RegisterKeys();
         }
         private void DisplayChanged(object sender, EventArgs args)
         {
-            Rail.Dispatcher.BeginInvoke(new Action(delegate { if (!closing) { Overlay.FitDesktop(); Rail.KeepOnScreen(); } }));
+            Rail.Dispatcher.BeginInvoke(new Action(delegate { if (!closing && Rail.IsVisible) { Overlay.FitDesktop(); Rail.KeepOnScreen(); } }));
         }
         internal string ShortcutHint(string command)
         {
@@ -175,7 +190,7 @@ namespace Wordsmith
             for (int i = 0; i < Bindings.Length; i++) {
                 var b = Bindings[i];
                 int id = i + 1;
-                bool wanted = b.Key != Key.None && Prefs.Shortcuts && !editingShortcut && !shapeDialogOpen && !Prefs.DisabledShortcuts.Contains(b.Command)
+                bool wanted = Rail.IsVisible && b.Key != Key.None && Prefs.Shortcuts && !editingShortcut && !shapeDialogOpen && !Prefs.DisabledShortcuts.Contains(b.Command)
                     && (Visible || b.Command == CommandIds.Visible);
                 Binding previous;
                 if (registered.TryGetValue(id, out previous)) {
