@@ -515,6 +515,9 @@ namespace Wordsmith
         }
         private static void VerifyEditorTools(ShapeEditor editor, InkCanvas pad)
         {
+            var toolRow = (Panel)FindButton(editor, "Ellipse").Parent;
+            var labels = toolRow.Children.Cast<Button>().Select(button => ((TextBlock)button.Content).Text);
+            Check(labels.SequenceEqual(new[] { "Ellipse", "Rectangle", "Line", "Arrow", "Pen" }), "Custom shape editor displays the drawing tools in order");
             foreach (var tool in ToolPresets.Shapes) {
                 var button = FindButton(editor, tool);
                 Check(((TextBlock)button.Content).TextAlignment == TextAlignment.Center, tool + " label is centered");

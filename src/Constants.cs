@@ -49,7 +49,7 @@ namespace Wordsmith
         internal const int AngleStepDegrees = 15;
         internal const int EllipseSegments = 96;
         internal const double StrokeWidth = 3;
-        internal static readonly Tool[] EditorTools = { Tool.Line, Tool.Ellipse, Tool.Rectangle, Tool.Arrow, Tool.Pen };
+        internal static readonly Tool[] EditorTools = { Tool.Ellipse, Tool.Rectangle, Tool.Line, Tool.Arrow, Tool.Pen };
     }
 
     internal static class ColorPickerLayout
