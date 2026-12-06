@@ -578,9 +578,9 @@ namespace Wordsmith
                 "Clicking inside overlapping shapes moves the frontmost shape");
             studio.Run("Undo");
             DragOnOverlay(hwnd, 85,80, 10,10);
-            DragOnOverlay(hwnd, 30,40, 42,60);
+            DragOnOverlay(hwnd, 67,23, 79,43);
             Check(doc.Marks[0].Points[0] == new Point(32,40) && doc.Marks[1].Points[0] == new Point(42,50) && doc.Marks[2] == crossing,
-                "Reverse marquee selects fully enclosed shapes and moves them together");
+                "Dragging empty space inside the marquee-selected group moves the enclosed shapes together");
             studio.Run("Undo");
             Check(doc.Marks.SequenceEqual(new[] { rect, ellipse, crossing }), "One undo restores the group's position and stacking order");
             studio.Run("Redo");
@@ -621,6 +621,18 @@ namespace Wordsmith
             Check(doc.Marks.Single().CustomOutline == custom.CustomOutline &&
                 doc.Marks[0].Intersects(new EllipseGeometry(new Point(40,32),1,1)),
                 "A placed custom shape can be picked and moved by its visible outline");
+            DragOnOverlay(hwnd, 28,68, 38,78);
+            Check(doc.Marks.Single().Points[0] == new Point(40,42),
+                "Dragging from the highlighted padding outside a single shape's ink moves it");
+            var overlap = Draw(Tool.Line, new Point(50,65), new Point(95,65), 2);
+            doc.Add(overlap);
+            DragOnOverlay(hwnd, 60,65, 65,70);
+            Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1] == overlap,
+                "Starting on other ink inside the highlight still drags the current selection");
+            DragOnOverlay(hwnd, 60,65, 60,65);
+            DragOnOverlay(hwnd, 60,65, 65,70);
+            Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1].Points[0] == new Point(55,70),
+                "A click without dragging can still select the overlapping drawing");
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
         }
