@@ -260,7 +260,7 @@ namespace Wordsmith
             flyoutPanels.Clear();
             RefreshPenWidth();
             switch (studio.Tool) {
-                case Tool.Cursor: case Tool.Spotlight: pointer = studio.Tool; break;
+                case Tool.Cursor: case Tool.Spotlight: case Tool.Select: pointer = studio.Tool; break;
                 case Tool.Pen: case Tool.Marker: case Tool.Text: pen = studio.Tool; break;
                 case Tool.Line: case Tool.Arrow: case Tool.Rectangle: case Tool.Ellipse: case Tool.Custom: shape = studio.Tool; break;
             }

@@ -124,6 +124,7 @@ namespace Wordsmith
             studio.Wheel(120*100); Check(studio.Prefs.Width == 64, "Maximum pen width is 64 px");
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             VerifyClickShapes(studio, hwnd);
+            VerifyShapeSelection(studio, hwnd);
             studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen size"));
             Check(Math.Abs(HintEdge("Fine", "2 px", true) - HintEdge("Very large", "22 px", true)) < 1,
@@ -550,6 +551,78 @@ namespace Wordsmith
             studio.Prefs.ClickShapeSize = originalSize;
             studio.Document.Clear();
             studio.Run("Line");
+        }
+        private static void DragOnOverlay(IntPtr hwnd, int x, int y, int endX, int endY)
+        {
+            Mouse(hwnd, 0x0200, 0, x, y); Mouse(hwnd, 0x0201, 1, x, y);
+            Mouse(hwnd, 0x0200, 1, endX, endY); Mouse(hwnd, 0x0202, 0, endX, endY);
+        }
+        private static void VerifyShapeSelection(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            studio.Run(CommandIds.Cursor);
+            Click(FindButton(studio.Rail, CommandIds.Cursor));
+            Check(FindText(PopupButton("Select shapes"), "Ctrl+Shift+2"), "Select shapes shares the pointer shortcut");
+            Click(PopupButton("Select shapes"));
+            Check(studio.Tool == Tool.Select && !studio.Overlay.Passive, "Selecting the pointer option enables overlay interaction");
+            // Keep the floating toolbar clear of the native test gestures.
+            Point railOrigin = studio.Rail.PointToScreen(new Point());
+            var area = Desktop.WorkArea(railOrigin);
+            Desktop.Place(studio.Rail, area.Right - 100, area.Top + 20); Pump();
+            var rect = Draw(Tool.Rectangle, new Point(20,20), new Point(50,60), 2);
+            var ellipse = Draw(Tool.Ellipse, new Point(30,30), new Point(70,65), 2);
+            var crossing = Draw(Tool.Line, new Point(75,45), new Point(110,45), 2);
+            doc.Add(rect); doc.Add(ellipse); doc.Add(crossing);
+            DragOnOverlay(hwnd, 40,45, 50,55);
+            Check(doc.Marks[0] == rect && doc.Marks[1].Points[0] == new Point(40,40) && doc.Marks[2] == crossing,
+                "Clicking inside overlapping shapes moves the frontmost shape");
+            studio.Run("Undo");
+            DragOnOverlay(hwnd, 85,80, 10,10);
+            DragOnOverlay(hwnd, 30,40, 42,60);
+            Check(doc.Marks[0].Points[0] == new Point(32,40) && doc.Marks[1].Points[0] == new Point(42,50) && doc.Marks[2] == crossing,
+                "Reverse marquee selects fully enclosed shapes and moves them together");
+            studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(new[] { rect, ellipse, crossing }), "One undo restores the group's position and stacking order");
+            studio.Run("Redo");
+            Check(doc.Marks[0].Points[0] == new Point(32,40) && doc.Marks[1].Points[0] == new Point(42,50),
+                "Redo reapplies the group move");
+            Mouse(hwnd, 0x0201, 1, 48,57); Mouse(hwnd, 0x0200, 1, 90,90);
+            studio.Run(CommandIds.PointerMode);
+            Mouse(hwnd, 0x0202, 0, 90,90);
+            Check(studio.Tool == Tool.Cursor && studio.Overlay.Passive && doc.Marks[1].Points[0] == new Point(42,50),
+                "Switching back to Cursor cancels the pending move and restores desktop input");
+            studio.Run(CommandIds.PointerMode); studio.Run(CommandIds.PointerMode);
+            Check(studio.Tool == Tool.Select, "The existing pointer command cycles through all three modes");
+            Check(studio.ChangeShortcut(CommandIds.PointerMode, Key.F20, ModifierKeys.None) == null &&
+                studio.ShortcutHint(CommandIds.Select) == "F20", "Changing the pointer shortcut also updates Select shapes");
+            studio.Prefs.Shortcuts = true; studio.RegisterKeys();
+            int id = Array.FindIndex(studio.Bindings, b => b.Command == CommandIds.PointerMode) + 1;
+            for (int i = 0; i < 3; i++) {
+                SendMessage(new WindowInteropHelper(studio.Rail).Handle, WindowsApi.HotkeyMessage, new IntPtr(id),
+                    new IntPtr(KeyInterop.VirtualKeyFromKey(Key.F20) << 16));
+                Check(studio.Tool.ToString() == ToolPresets.PointerModes[i], "The registered shared shortcut selects " + studio.Tool);
+            }
+            studio.Prefs.Shortcuts = false; studio.ResetShortcuts();
+            WaitForUi(TimeSpan.Zero);
+            doc.Clear();
+            var pen = Draw(Tool.Pen, new Point(20,30), new Point(80,30), 8);
+            doc.Add(pen);
+            doc.Erase(new Point(50,20), new Point(50,40), 6, true); doc.EndErase();
+            DragOnOverlay(hwnd, 25,30, 35,60);
+            var moved = doc.Marks.Single();
+            Check(moved.Intersects(new EllipseGeometry(new Point(38,60),1,1)) &&
+                !moved.Intersects(new EllipseGeometry(new Point(60,60),1,1)) &&
+                !moved.Intersects(new EllipseGeometry(new Point(28,30),1,1)), "A moved stroke retains its partially erased gap");
+            doc.Clear();
+            var custom = Draw(Tool.Custom, new Point(20,20), new Point(60,60), 3);
+            custom.CustomOutline = Geometry.Parse("M0,0 L10,0 L10,10");
+            doc.Add(custom);
+            DragOnOverlay(hwnd, 30,20, 40,32);
+            Check(doc.Marks.Single().CustomOutline == custom.CustomOutline &&
+                doc.Marks[0].Intersects(new EllipseGeometry(new Point(40,32),1,1)),
+                "A placed custom shape can be picked and moved by its visible outline");
+            doc.Clear(); studio.Run(CommandIds.Cursor);
+            Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
         }
         private static void WithShift(Action action)
         {

@@ -13,6 +13,7 @@ namespace Wordsmith
         private readonly Studio studio;
         private readonly Canvas layer = new Canvas();
         private readonly Surface surface;
+        private readonly InkSelection selection;
         private readonly DispatcherTimer animation;
         private Mark preview;
         private bool erasing, pointerInside;
@@ -22,6 +23,7 @@ namespace Wordsmith
         internal Overlay(Studio studio)
         {
             this.studio = studio;
+            selection = new InkSelection(studio.Document);
             Title = AppInfo.OverlayTitle;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
             Background = Brushes.Transparent; ShowActivated = false; ShowInTaskbar = false; Topmost = true;
@@ -38,7 +40,7 @@ namespace Wordsmith
                 RefreshMode();
             };
             surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
-            surface.LostMouseCapture += delegate { if (preview != null || erasing) FinishGesture(); };
+            surface.LostMouseCapture += delegate { if (preview != null || erasing || selection.Active) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; Redraw(); };
             PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; };
             PreviewKeyDown += ShiftChanged; PreviewKeyUp += ShiftChanged;
@@ -46,6 +48,7 @@ namespace Wordsmith
                 if (e.Key == Key.Escape) {
                     if (editor != null) FinishText(false);
                     else if (preview != null) { preview = null; FinishGesture(); }
+                    else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
                     e.Handled = true;
                 }
@@ -58,7 +61,7 @@ namespace Wordsmith
                     if (position != pointer) { pointer = position; update = true; }
                 }
                 if (studio.Document.Marks.Any(m => m.Lifetime > 0)) {
-                    studio.Document.Marks.RemoveAll(m => m.Alpha(studio.Now) <= 0);
+                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(studio.Now) <= 0) > 0) selection.Prune();
                     update = true;
                 }
                 if (update) Redraw();
@@ -83,7 +86,10 @@ namespace Wordsmith
         internal void RefreshMode()
         {
             Desktop.SetPassThrough(this, Passive);
-            Cursor = studio.Tool == Tool.Text ? Cursors.IBeam : studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight ? Cursors.Arrow : Cursors.Cross;
+            Cursor = studio.Tool == Tool.Text ? Cursors.IBeam :
+                studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight || studio.Tool == Tool.Select ? Cursors.Arrow : Cursors.Cross;
+            if (studio.Tool != Tool.Select || !studio.Visible) selection.Clear();
+            else selection.Prune();
             if (studio.Tool == Tool.Spotlight && IsLoaded) pointer = surface.PointFromScreen(Desktop.Pointer());
             Redraw();
         }
@@ -94,7 +100,8 @@ namespace Wordsmith
             FinishText(true);
             pointer = e.GetPosition(surface); pointerInside = true;
             if (studio.Tool == Tool.Text) { StartText(pointer); e.Handled = true; return; }
-            if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
+            if (studio.Tool == Tool.Select) { Focus(); selection.Begin(pointer); }
+            else if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
             else { preview = NewMark(pointer); }
             if (preview != null && ToolPresets.Shapes.Contains(preview.Tool.ToString())) Focus();
             surface.CaptureMouse();
@@ -113,6 +120,7 @@ namespace Wordsmith
         private void Move(object sender, MouseEventArgs e)
         {
             Point next = e.GetPosition(surface);
+            if (selection.Active) selection.Update(next);
             if (erasing) EraseTo(next);
             if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(DragEndpoint(next));
             pointer = next; pointerInside = true;
@@ -120,8 +128,9 @@ namespace Wordsmith
         }
         private void Up(object sender, MouseButtonEventArgs e)
         {
-            if (preview == null && !erasing) return;
+            if (preview == null && !erasing && !selection.Active) return;
             Point next = e.GetPosition(surface);
+            if (selection.Active) selection.Complete(next);
             if (erasing) EraseTo(next);
             if (preview != null) preview.FinishAt(DragEndpoint(next), studio.Prefs.ClickShapeSize);
             FinishGesture(); e.Handled = true;
@@ -140,6 +149,7 @@ namespace Wordsmith
         internal void FinishGesture()
         {
             var mark = preview; preview = null;
+            selection.CancelGesture();
             if (mark != null) Commit(mark);
             if (erasing) { studio.Document.EndErase(); erasing = false; }
             if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
@@ -180,7 +190,8 @@ namespace Wordsmith
             Brush background = studio.Board == Board.White ? ThemeColors.Whiteboard : studio.Board == Board.Black ? ThemeColors.Blackboard :
                 includePointer && !Passive ? ThemeColors.InputSurface : null;
             if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
-            studio.Document.Draw(dc, studio.Now);
+            if (includePointer && studio.Tool == Tool.Select) selection.Draw(dc, studio.Now);
+            else studio.Document.Draw(dc, studio.Now);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
             if (studio.Tool == Tool.Spotlight)

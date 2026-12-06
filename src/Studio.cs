@@ -91,7 +91,7 @@ namespace Wordsmith
         }
         internal string ShortcutHint(string command)
         {
-            if (command == CommandIds.Cursor || command == CommandIds.Spotlight) command = CommandIds.PointerMode;
+            if (ToolPresets.PointerModes.Contains(command)) command = CommandIds.PointerMode;
             var binding = Array.Find(Bindings, b => b.Command == command);
             return binding == null || Prefs.DisabledShortcuts.Contains(command) ? "" : binding.Gesture;
         }
@@ -237,7 +237,10 @@ namespace Wordsmith
                 Prefs.PartialErase = command == CommandIds.ErasePartial;
                 command = CommandIds.Eraser;
             }
-            if (command == CommandIds.PointerMode) command = Tool == Tool.Cursor ? CommandIds.Spotlight : CommandIds.Cursor;
+            if (command == CommandIds.PointerMode) {
+                int current = Array.IndexOf(ToolPresets.PointerModes, Tool.ToString());
+                command = ToolPresets.PointerModes[(current + 1) % ToolPresets.PointerModes.Length];
+            }
             if (Enum.TryParse<Tool>(command, out tool)) { Tool = tool; Visible = true; wheel.Reset(); }
             else if (command.StartsWith(CommandIds.Quick, StringComparison.Ordinal)) { SetColor(ToolPresets.Quick[int.Parse(command.Substring(CommandIds.Quick.Length))]); }
             else if (command.StartsWith(CommandIds.Size, StringComparison.Ordinal) && command.Length > CommandIds.Size.Length) {
@@ -263,7 +266,7 @@ namespace Wordsmith
             if (Visible != wasVisible) RegisterKeys();
             Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
-            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser))
+            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser || tool == Tool.Select))
                 Overlay.Activate();
         }
         internal void EditShape(CustomShape shape)

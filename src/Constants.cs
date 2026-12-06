@@ -72,6 +72,7 @@ namespace Wordsmith
         internal static readonly Brush SwatchOutline = Theme.Brush("#789095");
         internal static readonly Brush Blackboard = Theme.Brush("#121619");
         internal static readonly Brush InputSurface = Theme.Brush("#01000000");
+        internal static readonly Brush SelectionFill = Theme.Brush("#2279F2C1");
         internal static readonly Brush SpotlightFill = Theme.Brush("#55FFE174");
         internal static readonly Brush SpotlightOutline = Theme.Brush("#BCFFE174");
         internal static readonly Brush PointerOutline = Theme.Brush("#AA172128");
@@ -99,7 +100,7 @@ namespace Wordsmith
             "#FFFFFF", "#585D62", "#BAC3C5", InkColors.Black };
         internal static readonly string[] DrawingRows = new[] { CommandIds.Pointer, CommandIds.Fade, CommandIds.Draw, CommandIds.Shape, CommandIds.Eraser, CommandIds.Size };
         internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
-        internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight };
+        internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight, CommandIds.Select };
         internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text };
         internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Arrow };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
@@ -146,6 +147,8 @@ namespace Wordsmith
         internal const double MinimumMoveSquared = .20;
         internal const double SpotlightBorder = 1.5;
         internal const double SpotlightRadius = 24;
+        internal const double SelectionHitRadius = 4;
+        internal const double SelectionPadding = 3;
         internal const double MinimumPointerRadius = 1;
         internal const double PointerOuterStroke = 2.5;
         internal const double PointerInnerStroke = 1;
@@ -301,6 +304,7 @@ namespace Wordsmith
         internal const string PointerMode = "PointerMode";
         internal const string Cursor = "Cursor";
         internal const string Spotlight = "Spotlight";
+        internal const string Select = "Select";
         internal const string Draw = "Draw";
         internal const string Pen = "Pen";
         internal const string Marker = "Marker";
@@ -397,7 +401,7 @@ namespace Wordsmith
         internal const string CustomColor = "Custom color…";
         internal const string InkColors = "Ink colors";
         internal const string ShowHideInk = "Show / hide ink";
-        internal const string CursorModes = "Cursor / highlighted cursor";
+        internal const string CursorModes = "Cycle pointer modes";
         internal const string Toolbar = "Toolbar";
         internal const string Tooltips = "Tooltips";
         internal const string GlobalShortcuts = "Global shortcuts";
@@ -424,6 +428,7 @@ namespace Wordsmith
             { CommandIds.Visible, UiText.InkVisibility },
             { CommandIds.Pointer, CommandIds.Pointer },
             { CommandIds.Spotlight, UiText.HighlightedCursor },
+            { CommandIds.Select, "Select shapes" },
             { CommandIds.Draw, UiText.DrawingTools },
             { CommandIds.Shape, UiText.Shapes },
             { CommandIds.Marker, UiText.Highlighter },
@@ -484,6 +489,7 @@ namespace Wordsmith
             {IconPaths.Reset,"M3,5 V11 H9 M3.4,10 A8.6,8.6 0 1 1 5.1,18"},
             {IconPaths.StepUp,"M5,15 L12,8 L19,15"}, {IconPaths.StepDown,"M5,9 L12,16 L19,9"},
             {IconPaths.Hidden,"M3,3 L21,21 M5,8 Q3,10 2,12 Q7,19 12,19 Q15,19 17,17 M8,6 Q16,2 22,12 L20,15"},
+            {CommandIds.Select,"M3,8 V3 H8 M12,3 H17 M21,3 V8 M3,12 V17 M3,21 H8 M11,10 L21,15 L17,16 L16,21 Z"},
             {CommandIds.Cursor,"M5,3 L20,13 L13,14 L10,21 Z"},
             {CommandIds.Spotlight,"M3,12 A9,9 0 1 1 16,20 M8,9 L21,15 L15,16 L13,22 Z"},
             {CommandIds.Fade,"M17,4 L19,2 M9,2 L15,2 M12,4 A8.5,8.5 0 1 1 5,17 M4,14 L3.5,12 M4,9 L5,7 M8,5 L8.8,4.5 M12,8 L12,12 L15,10"},

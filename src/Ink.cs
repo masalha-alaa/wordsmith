@@ -6,7 +6,8 @@ using System.Windows.Media;
 
 namespace Wordsmith
 {
-    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom }
+    // Custom shape files store these values in stroke metadata. Append new tools.
+    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select }
     internal enum Board { Desktop, White, Black }
 
     internal sealed class Mark
@@ -15,13 +16,15 @@ namespace Wordsmith
         public Color Color;
         public Geometry CustomOutline;
         public double Width;
-        public readonly List<Point> Points = new List<Point>();
+        public List<Point> Points { get; private set; }
+        public Mark() { Points = new List<Point>(); }
         public string Caption;
         public double CompletedAt;
         public double Lifetime;
         private Geometry geometry;
         private Geometry inkArea;
         private Geometry eraseClip;
+        private Rect? visibleBounds;
         private bool filled;
 
         public void Move(Point point)
@@ -30,6 +33,7 @@ namespace Wordsmith
             else Points[1] = point;
             geometry = null;
             inkArea = null;
+            visibleBounds = null;
         }
 
         public void FinishAt(Point end, int clickShapeSize)
@@ -133,6 +137,35 @@ namespace Wordsmith
             if (eraseClip != null) sweep = Geometry.Combine(sweep, eraseClip, GeometryCombineMode.Intersect, null);
             return InkArea().FillContainsWithDetail(sweep) != IntersectionDetail.Empty;
         }
+        public Rect VisibleBounds
+        {
+            get {
+                if (!visibleBounds.HasValue) visibleBounds = eraseClip == null ? InkArea().Bounds :
+                    Geometry.Combine(InkArea(), eraseClip, GeometryCombineMode.Intersect, null).Bounds;
+                return visibleBounds.Value;
+            }
+        }
+        public bool HitTest(Point point, Geometry probe)
+        {
+            if (!VisibleBounds.IntersectsWith(probe.Bounds)) return false;
+            if ((Tool == Tool.Rectangle || Tool == Tool.Ellipse) && Outline().FillContains(point) &&
+                (eraseClip == null || eraseClip.FillContains(point))) return true;
+            return Intersects(probe);
+        }
+        public Mark Translated(Vector delta)
+        {
+            var copy = (Mark)MemberwiseClone();
+            copy.Points = Points.Select(p => p + delta).ToList();
+            copy.geometry = copy.inkArea = null; copy.visibleBounds = null;
+            if (eraseClip != null) {
+                var clip = eraseClip.Clone();
+                var matrix = clip.Transform == null ? Matrix.Identity : clip.Transform.Value;
+                matrix.Translate(delta.X, delta.Y);
+                clip.Transform = new MatrixTransform(matrix); clip.Freeze();
+                copy.eraseClip = clip;
+            }
+            return copy;
+        }
         public Mark Without(Geometry sweep)
         {
             Geometry ink = InkArea();
@@ -144,6 +177,7 @@ namespace Wordsmith
             // Completed marks share their original stroke; each undo snapshot keeps its own clip.
             var result = (Mark)MemberwiseClone();
             result.eraseClip = remaining;
+            result.visibleBounds = null;
             return result;
         }
     }
@@ -189,6 +223,21 @@ namespace Wordsmith
             if (Marks.Count == 0) return;
             Record(new List<Mark>(Marks));
             Marks.Clear();
+        }
+        public HashSet<Mark> MoveSelected(HashSet<Mark> selected, Vector delta)
+        {
+            var moved = new HashSet<Mark>();
+            var after = new List<Mark>(Marks);
+            for (int i = 0; i < Marks.Count; i++) {
+                if (!selected.Contains(Marks[i])) continue;
+                after[i] = Marks[i].Translated(delta);
+                moved.Add(after[i]);
+            }
+            if (moved.Count > 0) {
+                Record(new List<Mark>(Marks));
+                Marks.Clear(); Marks.AddRange(after);
+            }
+            return moved;
         }
         public void Undo(double now)
         {
