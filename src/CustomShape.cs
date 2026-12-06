@@ -60,11 +60,12 @@ namespace Wordsmith
             var size = Math.Max(Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
             if (span <= 0 || size <= 0) return Geometry.Empty;
             double scale = size / span;
+            Point anchor = new Point(end.X < start.X ? bounds.Right : bounds.Left,
+                end.Y < start.Y ? bounds.Bottom : bounds.Top);
             var group = new GeometryGroup();
             group.Children.Add(outline);
             group.Transform = new MatrixTransform(scale, 0, 0, scale,
-                (start.X + end.X) / 2 - (bounds.Left + bounds.Width / 2) * scale,
-                (start.Y + end.Y) / 2 - (bounds.Top + bounds.Height / 2) * scale);
+                start.X - anchor.X * scale, start.Y - anchor.Y * scale);
             group.Freeze();
             return group;
         }

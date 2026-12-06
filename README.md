@@ -21,7 +21,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Hold **Shift** during a drag on the desktop or in the custom-shape editor to draw a square or circle, or to angle a line or arrow in 15° steps. Release Shift to resume free sizing and rotation.
 - Choose **… → Create custom shape** to create a new custom shape from scratch. Use **Line**, **Ellipse**, **Rectangle**, **Arrow**, or **Pen** inside the frame, then name the shape and select **Save**. You can keep up to five shapes, each with up to 64 strokes.
 - A mint ring shows the nearest snap point while drawing. Rectangles offer their corners and edge midpoints, ellipses their top, bottom, left, and right points, and lines and arrows their ends and midpoint. Pen strokes can join at either endpoint while the middle stays freehand.
-- Saved shapes appear below the divider in **Shapes**. Click to place one at the configured click size, or drag to scale it proportionally. It uses the current ink color and stroke width. Right-click its row to edit or delete it.
+- Saved shapes appear below the divider in **Shapes**. Click to center one at the pointer using the configured size, or drag from a corner to scale it proportionally. That corner stays at the point where you pressed. The shape uses the current ink color and stroke width. Right-click its row to edit or delete it.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - Choose a fading-ink duration before drawing. New marks stay visible for 2, 5, 10, or 20 seconds, then fade out over one second. Choose Off for permanent ink.

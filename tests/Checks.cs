@@ -435,11 +435,29 @@ namespace Wordsmith
             Check(mark.Tool == Tool.Custom && mark.CustomOutline == entry.Outline, "Overlay click commits the selected custom outline");
             var placed = CustomShape.Place(entry.Outline, mark.Points.First(), mark.Points.Last()).Bounds;
             Check(Math.Abs(placed.Width - studio.Prefs.ClickShapeSize) < .01 && Math.Abs(placed.Height / placed.Width - .5) < .01 &&
-                mark.Intersects(new EllipseGeometry(placed.TopRight, 2, 2)), "Click size and aspect ratio reach the custom ink and eraser geometry");
-            Mouse(overlay, 0x0201, 1, 30, 30); Mouse(overlay, 0x0200, 1, 100, 65); Mouse(overlay, 0x0202, 0, 100, 65);
+                ((placed.TopLeft + (placed.BottomRight - placed.TopLeft) / 2) - new Point(30, 30)).Length < .01 &&
+                mark.Intersects(new EllipseGeometry(placed.TopRight, 2, 2)), "Clicking centers the proportional custom shape at its configured size");
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            Mouse(overlay, 0x0201, 1, 30, 30); Mouse(overlay, 0x0200, 1, 100, 42);
+            var firstFrame = (GeometryDrawing)VisualTreeHelper.GetDrawing(surface).Children.Last();
+            Mouse(overlay, 0x0200, 1, 100, 85);
+            var nextFrame = (GeometryDrawing)VisualTreeHelper.GetDrawing(surface).Children.Last();
+            Check((firstFrame.Geometry.Bounds.TopLeft - new Point(30, 30)).Length < .01 &&
+                firstFrame.Geometry.Bounds == nextFrame.Geometry.Bounds, "Moving the pointer vertically keeps a width-driven custom shape anchored");
+            Mouse(overlay, 0x0202, 0, 100, 85);
             var dragged = studio.Document.Marks.Last();
-            Check(dragged != mark && dragged.Tool == Tool.Custom && dragged.Points.SequenceEqual(new[] { new Point(30,30), new Point(100,65) }) &&
-                dragged.Intersects(new EllipseGeometry(new Point(100,30), 2, 2)), "Dragging places a scaled custom shape in desktop ink");
+            Check(dragged != mark && dragged.Tool == Tool.Custom && dragged.Points.SequenceEqual(new[] { new Point(30,30), new Point(100,85) }) &&
+                dragged.Intersects(new EllipseGeometry(nextFrame.Geometry.Bounds.TopRight, 2, 2)), "Releasing the custom shape commits the preview in place");
+            var start = new Point(100, 100);
+            double aspect = entry.Outline.Bounds.Height / entry.Outline.Bounds.Width;
+            foreach (int dx in new[] { -15, 15 })
+                foreach (int dy in new[] { -80, 80 }) {
+                    Rect bounds = CustomShape.Place(entry.Outline, start, start + new Vector(dx, dy)).Bounds;
+                    var opposite = start + new Vector(Math.Sign(dx) * 80, dy * aspect);
+                    var expected = new Rect(start, opposite);
+                    Check((bounds.TopLeft - expected.TopLeft).Length < .01 && (bounds.BottomRight - expected.BottomRight).Length < .01,
+                        "A height-driven custom shape grows from the pressed corner toward " + dx + ", " + dy);
+                }
             studio.Run("Undo");
             Action edit = delegate {
                 var menu = PopupButton(studio.SelectedShape.Name).ContextMenu;

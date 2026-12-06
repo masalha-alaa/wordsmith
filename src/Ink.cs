@@ -44,7 +44,13 @@ namespace Wordsmith
             double half = clickShapeSize / 2.0;
             Vector offset;
             switch (Tool) {
-                case Tool.Rectangle: case Tool.Ellipse: case Tool.Custom: offset = new Vector(half, half); break;
+                case Tool.Rectangle: case Tool.Ellipse: offset = new Vector(half, half); break;
+                case Tool.Custom:
+                    Rect bounds = CustomOutline.Bounds;
+                    double span = Math.Max(bounds.Width, bounds.Height);
+                    if (span <= 0) return;
+                    offset = new Vector(bounds.Width, bounds.Height) * (half / span);
+                    break;
                 case Tool.Line: case Tool.Arrow: offset = new Vector(half, 0); break;
                 default: return;
             }
