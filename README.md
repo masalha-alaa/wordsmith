@@ -64,3 +64,7 @@ Run `.\build.ps1 -Test` to compile the executable and run the Windows integratio
 ## Microsoft Store
 
 The [submission guide](store/Submission.md) covers building the MSIX and publishing a release. See the [privacy policy](PRIVACY.md) for how Wordsmith handles drawings and captures.
+
+## License
+
+Copyright 2026 Wordsmith contributors. Wordsmith is licensed under the [GNU General Public License, version 3 only](LICENSE) (SPDX `GPL-3.0-only`).

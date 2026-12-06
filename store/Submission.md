@@ -12,6 +12,16 @@ From the repository root, run the following in 64-bit PowerShell on Windows with
 
 The script builds a fresh executable and writes the uploadable x64 MSIX under `build\store`. The first release defaults to the executable's version. For later submissions, use a higher version, for example `.\store\package.ps1 -Version 1.0.1.0`. If you reserved a different display name, pass it with `-DisplayName` and use it consistently in the listing. Microsoft signs the distributed package after certification.
 
+## Provide the matching GPLv3 source
+
+Build from a clean, committed release checkout. From that same checkout, create the source download (adjust the filename for each version):
+
+```powershell
+git archive --format=zip --prefix=wordsmith/ -o build/store/Wordsmith-1.0.0.0-source.zip HEAD
+```
+
+Host that archive at a stable URL accessible without signing in. A public download on your own website works even if the development repository is private. A public GitHub release with the corresponding source also works. Add the URL and version to the Store description next to the download information, identify the license as GNU GPL version 3, and keep the matching source available for each distributed version. The MSIX includes the full license.
+
 ## Store listing copy
 
 **Suggested category** Productivity
