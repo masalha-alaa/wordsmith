@@ -395,6 +395,8 @@ namespace Wordsmith
                 VerifyLengthSnapping(editor, (ShapeDrawingPad)pad);
                 VerifyShapeSnapping(editor, (ShapeDrawingPad)pad);
                 VerifyEditorMoves(editor, (ShapeDrawingPad)pad);
+                VerifyMoveCursor(editor, (ShapeDrawingPad)pad, name);
+                VerifyMoveSnapping(editor, (ShapeDrawingPad)pad);
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
@@ -590,6 +592,136 @@ namespace Wordsmith
                 EditorMouse(editor, pad, 0x0202, 0, new Point(325, 330));
             });
             Check(pad.Strokes.Count == 2 && pad.Strokes[1].StylusPoints == upper, "Losing capture cancels the move");
+            Click(FindButton(editor, "Clear"));
+        }
+        private static void VerifyMoveCursor(ShapeEditor editor, ShapeDrawingPad pad, TextBox name)
+        {
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(50, 50), new Point(150, 130));
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, new Point(200, 180), new Point(260, 240));
+            Click(FindButton(editor, "Pen"));
+            name.Focus();
+            var center = new Point(100, 90);
+            // Dispatch hover and key transitions together, before Windows reconciles the
+            // synthetic hover with the system pointer outside this private desktop.
+            Action<Point> hover = p => {
+                Vector pos = pad.PointToScreen(p) - editor.PointToScreen(new Point());
+                SendMessage(new WindowInteropHelper(editor).Handle, 0x0200, IntPtr.Zero,
+                    new IntPtr((int)Math.Round(pos.X) | ((int)Math.Round(pos.Y) << 16)));
+            };
+            hover(center);
+            Action<RoutedEvent> controlEvent = ev => name.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(name), 0, Key.LeftCtrl) { RoutedEvent = ev });
+            WithModifier(0x11, 0xA2, delegate {
+                controlEvent(Keyboard.PreviewKeyDownEvent);
+                Check(pad.UseCustomCursor && pad.Cursor == Cursors.SizeAll && name.IsKeyboardFocused,
+                    "Pressing Ctrl over a stationary ellipse shows the move cursor while the name field has focus");
+                hover(new Point(53, 53));
+                Check(!pad.UseCustomCursor, "The ellipse bounding-box corner restores the pen cursor");
+                hover(new Point(230, 210));
+                Check(pad.Cursor == Cursors.SizeAll, "Hovering directly over a line with Ctrl held shows the move cursor");
+                hover(new Point(230, 185));
+                Check(!pad.UseCustomCursor, "Leaving the line itself clears the move cursor");
+                hover(center);
+            });
+            controlEvent(Keyboard.PreviewKeyUpEvent);
+            Check(!pad.UseCustomCursor && pad.Cursor == Cursors.Cross, "Releasing Ctrl restores the drawing cursor without pointer motion");
+            Click(FindButton(editor, "Clear"));
+        }
+        private static void VerifyMoveSnapping(ShapeEditor editor, ShapeDrawingPad pad)
+        {
+            var checkbox = (CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeLengthSnapping");
+            var sizeGuides = pad.Guides.Children.OfType<ShapeSizeGuides>().Single();
+            Func<bool> showingGuide = () => {
+                var drawing = VisualTreeHelper.GetDrawing(sizeGuides);
+                return drawing != null && drawing.Children.Count > 0;
+            };
+            var ring = pad.Guides.Children.OfType<System.Windows.Shapes.Ellipse>().Single();
+            Action<Point, Point> move = (grab, drop) => WithModifier(0x11, 0xA2, () => EditorDrag(editor, pad, grab, drop));
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(40, 45), new Point(140, 120));
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(200, 210), new Point(260, 260));
+            var reference = PointBounds(pad.Strokes[0].StylusPoints);
+            var ellipse = pad.Strokes[1];
+            var original = PointBounds(ellipse.StylusPoints);
+            var grabAt = new Point(230, 235);
+            Point align = grabAt + new Vector(reference.Right - original.Left + 4, 40);
+            checkbox.IsChecked = true;
+            WithModifier(0x11, 0xA2, delegate {
+                EditorMouse(editor, pad, 0x0201, 1, grabAt);
+                EditorMouse(editor, pad, 0x0200, 1, align);
+                Rect preview = PointBounds(ellipse.StylusPoints);
+                Check(Math.Abs(preview.Left - reference.Right) < .01 && preview.Size == original.Size &&
+                    showingGuide(), "Moving an ellipse aligns to a rectangle edge with a live guide and preserves size");
+                EditorMouse(editor, pad, 0x0200, 1, align + new Vector(18, 0));
+                Check(PointBounds(ellipse.StylusPoints).Left > reference.Right + 15 &&
+                    !showingGuide(), "Moving away releases the alignment and its guide");
+                EditorMouse(editor, pad, 0x0202, 0, align);
+            });
+            Check(Math.Abs(PointBounds(ellipse.StylusPoints).Left - reference.Right) < .01, "Release commits the snapped position");
+            Click(FindButton(editor, "Undo stroke"));
+            checkbox.IsChecked = false;
+            move(grabAt, align);
+            Check(Math.Abs(PointBounds(ellipse.StylusPoints).Left - reference.Right - 4) < 1,
+                "Turning guides off allows a free move near an aligned edge");
+            Click(FindButton(editor, "Undo stroke"));
+            var anchor = new Point(reference.Left + reference.Width / 2, reference.Bottom);
+            var top = new Point(original.Left + original.Width / 2, original.Top);
+            move(grabAt, grabAt + (anchor - top) + new Vector(3, 4));
+            Check((ellipse.StylusPoints[3 * ShapeSettings.EllipseSegments / 4].ToPoint() - anchor).Length < .01,
+                "An ellipse anchor snaps to a rectangle midpoint with guides off");
+            pad.Strokes.Remove(ellipse);
+            Click(FindButton(editor, "Arrow"));
+            EditorDrag(editor, pad, new Point(200, 200), new Point(250, 235));
+            var arrow = pad.Strokes[1];
+            var shaft = arrow.StylusPoints;
+            Point tail = shaft[0].ToPoint(), head = shaft[1].ToPoint();
+            grabAt = tail + (head - tail) / 2;
+            Point nearSide = new Point(reference.Right + 3, reference.Top + 20);
+            checkbox.IsChecked = true;
+            WithModifier(0x11, 0xA2, delegate {
+                EditorMouse(editor, pad, 0x0201, 1, grabAt);
+                EditorMouse(editor, pad, 0x0200, 1, grabAt + (nearSide - tail));
+                Check(ring.Visibility == Visibility.Visible && Math.Abs(arrow.StylusPoints[0].X - reference.Right) < .01,
+                    "Moving an arrow attaches its tail between rectangle anchors and shows the contact ring");
+                EditorMouse(editor, pad, 0x0202, 0, grabAt + (nearSide - tail));
+            });
+            Check((arrow.StylusPoints[1].ToPoint() - arrow.StylusPoints[0].ToPoint() - (head - tail)).Length < .01 &&
+                ring.Visibility != Visibility.Visible, "A snapped arrow keeps its direction and length and clears the contact ring on release");
+            Click(FindButton(editor, "Undo stroke"));
+            grabAt = new Point(90, 80);
+            move(grabAt, grabAt + new Vector(tail.X - reference.Right - 3, tail.Y - reference.Top - 20));
+            Check(Math.Abs(PointBounds(pad.Strokes[0].StylusPoints).Right - tail.X) < .01,
+                "Moving the rectangle can attach its outline to the stationary arrow tail");
+            Click(FindButton(editor, "Undo stroke"));
+            grabAt = tail + (head - tail) / 2;
+            move(grabAt, grabAt + new Vector(0, reference.Bottom - head.Y + 3));
+            Check(Math.Abs(arrow.StylusPoints[1].Y - reference.Bottom) < .01,
+                "Moving an arrow levels its tip with a distant rectangle corner");
+            checkbox.IsChecked = false;
+            Click(FindButton(editor, "Clear"));
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(30, 30), new Point(150, 130));
+            var oval = pad.Strokes[0];
+            checkbox.IsChecked = true;
+            Point first = oval.StylusPoints[0].ToPoint();
+            move(new Point(90, 80), new Point(93, 83));
+            Check((oval.StylusPoints[0].ToPoint() - first - new Vector(3, 3)).Length < 1.2,
+                "A small move with guides on does not snap the only shape to itself");
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, new Point(220, 155), new Point(280, 175));
+            var line = pad.Strokes[1];
+            tail = line.StylusPoints[0].ToPoint(); head = line.StylusPoints[1].ToPoint();
+            grabAt = tail + (head - tail) / 2;
+            Point curvePoint = oval.StylusPoints[5].ToPoint();
+            move(grabAt, grabAt + (curvePoint - tail) + new Vector(3, 1));
+            Point attached = line.StylusPoints[0].ToPoint();
+            var curve = new ShapeOutline(oval, Tool.Ellipse);
+            Check(curve.Nearest(attached, .01, null).HasValue && (attached - curvePoint).Length < 3,
+                "A moved line endpoint connects to the ellipse curve between adjacent anchors");
+            checkbox.IsChecked = false;
             Click(FindButton(editor, "Clear"));
         }
         private static void VerifyLengthSnapping(ShapeEditor editor, ShapeDrawingPad pad)

@@ -17,12 +17,13 @@ namespace Wordsmith
         private readonly List<Edge> edges = new List<Edge>();
         private static readonly Pen Tick = new Pen(ThemeColors.Mint, 2);
         private static readonly Pen Level = new Pen(ThemeColors.Mint, 1) { DashStyle = DashStyles.Dash };
-        private Edge lengthMatch, levelMatch;
+        private Edge lengthMatch;
+        private Point? levelTip;
         private Point from, to;
 
         internal EdgeGuides() { Width = Height = ShapeSettings.PadSize; IsHitTestVisible = false; }
 
-        internal void Prepare(StrokeCollection strokes, List<ShapeOutline> outlines, Point start)
+        internal void Prepare(IEnumerable<Stroke> strokes, List<ShapeOutline> outlines, Point start)
         {
             ClearFeedback();
             edges.Clear();
@@ -47,10 +48,32 @@ namespace Wordsmith
             edges.Add(new Edge { Base = reverse ? b : a, Tip = reverse ? a : b, Length = length,
                 SharesOutline = attachedA || attachedB });
         }
-        internal Point Match(Point start, Point end, bool onAnchor)
+        internal Vector AlignMove(Point start, Point end, Rect allowed, bool locked)
+        {
+            double dy = 0, best = locked ? 1 : ShapeSettings.SnapDistance, nearestX = double.PositiveInfinity;
+            levelTip = null;
+            Point movingTip = end;
+            foreach (Point tip in new[] { end, start }) {
+                foreach (var edge in edges) {
+                    for (int i = 0; i < 2; i++) {
+                        Point other = i == 0 ? edge.Tip : edge.Base;
+                        double y = other.Y - tip.Y, x = Math.Abs(other.X - tip.X);
+                        if (x <= 1 || Math.Abs(y) > best || (Math.Abs(y) == best && x >= nearestX)) continue;
+                        if (!locked && (y < allowed.Top || y > allowed.Bottom)) continue;
+                        best = Math.Abs(y); nearestX = x; dy = locked ? 0 : y;
+                        movingTip = tip; levelTip = other;
+                    }
+                }
+            }
+            var shift = new Vector(0, dy);
+            MatchLength((movingTip == end ? start : end) + shift, movingTip + shift, true);
+            InvalidateVisual();
+            return shift;
+        }
+        private void MatchLength(Point start, Point end, bool onAnchor)
         {
             from = start; to = end;
-            lengthMatch = levelMatch = null;
+            lengthMatch = null;
             Vector drag = end - start;
             if (drag.Length > 0) {
                 double length = drag.Length;
@@ -67,6 +90,13 @@ namespace Wordsmith
                         lengthMatch = edge; best = error; to = candidate;
                     }
                 }
+            }
+        }
+        internal Point Match(Point start, Point end, bool onAnchor)
+        {
+            MatchLength(start, end, onAnchor);
+            Edge levelMatch = null;
+            if (start != end) {
                 if (lengthMatch != null && LevelWith(lengthMatch.Tip)) levelMatch = lengthMatch;
                 else {
                     double nearest = double.PositiveInfinity;
@@ -78,6 +108,7 @@ namespace Wordsmith
                     }
                 }
             }
+            levelTip = levelMatch != null ? (Point?)levelMatch.Tip : null;
             InvalidateVisual();
             return to;
         }
@@ -92,13 +123,13 @@ namespace Wordsmith
         }
         internal void ClearFeedback()
         {
-            if (lengthMatch == null && levelMatch == null) return;
-            lengthMatch = levelMatch = null; InvalidateVisual();
+            if (lengthMatch == null && !levelTip.HasValue) return;
+            lengthMatch = null; levelTip = null; InvalidateVisual();
         }
         protected override void OnRender(DrawingContext dc)
         {
-            if (levelMatch != null)
-                dc.DrawLine(Level, levelMatch.Tip, new Point(to.X, levelMatch.Tip.Y));
+            if (levelTip.HasValue)
+                dc.DrawLine(Level, levelTip.Value, new Point(to.X, levelTip.Value.Y));
             if (lengthMatch != null) {
                 DrawTick(dc, lengthMatch.Base, lengthMatch.Tip);
                 DrawTick(dc, from, to);

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Ink;
 using System.Windows.Input;
@@ -11,15 +13,30 @@ namespace Wordsmith
         internal readonly Stroke Stroke;
         internal readonly StylusPointCollection Original;
         private readonly Point grab;
-        private readonly Rect bounds;
+        private readonly Rect offsets;
+        private readonly Tool kind;
+        private readonly Point[] handles, fixedLineEnds;
+        private readonly ShapeOutline outline;
         private Vector offset;
         internal bool Changed { get { return offset != new Vector(); } }
 
-        internal ShapeStrokeMove(Stroke stroke, Point point)
+        internal ShapeStrokeMove(Stroke stroke, Point point, Size frame, IEnumerable<Stroke> others)
         {
             Stroke = stroke; Original = stroke.StylusPoints;
-            grab = point; bounds = stroke.GetBounds();
+            grab = point; kind = ShapeDrawingPad.StrokeTool(stroke);
+            handles = ShapeDrawingPad.Anchors(stroke).Distinct().ToArray();
+            Rect bounds = stroke.GetBounds();
+            // An already clipped stroke can always move back into the frame.
+            offsets = new Rect(new Point(Math.Min(0, -bounds.Left), Math.Min(0, -bounds.Top)),
+                new Point(Math.Max(0, frame.Width - bounds.Right), Math.Max(0, frame.Height - bounds.Bottom)));
+            if (kind == Tool.Rectangle || kind == Tool.Ellipse) {
+                outline = new ShapeOutline(stroke, kind);
+                fixedLineEnds = others.Where(s => IsLine(ShapeDrawingPad.StrokeTool(s)))
+                    .SelectMany(s => s.StylusPoints.Take(2)).Select(p => p.ToPoint())
+                    .Where(new Rect(frame).Contains).Distinct().ToArray();
+            }
         }
+        private static bool IsLine(Tool tool) { return tool == Tool.Line || tool == Tool.Arrow; }
         internal static bool CanGrab(Stroke stroke, Point point)
         {
             if (stroke.HitTest(point, 2 * InkSettings.SelectionHitRadius)) return true;
@@ -37,12 +54,67 @@ namespace Wordsmith
             }
             return inside.FillContains(point);
         }
-        internal void Update(Point pointer, Size frame)
+        internal Point? Update(Point pointer, List<Point> anchors, List<ShapeOutline> outlines, bool guides,
+            ShapeSizeGuides sizes, EdgeGuides edges)
         {
-            Vector next = pointer - grab;
-            // Strokes already touching or crossing a border can still move back into the frame.
-            next.X = Desktop.Clamp(next.X, Math.Min(0, -bounds.Left), Math.Max(0, frame.Width - bounds.Right));
-            next.Y = Desktop.Clamp(next.Y, Math.Min(0, -bounds.Top), Math.Max(0, frame.Height - bounds.Bottom));
+            Vector drag = pointer - grab;
+            var next = new Vector(Desktop.Clamp(drag.X, offsets.Left, offsets.Right), Desktop.Clamp(drag.Y, offsets.Top, offsets.Bottom));
+            if (next == new Vector()) {
+                Apply(next); sizes.ClearFeedback(); edges.ClearFeedback(); return null;
+            }
+            Rect allowed = offsets;
+            allowed.Offset(-next.X, -next.Y);
+            Contact contact = FindContact(next, allowed, anchors, outlines, guides);
+            next += contact.Offset;
+            if (guides && outline != null) {
+                Rect box = outline.Bounds; box.Offset(next);
+                next += sizes.AlignMove(kind, box, pointer, allowed, contact.Target.HasValue);
+            } else if (guides && IsLine(kind) && Original.Count >= 2) {
+                next += edges.AlignMove(Original[0].ToPoint() + next, Original[1].ToPoint() + next, allowed, contact.Target.HasValue);
+            } else { sizes.ClearFeedback(); edges.ClearFeedback(); }
+            Apply(next);
+            return contact.Target;
+        }
+        private struct Contact
+        {
+            internal Point? Target;
+            internal Vector Offset;
+            internal double Radius { get { return Target.HasValue ? Offset.Length : ShapeSettings.SnapDistance; } }
+            internal void Consider(Point from, Point to, Rect allowed)
+            {
+                Vector change = to - from;
+                double limit = Target.HasValue ? Offset.LengthSquared : ShapeSettings.SnapDistance * ShapeSettings.SnapDistance;
+                if (change.LengthSquared > limit || !allowed.Contains((Point)change)) return;
+                Target = to; Offset = change;
+            }
+        }
+        private Contact FindContact(Vector next, Rect allowed, List<Point> anchors, List<ShapeOutline> outlines, bool guides)
+        {
+            var contact = new Contact();
+            foreach (Point handle in handles)
+                foreach (Point anchor in anchors)
+                    contact.Consider(handle + next, anchor, allowed);
+            // Named anchors take priority over contacts between a shaft end and a continuous outline.
+            if (!guides || contact.Target.HasValue) return contact;
+            if (IsLine(kind)) {
+                foreach (var end in Original.Take(2)) {
+                    Point p = end.ToPoint() + next;
+                    foreach (var other in outlines) {
+                        var near = other.Nearest(p, contact.Radius, null);
+                        if (near.HasValue) contact.Consider(p, near.Value, allowed);
+                    }
+                }
+            } else if (outline != null) {
+                var frame = new Rect(-next.X, -next.Y, ShapeSettings.PadSize, ShapeSettings.PadSize);
+                foreach (Point end in fixedLineEnds) {
+                    var near = outline.Nearest(end - next, contact.Radius, null, frame);
+                    if (near.HasValue) contact.Consider(near.Value + next, end, allowed);
+                }
+            }
+            return contact;
+        }
+        private void Apply(Vector next)
+        {
             if (next == offset) return;
             offset = next;
             if (!Changed) { Stroke.StylusPoints = Original; return; }

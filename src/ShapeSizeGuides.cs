@@ -34,12 +34,29 @@ namespace Wordsmith
         }
         private double NearestEdge(double value, bool x)
         {
+            double change = EdgeOffset(value, value, x, -value, ShapeSettings.PadSize - value);
+            return value + change;
+        }
+        private double EdgeOffset(double low, double high, bool x, double min, double max)
+        {
             double best = double.PositiveInfinity;
             foreach (var outline in outlines) {
-                Consider(Low(outline.Bounds, x) - value, -value, ShapeSettings.PadSize - value, ref best);
-                Consider(High(outline.Bounds, x) - value, -value, ShapeSettings.PadSize - value, ref best);
+                double a = Low(outline.Bounds, x), b = High(outline.Bounds, x);
+                Consider(a - low, min, max, ref best); Consider(b - low, min, max, ref best);
+                Consider(a - high, min, max, ref best); Consider(b - high, min, max, ref best);
             }
-            return double.IsInfinity(best) ? value : value + best;
+            return double.IsInfinity(best) ? 0 : best;
+        }
+        internal Vector AlignMove(Tool tool, Rect box, Point pointer, Rect allowed, bool locked)
+        {
+            Vector shift = new Vector();
+            if (!locked) {
+                shift.X = EdgeOffset(box.Left, box.Right, true, allowed.Left, allowed.Right);
+                shift.Y = EdgeOffset(box.Top, box.Bottom, false, allowed.Top, allowed.Bottom);
+                box.Offset(shift);
+            }
+            Show(box, pointer, tool);
+            return shift;
         }
         // Both dimension and edge candidates are expressed as changes to the actual ink span.
         private static void Consider(double change, double min, double max, ref double best)

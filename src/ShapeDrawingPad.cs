@@ -26,7 +26,7 @@ namespace Wordsmith
         private bool snappingEnabled;
         internal bool SnappingEnabled {
             get { return snappingEnabled; }
-            set { snappingEnabled = value; if (drawing || IsMouseOver) UpdateGuide(); else sizeGuides.ClearFeedback(); }
+            set { snappingEnabled = value; if (move != null || drawing || IsMouseOver) UpdateGuide(); else sizeGuides.ClearFeedback(); }
         }
         private Tool tool;
         private Point start, pressedAt, rawPointer;
@@ -52,7 +52,8 @@ namespace Wordsmith
             Strokes.StrokesChanged += delegate(object sender, StrokeCollectionChangedEventArgs e) {
                 if (e.Removed.Count > 0) edits.RemoveAll(edit => e.Removed.Contains(edit.Stroke));
                 edits.AddRange(e.Added.Select(s => new Edit { Stroke = s }));
-                RebuildAnchors();
+                RebuildAnchors(move == null ? null : move.Stroke);
+                RefreshMoveCursor();
             };
             RebuildAnchors();
             SelectTool(Tool.Pen);
@@ -63,8 +64,7 @@ namespace Wordsmith
             target.Visibility = Visibility.Hidden;
             tool = next;
             EditingMode = next == Tool.Pen ? InkCanvasEditingMode.Ink : InkCanvasEditingMode.None;
-            UseCustomCursor = next != Tool.Pen;
-            Cursor = Cursors.Cross;
+            RefreshMoveCursor();
         }
         internal static Tool StrokeTool(Stroke stroke)
         {
@@ -82,7 +82,7 @@ namespace Wordsmith
                 RebuildAnchors();
             }
         }
-        private static IEnumerable<Point> Anchors(Stroke stroke)
+        internal static IEnumerable<Point> Anchors(Stroke stroke)
         {
             var p = stroke.StylusPoints;
             var kind = StrokeTool(stroke);
@@ -147,12 +147,8 @@ namespace Wordsmith
                 }
             }
             snapped = hit.HasValue;
-            target.Visibility = snapped ? Visibility.Visible : Visibility.Hidden;
-            if (snapped) {
-                point = hit.Value;
-                Canvas.SetLeft(target, point.X - target.Width / 2);
-                Canvas.SetTop(target, point.Y - target.Height / 2);
-            }
+            ShowTarget(hit);
+            if (snapped) point = hit.Value;
             if (SnappingEnabled && (tool == Tool.Rectangle || tool == Tool.Ellipse))
                 return drawing ? sizeGuides.Match(tool, start, point, snappedStart, snapped, constrain) : sizeGuides.AlignStart(tool, point, snapped);
             sizeGuides.ClearFeedback();
@@ -161,20 +157,48 @@ namespace Wordsmith
             edgeGuides.ClearFeedback();
             return point;
         }
+        private void ShowTarget(Point? hit)
+        {
+            target.Visibility = hit.HasValue ? Visibility.Visible : Visibility.Hidden;
+            if (!hit.HasValue) return;
+            Canvas.SetLeft(target, hit.Value.X - target.Width / 2);
+            Canvas.SetTop(target, hit.Value.Y - target.Height / 2);
+        }
+        private Stroke GrabAt(Point point) { return Strokes.LastOrDefault(s => ShapeStrokeMove.CanGrab(s, point)); }
+        private void RefreshMoveCursor()
+        {
+            bool available = move != null || (!drawing && IsMouseOver &&
+                (Keyboard.Modifiers & ModifierKeys.Control) != 0 && GrabAt(rawPointer) != null);
+            var cursor = available ? Cursors.SizeAll : Cursors.Cross;
+            bool custom = available || tool != Tool.Pen;
+            if (Cursor == cursor && UseCustomCursor == custom) return;
+            Cursor = cursor; UseCustomCursor = custom;
+            Mouse.UpdateCursor();
+        }
+        internal void OnControlChanged(object sender, KeyEventArgs e)
+        {
+            if ((e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl) && IsMouseOver && move == null && !drawing)
+                UpdateGuide();
+        }
         protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnPreviewMouseLeftButtonDown(e);
             if (e.StylusDevice != null && e.StylusDevice.Inverted) return;
             if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) {
-                Point grab = e.GetPosition(this);
-                var stroke = Strokes.LastOrDefault(s => ShapeStrokeMove.CanGrab(s, grab));
+                rawPointer = e.GetPosition(this);
+                var stroke = GrabAt(rawPointer);
                 CancelDrag();
                 target.Visibility = Visibility.Hidden;
                 if (stroke != null) {
                     Focus();
                     if (CaptureMouse()) {
-                        move = new ShapeStrokeMove(stroke, grab);
-                        UseCustomCursor = true; Cursor = Cursors.SizeAll;
+                        var others = Strokes.Where(s => s != stroke);
+                        move = new ShapeStrokeMove(stroke, rawPointer, RenderSize, others);
+                        RebuildAnchors(stroke);
+                        Tool kind = StrokeTool(stroke);
+                        if (kind == Tool.Line || kind == Tool.Arrow)
+                            edgeGuides.Prepare(others, outlines, stroke.StylusPoints[0].ToPoint());
+                        RefreshMoveCursor();
                     }
                 }
                 e.Handled = true;
@@ -194,7 +218,16 @@ namespace Wordsmith
         }
         private void UpdateGuide()
         {
-            if (move != null) { move.Update(rawPointer, RenderSize); return; }
+            if (move != null) {
+                ShowTarget(move.Update(rawPointer, anchors, outlines, SnappingEnabled, sizeGuides, edgeGuides));
+                return;
+            }
+            RefreshMoveCursor();
+            if (!drawing && (Keyboard.Modifiers & ModifierKeys.Control) != 0) {
+                target.Visibility = Visibility.Hidden;
+                sizeGuides.ClearFeedback(); edgeGuides.ClearFeedback();
+                return;
+            }
             bool snapped;
             Point end = Guide(rawPointer, out snapped);
             if (drawing) preview.Points = new PointCollection(PointsFor(end, snapped));
@@ -214,7 +247,7 @@ namespace Wordsmith
         {
             base.OnPreviewMouseLeftButtonUp(e);
             if (move != null) {
-                move.Update(e.GetPosition(this), RenderSize);
+                rawPointer = e.GetPosition(this); UpdateGuide();
                 if (move.Changed) edits.Add(new Edit { Stroke = move.Stroke, BeforeMove = move.Original });
                 EndMove();
                 ReleaseMouseCapture(); e.Handled = true;
@@ -244,6 +277,7 @@ namespace Wordsmith
         protected override void OnMouseLeave(MouseEventArgs e)
         {
             base.OnMouseLeave(e);
+            RefreshMoveCursor();
             target.Visibility = Visibility.Hidden;
             edgeGuides.ClearFeedback(); sizeGuides.ClearFeedback();
         }
@@ -255,8 +289,9 @@ namespace Wordsmith
         }
         private void EndMove()
         {
-            move = null; Cursor = Cursors.Cross; UseCustomCursor = tool != Tool.Pen;
+            move = null;
             RebuildAnchors();
+            RefreshMoveCursor();
         }
         protected override void OnStrokeCollected(InkCanvasStrokeCollectedEventArgs e)
         {

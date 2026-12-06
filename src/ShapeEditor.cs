@@ -43,6 +43,7 @@ namespace Wordsmith
             nameRow.Children.Add(name); content.Children.Add(nameRow);
             pad = new ShapeDrawingPad(original == null ? new StrokeCollection() : original.OpenDrawing()) {
                 Name = "DrawingArea", SnappingEnabled = studio.Prefs.ShapeLengthSnapping };
+            PreviewKeyDown += pad.OnControlChanged; PreviewKeyUp += pad.OnControlChanged;
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = DetailsLayout.ParagraphMargin };
             foreach (var kind in ShapeSettings.EditorTools) {

@@ -19,7 +19,7 @@ namespace Wordsmith
             foreach (Point p in points) bounds.Union(p);
             Bounds = bounds;
         }
-        internal Point? Nearest(Point point, double radius, Point? rayStart)
+        internal Point? Nearest(Point point, double radius, Point? rayStart, Rect? frame = null)
         {
             var search = Bounds;
             search.Inflate(radius, radius);
@@ -27,7 +27,7 @@ namespace Wordsmith
             Vector ray = rayStart.HasValue ? point - rayStart.Value : new Vector();
             double best = radius * radius;
             Point? hit = null;
-            var pad = new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
+            var pad = frame ?? new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
             for (int i = 1; i < points.Length; i++) {
                 Point a = points[i - 1];
                 Vector segment = points[i] - a;
