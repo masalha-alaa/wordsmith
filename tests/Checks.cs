@@ -252,6 +252,16 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
+            var sizeBox = (Border)((Panel)shapeSize.Parent).Parent;
+            foreach (string value in new[] { "4", "40", "512" }) {
+                shapeSize.Text = value; dialog.UpdateLayout();
+                var first = shapeSize.GetRectFromCharacterIndex(0);
+                var last = shapeSize.GetRectFromCharacterIndex(value.Length - 1, true);
+                var center = shapeSize.TranslatePoint(new Point((first.Left + last.Right) / 2, 0), sizeBox);
+                Check(Math.Abs(center.X - sizeBox.ActualWidth / 2) < 1,
+                    value + " is centered across the full click shape size box");
+            }
+            shapeSize.Text = "32";
             Click(FindButton(dialog, "Increase click shape size"));
             Check(shapeSize.Text == "33" && studio.Prefs.ClickShapeSize == 33, "Size up arrow increases by one pixel");
             Click(FindButton(dialog, "Decrease click shape size"));

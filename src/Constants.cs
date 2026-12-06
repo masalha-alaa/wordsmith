@@ -242,7 +242,8 @@ namespace Wordsmith
         internal const double TrackWidth = 33;
         internal const double TrackHeight = 17;
         internal const double SwitchWidth = 43;
-        internal const double ShapeSizeFieldWidth = 68;
+        internal const double ShapeSizeFieldWidth = 90;
+        internal const double ShapeSizeStepperWidth = 22;
         internal const double SwitchHeight = 32;
         internal static readonly Thickness SwitchMargin = new Thickness(8, 0, 0, 0);
         internal static readonly Thickness DescriptionMargin = new Thickness(0, 3, 0, 0);

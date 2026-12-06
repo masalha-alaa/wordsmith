@@ -271,8 +271,10 @@ namespace Wordsmith
             var units = Theme.Label(UiText.PixelSuffix, AppFonts.SettingLabel, ThemeColors.Muted);
             DockPanel.SetDock(units, Dock.Right); row.Children.Add(units);
             var input = new TextBox {
-                Name = "ClickShapeSize", Text = studio.Prefs.ClickShapeSize.ToString(), Width = DetailsLayout.ShapeSizeFieldWidth,
-                Padding = DetailsLayout.TabPadding, FontSize = AppFonts.SettingLabel, TextAlignment = TextAlignment.Center,
+                Name = "ClickShapeSize", Text = studio.Prefs.ClickShapeSize.ToString(),
+                Padding = new Thickness(DetailsLayout.ShapeSizeStepperWidth, DetailsLayout.TabPadding.Top,
+                    DetailsLayout.ShapeSizeStepperWidth, DetailsLayout.TabPadding.Bottom),
+                FontSize = AppFonts.SettingLabel, TextAlignment = TextAlignment.Center,
                 Foreground = ThemeColors.Ink, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
                 CaretBrush = ThemeColors.Ink, SelectionBrush = ThemeColors.Active
             };
@@ -295,15 +297,16 @@ namespace Wordsmith
                 if (e.Key == Key.Enter) { apply(); input.SelectAll(); e.Handled = true; }
                 if (e.Key == Key.Up || e.Key == Key.Down) { step(e.Key == Key.Up ? 1 : -1); e.Handled = true; }
             };
-            var arrows = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 1, Width = 22 };
+            var arrows = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 1,
+                Width = DetailsLayout.ShapeSizeStepperWidth, HorizontalAlignment = HorizontalAlignment.Right };
             foreach (int direction in new[] { 1, -1 }) {
                 var arrow = Theme.Button(Theme.Glyph(direction > 0 ? IconPaths.StepUp : IconPaths.StepDown, ThemeColors.Muted, 12),
                     direction > 0 ? "Increase click shape size" : "Decrease click shape size", Brushes.Transparent);
                 arrow.Click += delegate { step(direction); };
                 arrows.Children.Add(arrow);
             }
-            var field = new DockPanel();
-            DockPanel.SetDock(arrows, Dock.Right); field.Children.Add(arrows); field.Children.Add(input);
+            var field = new Grid { Width = DetailsLayout.ShapeSizeFieldWidth };
+            field.Children.Add(input); field.Children.Add(arrows);
             var border = Theme.Box(ThemeColors.Panel, ControlLayout.ButtonRadius, 0);
             border.BorderBrush = ThemeColors.Edge; border.BorderThickness = ControlLayout.Border; border.Child = field;
             DockPanel.SetDock(border, Dock.Right); row.Children.Add(border);
