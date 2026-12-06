@@ -77,15 +77,11 @@ namespace Wordsmith
                     ctx.BeginFigure(start, false, false);
                     for (int i = 1; i < Points.Count; i++) ctx.LineTo(Points[i], true, true);
                     if (Tool == Tool.Arrow && (end-start).Length > InkSettings.MinimumArrowLength) {
-                        Vector direction = start-end;
-                        double length = Math.Min(direction.Length * InkSettings.ArrowHeadLengthFraction,
-                            Math.Max(InkSettings.MinimumArrowHeadLength, Width * InkSettings.ArrowHeadWidthFactor));
-                        direction.Normalize();
-                        Vector wing = new Vector(-direction.Y, direction.X) * length * InkSettings.ArrowWingFactor;
-                        Point basePoint = end + direction * length;
-                        ctx.BeginFigure(basePoint + wing, false, false);
+                        Point left, right;
+                        ArrowWings(start, end, Width, out left, out right);
+                        ctx.BeginFigure(left, false, false);
                         ctx.LineTo(end, true, true);
-                        ctx.LineTo(basePoint - wing, true, true);
+                        ctx.LineTo(right, true, true);
                     }
                 }
                 geometry = path;
@@ -95,6 +91,16 @@ namespace Wordsmith
         }
 
         public static double FontSize(double width) { return Math.Min(AppFonts.AnnotationMaximum, AppFonts.AnnotationBase + width * AppFonts.AnnotationWidthFactor); }
+        internal static void ArrowWings(Point start, Point end, double width, out Point left, out Point right)
+        {
+            Vector direction = start - end;
+            double length = Math.Min(direction.Length * InkSettings.ArrowHeadLengthFraction,
+                Math.Max(InkSettings.MinimumArrowHeadLength, width * InkSettings.ArrowHeadWidthFactor));
+            direction.Normalize();
+            Vector wing = new Vector(-direction.Y, direction.X) * length * InkSettings.ArrowWingFactor;
+            Point basePoint = end + direction * length;
+            left = basePoint + wing; right = basePoint - wing;
+        }
         private Pen Stroke(Brush brush)
         {
             return new Pen(brush, Width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };

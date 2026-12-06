@@ -316,6 +316,7 @@ namespace Wordsmith
                 Check(pad.Strokes.Count == 1 && save.IsEnabled, "Pointer input draws directly inside the blackboard frame");
                 Click(FindButton(editor, "Undo stroke"));
                 Check(!save.IsEnabled, "Undoing the last editor stroke prevents saving an empty shape");
+                VerifyEditorTools(editor, pad);
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
@@ -407,6 +408,66 @@ namespace Wordsmith
             Check(studio.Tool == Defaults.ShapeTool && !studio.Bindings.Any(b => b.Command == entry.Command) &&
                 !studio.Prefs.ShortcutOverrides.Any(o => o.Command == entry.Command) && mark.Intersects(new EllipseGeometry(placed.TopRight, 2, 2)),
                 "Deleting the active shape releases its binding and preserves placed ink");
+        }
+        private static void EditorDrag(ShapeEditor editor, InkCanvas pad, params Point[] points)
+        {
+            IntPtr handle = new WindowInteropHelper(editor).Handle;
+            Point origin = editor.PointToScreen(new Point());
+            var pixels = points.Select(p => pad.PointToScreen(p) - origin).ToArray();
+            var start = pixels.First(); var end = pixels.Last();
+            Mouse(handle, 0x0200, 0, (int)Math.Round(start.X), (int)Math.Round(start.Y));
+            Mouse(handle, 0x0201, 1, (int)Math.Round(start.X), (int)Math.Round(start.Y));
+            foreach (var p in pixels.Skip(1)) Mouse(handle, 0x0200, 1, (int)Math.Round(p.X), (int)Math.Round(p.Y));
+            Mouse(handle, 0x0202, 0, (int)Math.Round(end.X), (int)Math.Round(end.Y));
+        }
+        private static void VerifyEditorTools(ShapeEditor editor, InkCanvas pad)
+        {
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(40, 50), new Point(200, 170));
+            var rect = pad.Strokes.Single().StylusPoints;
+            Check(rect.Count == 5 && rect[0] == rect[4], "Rectangle commits one closed stroke");
+            Point corner = rect[0].ToPoint(), opposite = rect[2].ToPoint();
+            Point topMid = corner + (rect[1].ToPoint() - corner) / 2;
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, topMid + new Vector(3, 2), new Point(260, 89));
+            var line = pad.Strokes.Last().StylusPoints;
+            Check(line.Count == 2 && (line[0].ToPoint() - topMid).Length < .01, "Line starts exactly on a rectangle edge midpoint");
+            Point lineMid = line[0].ToPoint() + (line[1].ToPoint() - line[0].ToPoint()) / 2;
+            Click(FindButton(editor, "Arrow"));
+            EditorDrag(editor, pad, opposite + new Vector(3, 2), lineMid + new Vector(-2, 3));
+            var arrow = pad.Strokes.Last().StylusPoints;
+            Check(arrow.Count == 5 && (arrow[0].ToPoint() - opposite).Length < .01 && (arrow[1].ToPoint() - lineMid).Length < .01,
+                "Arrow tail and tip connect to a rectangle corner and a line midpoint");
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(60, 220), new Point(160, 300));
+            var ellipse = pad.Strokes.Last().StylusPoints;
+            Point right = ellipse[0].ToPoint();
+            Check(ellipse.Count > 8 && (right - new Point(160, 260)).Length < 1.5,
+                "Ellipse exposes its rightmost point on the drawn curve");
+            EditorDrag(editor, pad, corner + new Vector(2, 1), right + new Vector(-3, 1));
+            var joined = pad.Strokes.Last().StylusPoints;
+            Check(joined.Any(p => (p.ToPoint() - corner).Length < .01) && joined.Any(p => (p.ToPoint() - right).Length < .01),
+                "The perimeter of a snapped ellipse passes through both existing anchors");
+            Click(FindButton(editor, "Undo stroke"));
+            Click(FindButton(editor, "Pen"));
+            Point freehand = corner + new Vector(3, 4);
+            EditorDrag(editor, pad, right + new Vector(3, 2), freehand, topMid + new Vector(-2, 2));
+            var pen = pad.Strokes.Last().StylusPoints;
+            Check((pen.First().ToPoint() - right).Length < .01 && (pen.Last().ToPoint() - topMid).Length < .01 &&
+                pen.Any(p => (p.ToPoint() - freehand).Length < 1.5), "Pen snaps both endpoints and preserves its freehand middle");
+            var saved = CustomShape.Create(Guid.NewGuid().ToString("N"), "Snap check", pad.Strokes).OpenDrawing();
+            pad.Strokes.Clear(); pad.Strokes.Add(saved);
+            Point topLeft = saved[0].StylusPoints[0].ToPoint();
+            Point leftMid = topLeft + (saved[0].StylusPoints[3].ToPoint() - topLeft) / 2;
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, leftMid + new Vector(2, 3), new Point(20, 202));
+            Check((pad.Strokes.Last().StylusPoints[0].ToPoint() - leftMid).Length < .01,
+                "Rectangle midpoint anchors survive saving and reopening the ISF drawing");
+            Click(FindButton(editor, "Clear"));
+            EditorDrag(editor, pad, new Point(43, 52), new Point(80, 80));
+            Check((pad.Strokes[0].StylusPoints[0].ToPoint() - corner).Length > 2, "Clear removes previous snap targets");
+            Click(FindButton(editor, "Undo stroke"));
+            Click(FindButton(editor, "Pen"));
         }
         private static void CheckFocusFrame(Button button)
         {

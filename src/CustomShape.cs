@@ -25,13 +25,24 @@ namespace Wordsmith
                 return new CustomShape { Id = id, Name = name.Trim(), Ink = stream.ToArray() };
             }
         }
+        private static StrokeCollection VisibleStrokes(StrokeCollection drawing)
+        {
+            // Clip the stamp, keeping original editor strokes and snap points intact for the next edit.
+            var frame = new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
+            var visible = new StrokeCollection();
+            foreach (var stroke in drawing) {
+                if (stroke.StylusPoints.All(p => frame.Contains(p.ToPoint()))) visible.Add(stroke);
+                else visible.Add(stroke.GetClipResult(frame));
+            }
+            return visible;
+        }
         internal Geometry Outline
         {
             get {
                 if (outline != null) return outline;
                 var path = new StreamGeometry();
                 using (var ctx = path.Open()) {
-                    foreach (var stroke in OpenDrawing()) {
+                    foreach (var stroke in VisibleStrokes(OpenDrawing())) {
                         var points = stroke.StylusPoints;
                         ctx.BeginFigure(points[0].ToPoint(), false, false);
                         for (int i = 1; i < points.Count; i++) ctx.LineTo(points[i].ToPoint(), true, false);

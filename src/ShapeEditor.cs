@@ -11,7 +11,7 @@ namespace Wordsmith
 {
     internal sealed class ShapeEditor : Window
     {
-        private readonly InkCanvas pad;
+        private readonly ShapeDrawingPad pad;
         private readonly TextBox name;
         private readonly TextBlock status;
         private readonly Button save, undo, clear;
@@ -41,12 +41,25 @@ namespace Wordsmith
                 CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active, Padding = DetailsLayout.TabPadding };
             System.Windows.Automation.AutomationProperties.SetName(name, "Shape name");
             nameRow.Children.Add(name); content.Children.Add(nameRow);
-            pad = new InkCanvas { Name = "DrawingArea", Width = ShapeSettings.PadSize, Height = ShapeSettings.PadSize, Background = ThemeColors.Surface,
-                ClipToBounds = true, EditingMode = InkCanvasEditingMode.Ink, EditingModeInverted = InkCanvasEditingMode.EraseByStroke,
-                DefaultDrawingAttributes = new DrawingAttributes { Width = 3, Height = 3, Color = Colors.White, IgnorePressure = true } };
+            pad = new ShapeDrawingPad(original == null ? new StrokeCollection() : original.OpenDrawing()) { Name = "DrawingArea" };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
-            if (original != null) pad.Strokes = original.OpenDrawing();
-            content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = pad });
+            var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = DetailsLayout.ParagraphMargin };
+            foreach (var kind in ShapeSettings.EditorTools) {
+                var button = ActionButton(kind.ToString(), kind == Tool.Pen);
+                button.Padding = new Thickness(0, 6, 0, 6);
+                button.Click += delegate {
+                    pad.SelectTool(kind);
+                    foreach (Button choice in choices.Children) {
+                        choice.Background = choice == button ? ThemeColors.Active : Brushes.Transparent;
+                        ((TextBlock)choice.Content).Foreground = choice == button ? ThemeColors.Mint : ThemeColors.Ink;
+                        ((TextBlock)choice.Content).FontWeight = choice == button ? AppFonts.Emphasis : AppFonts.Regular;
+                    }
+                };
+                choices.Children.Add(button);
+            }
+            content.Children.Add(choices);
+            var layers = new Grid(); layers.Children.Add(pad); layers.Children.Add(pad.Guides);
+            content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = layers });
             status = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
             status.Margin = new Thickness(0, 8, 0, 12); status.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(status);
@@ -98,9 +111,7 @@ namespace Wordsmith
         private void SaveShape()
         {
             if (!save.IsEnabled) return;
-            var strokes = pad.Strokes.Clone();
-            strokes.Clip(new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize));
-            var result = CustomShape.Create(original == null ? Guid.NewGuid().ToString("N") : original.Id, name.Text, strokes);
+            var result = CustomShape.Create(original == null ? Guid.NewGuid().ToString("N") : original.Id, name.Text, pad.Strokes);
             if (!result.Valid()) {
                 status.Text = "Draw a line inside the frame, or simplify the drawing.";
                 return;

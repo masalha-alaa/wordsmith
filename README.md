@@ -18,7 +18,8 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - With **Pen** or **Highlighter** selected, roll the mouse wheel to change their shared size setting from 1 to 64 px. The toolbar circle grows or shrinks with the setting. Click it for five size presets.
 - Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. A click places a horizontal line, a right-pointing arrow, a circle, or a square. Change the default of 32 px under **Settings → Ink → Click shape size**.
-- Choose **… → Create custom shape** to draw on a separate blackboard. Name the shape, draw inside the frame, and select **Save**. You can keep five shapes, each with up to 64 strokes and 8,192 sampled points.
+- Choose **… → Create custom shape** to draw on a separate blackboard. Use **Line**, **Ellipse**, **Rectangle**, **Arrow**, or **Pen** inside the frame, then name the shape and select **Save**. You can keep five shapes, each with up to 64 strokes and 8,192 sampled points.
+- A mint ring shows the nearest snap point while drawing. Rectangles offer their corners and edge midpoints, ellipses their top, bottom, left, and right points, and lines and arrows their ends and midpoint. Pen strokes can join at either endpoint while the middle stays freehand.
 - Saved shapes appear below the divider in **Shapes**. Click to place one at the configured click size, or drag to scale it proportionally. It uses the current ink color and stroke width. Right-click its row to edit or delete it. Existing marks keep their original drawing.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**. Press Delete while recording to remove the binding.
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
