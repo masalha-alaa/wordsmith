@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -30,6 +31,7 @@ namespace Wordsmith
         private bool shapeMenuOpen;
         private readonly Canvas flyoutSurface = new Canvas();
         private Rect flyoutBounds;
+        private bool flyoutOnLeft;
         private readonly Dictionary<string, Border> flyoutPanels = new Dictionary<string, Border>();
         private Tool pen = Defaults.DrawTool, shape = Defaults.ShapeTool, pointer = Defaults.PointerTool;
         private Board board = Defaults.BoardTool;
@@ -342,20 +344,32 @@ namespace Wordsmith
             hover.Stop(); dismiss.Stop(); pending = null;
             if (opened == id && flyout.IsOpen) return;
             var panel = MeasuredFlyout(id);
-            var bounds = PanelBounds(id, panel);
+            Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
+            Rect work = new Rect(view.PointFromScreen(pixels.TopLeft), view.PointFromScreen(pixels.BottomRight));
             if (!flyout.IsOpen) {
                 // Keep one layered window stationary for the hover session. Moving a live
                 // popup before WPF has painted its new child can flash its previous image.
-                flyoutBounds = bounds;
-                foreach (var tool in buttons.Keys) {
-                    if (tool != id && Group(tool))
-                        flyoutBounds.Union(PanelBounds(tool, MeasuredFlyout(tool)));
+                var groups = buttons.Keys.Where(Group).ToArray();
+                double widest = groups.Max(tool => MeasuredFlyout(tool).DesiredSize.Width);
+                double rightSpace = work.Right - view.ActualWidth - ToolbarLayout.FlyoutGap;
+                double leftSpace = -work.Left - ToolbarLayout.FlyoutGap;
+                flyoutOnLeft = rightSpace < widest && leftSpace > rightSpace;
+                double maxWidth = Math.Max(0, flyoutOnLeft ? leftSpace : rightSpace);
+                flyoutBounds = Rect.Empty;
+                foreach (var tool in groups) {
+                    var groupPanel = MeasuredFlyout(tool);
+                    if (groupPanel.DesiredSize.Width > maxWidth) {
+                        groupPanel.MaxWidth = maxWidth;
+                        groupPanel.Measure(new Size(maxWidth, double.PositiveInfinity));
+                    }
+                    flyoutBounds.Union(PanelBounds(tool, groupPanel, work));
                 }
                 flyoutSurface.Width = flyoutBounds.Width;
                 flyoutSurface.Height = flyoutBounds.Height;
                 flyout.HorizontalOffset = flyoutBounds.Left;
                 flyout.VerticalOffset = flyoutBounds.Top;
             }
+            var bounds = PanelBounds(id, panel, work);
             opened = id;
             Canvas.SetLeft(panel, bounds.Left - flyoutBounds.Left);
             Canvas.SetTop(panel, bounds.Top - flyoutBounds.Top);
@@ -363,13 +377,10 @@ namespace Wordsmith
             flyoutSurface.Children.Add(panel);
             flyout.IsOpen = true;
         }
-        private Rect PanelBounds(string id, Border panel)
+        private Rect PanelBounds(string id, Border panel, Rect work)
         {
             Size size = panel.DesiredSize;
-            Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
-            Rect work = new Rect(view.PointFromScreen(pixels.TopLeft), view.PointFromScreen(pixels.BottomRight));
-            double x = view.ActualWidth + ToolbarLayout.FlyoutGap;
-            if (x + size.Width > work.Right) x = -ToolbarLayout.FlyoutGap - size.Width;
+            double x = flyoutOnLeft ? -ToolbarLayout.FlyoutGap - size.Width : view.ActualWidth + ToolbarLayout.FlyoutGap;
             double y = buttons[id].TranslatePoint(new Point(), view).Y - ToolbarLayout.FlyoutTopOffset;
             return new Rect(Desktop.Clamp(x, work.Left, work.Right - size.Width),
                 Desktop.Clamp(y, work.Top, work.Bottom - size.Height), size.Width, size.Height);
@@ -379,7 +390,6 @@ namespace Wordsmith
             Border existing;
             if (flyoutPanels.TryGetValue(id, out existing)) return existing;
             var stack = new StackPanel();
-            Grid.SetIsSharedSizeScope(stack, true);
             var header = Theme.Label(Studio.TitleOf(id), AppFonts.MenuHeading, ThemeColors.Muted, true);
             header.Margin = ToolbarLayout.FlyoutHeadingMargin; stack.Children.Add(header);
             switch (id) {
@@ -405,17 +415,17 @@ namespace Wordsmith
                     break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
                 case CommandIds.Menu:
+                    var create = Option(stack, CommandIds.CreateShape, CommandIds.CreateShape, false);
+                    create.IsEnabled = studio.Prefs.CustomShapes.Count < ShapeSettings.Capacity;
+                    if (!create.IsEnabled) {
+                        create.Opacity = .55;
+                        create.ToolTip = "Delete a custom shape to make room for another.";
+                        ToolTipService.SetShowOnDisabled(create, true);
+                    }
+                    Divider(stack);
                     foreach (string cmd in ToolPresets.MenuItems) {
-                        if (cmd == CommandIds.Close) {
-                            var create = Option(stack, CommandIds.CreateShape, CommandIds.CreateShape, false);
-                            create.IsEnabled = studio.Prefs.CustomShapes.Count < ShapeSettings.Capacity;
-                            if (!create.IsEnabled) {
-                                create.Opacity = .55;
-                                create.ToolTip = "Delete a custom shape to make room for another.";
-                                ToolTipService.SetShowOnDisabled(create, true);
-                            }
-                        }
                         Options(stack, cmd);
+                        if (cmd == CommandIds.About) Divider(stack);
                     }
                     break;
                 case CommandIds.Fade:
@@ -456,7 +466,20 @@ namespace Wordsmith
             wrap.MouseLeave += delegate { if (opened == id && pending == null) dismiss.Start(); };
             wrap.PreviewMouseWheel += RailWheel;
             VisualTreeHelper.SetRootDpi(wrap, VisualTreeHelper.GetDpi(view));
-            wrap.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var available = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            // A SharedSizeGroup can grow after the popup is positioned. Reserve the widest
+            // shortcut on every row before using the panel width to anchor its right edge.
+            if (id != CommandIds.Fade && id != CommandIds.Size && id != CommandIds.Palette) {
+                var rows = stack.Children.OfType<Button>().Select(b => (Grid)b.Content).ToArray();
+                double width = 0;
+                foreach (var row in rows) {
+                    var hint = row.Children[row.Children.Count - 1];
+                    hint.Measure(available);
+                    width = Math.Max(width, hint.DesiredSize.Width);
+                }
+                foreach (var row in rows) row.ColumnDefinitions[2].Width = new GridLength(width);
+            }
+            wrap.Measure(available);
             flyoutPanels.Add(id, wrap);
             return wrap;
         }
@@ -467,8 +490,10 @@ namespace Wordsmith
         }
         private ContextMenu ShapeMenu(CustomShape shapeToManage)
         {
-            var menu = new ContextMenu { Background = ThemeColors.Panel, Foreground = ThemeColors.Ink,
-                BorderBrush = ThemeColors.Edge, FontFamily = AppFonts.Family, FontSize = AppFonts.MenuLabel };
+            var menu = (ContextMenu)Theme.LoadMarkup("ShapeMenu.xaml");
+            menu.Background = ThemeColors.Panel; menu.Foreground = ThemeColors.Ink;
+            menu.BorderBrush = ThemeColors.Edge; menu.FontFamily = AppFonts.Family; menu.FontSize = AppFonts.MenuLabel;
+            menu.Resources["RowHover"] = ThemeColors.Hover;
             var edit = new MenuItem { Header = "Edit" };
             var delete = new MenuItem { Header = "Delete" };
             edit.Click += delegate { studio.EditShape(shapeToManage); };
@@ -483,13 +508,12 @@ namespace Wordsmith
             var line = new Grid { Margin = ToolbarLayout.OptionMargin };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition());
-            line.ColumnDefinitions.Add(new ColumnDefinition {
-                Width = GridLength.Auto, SharedSizeGroup = measurement == null ? "Shortcut" : null
-            });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var check = Theme.Glyph(IconPaths.Check, ThemeColors.Mint, ToolbarLayout.CheckIconSize);
             check.Opacity = selected ? 1 : 0;
             check.Margin = ToolbarLayout.CheckMargin; line.Children.Add(check);
             var title = Theme.Label(label, AppFonts.MenuLabel, selected ? ThemeColors.Mint : ThemeColors.Ink);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.Margin = ToolbarLayout.OptionLabelMargin;
             Grid.SetColumn(title, 1); line.Children.Add(title);
             var hint = Theme.Label(measurement ?? studio.ShortcutHint(command), AppFonts.MenuHint, ThemeColors.Muted);

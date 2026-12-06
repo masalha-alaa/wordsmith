@@ -46,6 +46,7 @@ namespace Wordsmith
         internal const int MaxPoints = 8192;
         internal const double PadSize = 360;
         internal const double SnapDistance = 8;
+        internal const int AngleStepDegrees = 15;
         internal const int EllipseSegments = 96;
         internal const double StrokeWidth = 3;
         internal static readonly Tool[] EditorTools = { Tool.Line, Tool.Ellipse, Tool.Rectangle, Tool.Arrow, Tool.Pen };
@@ -473,12 +474,14 @@ namespace Wordsmith
         internal const string Hidden = "Hidden";
         internal const string Block = "Block";
         internal const string Reset = "Reset";
+        internal const string StepUp = "StepUp", StepDown = "StepDown";
 
         // All rail glyphs share a 24-unit coordinate system and round stroke terminals.
         internal static readonly Dictionary<string,string> ByName = new Dictionary<string,string> {
             {CommandIds.Visible,"M2,12 Q6,5 12,5 Q18,5 22,12 Q18,19 12,19 Q6,19 2,12 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12"},
             {IconPaths.Block,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 Z M5.6,5.6 L18.4,18.4"},
             {IconPaths.Reset,"M3,5 V11 H9 M3.4,10 A8.6,8.6 0 1 1 5.1,18"},
+            {IconPaths.StepUp,"M5,15 L12,8 L19,15"}, {IconPaths.StepDown,"M5,9 L12,16 L19,9"},
             {IconPaths.Hidden,"M3,3 L21,21 M5,8 Q3,10 2,12 Q7,19 12,19 Q15,19 17,17 M8,6 Q16,2 22,12 L20,15"},
             {CommandIds.Cursor,"M5,3 L20,13 L13,14 L10,21 Z"},
             {CommandIds.Spotlight,"M3,12 A9,9 0 1 1 16,20 M8,9 L21,15 L15,16 L13,22 Z"},

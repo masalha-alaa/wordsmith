@@ -273,7 +273,7 @@ namespace Wordsmith
             var input = new TextBox {
                 Name = "ClickShapeSize", Text = studio.Prefs.ClickShapeSize.ToString(), Width = DetailsLayout.ShapeSizeFieldWidth,
                 Padding = DetailsLayout.TabPadding, FontSize = AppFonts.SettingLabel, TextAlignment = TextAlignment.Center,
-                Foreground = ThemeColors.Ink, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
+                Foreground = ThemeColors.Ink, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
                 CaretBrush = ThemeColors.Ink, SelectionBrush = ThemeColors.Active
             };
             System.Windows.Automation.AutomationProperties.SetName(input, UiText.ClickShapeSize);
@@ -286,10 +286,27 @@ namespace Wordsmith
                 input.Text = studio.Prefs.ClickShapeSize.ToString();
             };
             input.LostKeyboardFocus += delegate { apply(); };
+            Action<int> step = delegate(int direction) {
+                apply();
+                input.Text = (studio.Prefs.ClickShapeSize + direction).ToString();
+                apply();
+            };
             input.KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter) { apply(); input.SelectAll(); e.Handled = true; }
+                if (e.Key == Key.Up || e.Key == Key.Down) { step(e.Key == Key.Up ? 1 : -1); e.Handled = true; }
             };
-            DockPanel.SetDock(input, Dock.Right); row.Children.Add(input);
+            var arrows = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 1, Width = 22 };
+            foreach (int direction in new[] { 1, -1 }) {
+                var arrow = Theme.Button(Theme.Glyph(direction > 0 ? IconPaths.StepUp : IconPaths.StepDown, ThemeColors.Muted, 12),
+                    direction > 0 ? "Increase click shape size" : "Decrease click shape size", Brushes.Transparent);
+                arrow.Click += delegate { step(direction); };
+                arrows.Children.Add(arrow);
+            }
+            var field = new DockPanel();
+            DockPanel.SetDock(arrows, Dock.Right); field.Children.Add(arrows); field.Children.Add(input);
+            var border = Theme.Box(ThemeColors.Panel, ControlLayout.ButtonRadius, 0);
+            border.BorderBrush = ThemeColors.Edge; border.BorderThickness = ControlLayout.Border; border.Child = field;
+            DockPanel.SetDock(border, Dock.Right); row.Children.Add(border);
             row.Children.Add(Theme.Label(UiText.ClickShapeSize, AppFonts.SettingLabel, ThemeColors.Ink, true));
             body.Children.Add(row);
             Paragraph(string.Format(HelpText.ClickShapeSize, InkSettings.MinimumClickShapeSize, InkSettings.MaximumClickShapeSize));

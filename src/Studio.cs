@@ -289,8 +289,7 @@ namespace Wordsmith
             shapeDialogOpen = true;
             RegisterKeys();
             try {
-                if (MessageBox.Show(Rail, "Delete \"" + shape.Name + "\" from Shapes?", "Delete custom shape",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (new DeleteShapeDialog(Rail, shape.Name).ShowDialog() != true) return;
                 Prefs.CustomShapes.Remove(shape);
                 Prefs.ShortcutOverrides.RemoveAll(o => o.Command == shape.Command);
                 Prefs.DisabledShortcuts.Remove(shape.Command);

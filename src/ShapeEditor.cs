@@ -87,8 +87,9 @@ namespace Wordsmith
         }
         private static Button ActionButton(string text, bool primary)
         {
-            var button = Theme.Button(Theme.Label(text, AppFonts.MenuLabel, primary ? ThemeColors.Mint : ThemeColors.Ink, primary),
-                text, primary ? ThemeColors.Active : Brushes.Transparent);
+            var label = Theme.Label(text, AppFonts.MenuLabel, primary ? ThemeColors.Mint : ThemeColors.Ink, primary);
+            label.TextAlignment = TextAlignment.Center;
+            var button = Theme.Button(label, text, primary ? ThemeColors.Active : Brushes.Transparent);
             button.Padding = DetailsLayout.TabPadding;
             return button;
         }

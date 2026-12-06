@@ -39,6 +39,8 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool GetKeyboardState([Out] byte[] state);
+        [DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] state);
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] private static extern IntPtr SetText(IntPtr handle, int msg, IntPtr w, string text);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
@@ -250,6 +252,10 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
+            Click(FindButton(dialog, "Increase click shape size"));
+            Check(shapeSize.Text == "33" && studio.Prefs.ClickShapeSize == 33, "Size up arrow increases by one pixel");
+            Click(FindButton(dialog, "Decrease click shape size"));
+            Check(shapeSize.Text == "32" && studio.Prefs.ClickShapeSize == 32, "Size down arrow decreases by one pixel");
             shapeSize.Text = "45";
             shapeSize.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.Enter)
                 { RoutedEvent = Keyboard.KeyDownEvent });
@@ -300,6 +306,10 @@ namespace Wordsmith
         {
             var before = studio.Document.Marks.ToArray();
             Click(FindButton(studio.Rail, AppInfo.Name));
+            var items = ((Panel)PopupButton(CommandIds.CreateShape).Parent).Children.Cast<UIElement>().Skip(1)
+                .Select(child => child is Button ? AutomationProperties.GetName(child) : "|");
+            Check(items.SequenceEqual(new[] { CommandIds.CreateShape, "|", "Settings", "Shortcuts", "About", "|", UiText.CloseToolbar }),
+                "Main menu separates creation, settings pages and closing");
             WithShapeEditor(() => Click(PopupButton(CommandIds.CreateShape)), (editor, pad, name) => {
                 var save = FindButton(editor, "Save");
                 Check(!save.IsEnabled && editor.Background == ThemeColors.Blackboard, "New shapes open on a blank blackboard");
@@ -397,12 +407,12 @@ namespace Wordsmith
             foreach (bool confirm in new[] { false, true }) {
                 Click(FindButton(studio.Rail, "Elbow"));
                 var menu = PopupButton("Elbow").ContextMenu;
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-                timer.Tick += delegate {
-                    IntPtr box = FindWindow("#32770", "Delete custom shape");
-                    if (box != IntPtr.Zero) { timer.Stop(); PostMessage(box, 0x0111, new IntPtr(confirm ? 6 : 7), IntPtr.Zero); }
-                };
-                timer.Start(); ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); timer.Stop();
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var prompt = Application.Current.Windows.OfType<DeleteShapeDialog>().Single();
+                    Check(FindText(prompt, "Remove \"Elbow\" from Shapes?"), "Confirmation identifies the shape");
+                    Click(FindButton(prompt, confirm ? "Delete" : "Cancel"));
+                }), DispatcherPriority.ApplicationIdle);
+                ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Check(studio.Prefs.CustomShapes.Count == (confirm ? 4 : 5), confirm ? "Confirming deletes the custom shape" : "Canceling deletion keeps the custom shape");
             }
             Check(studio.Tool == Defaults.ShapeTool && !studio.Bindings.Any(b => b.Command == entry.Command) &&
@@ -422,6 +432,21 @@ namespace Wordsmith
         }
         private static void VerifyEditorTools(ShapeEditor editor, InkCanvas pad)
         {
+            foreach (var tool in ToolPresets.Shapes) {
+                var button = FindButton(editor, tool);
+                Check(((TextBlock)button.Content).TextAlignment == TextAlignment.Center, tool + " label is centered");
+                Click(button);
+                WithShift(() => EditorDrag(editor, pad, new Point(100, 100), new Point(60, 120)));
+                var stroke = pad.Strokes.Single().StylusPoints;
+                if (tool == "Line" || tool == "Arrow") {
+                    var delta = stroke[1].ToPoint() - stroke[0].ToPoint();
+                    Check(Math.Abs(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI - 150) < .01, "Shift angles the editor " + tool + " at 150 degrees");
+                } else {
+                    var xs = stroke.Select(p => p.X); var ys = stroke.Select(p => p.Y);
+                    Check(Math.Abs(xs.Max() - xs.Min() - (ys.Max() - ys.Min())) < .01, "Shift gives the editor " + tool + " equal dimensions");
+                }
+                Click(FindButton(editor, "Undo stroke"));
+            }
             Click(FindButton(editor, "Rectangle"));
             EditorDrag(editor, pad, new Point(40, 50), new Point(200, 170));
             var rect = pad.Strokes.Single().StylusPoints;
@@ -497,6 +522,13 @@ namespace Wordsmith
                 Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0200, 1, 32, 34); Mouse(hwnd, 0x0202, 0, 32, 34);
                 Check(studio.Document.Marks.Last().Points.SequenceEqual(new[] { center, new Point(32, 34) }),
                     "A short " + tool + " drag preserves its endpoints");
+                Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0200, 1, 50, 40);
+                WithShift(delegate {
+                    Mouse(hwnd, 0x0200, 5, 70, 50); Mouse(hwnd, 0x0202, 4, 70, 50);
+                });
+                var delta = studio.Document.Marks.Last().Points.Last() - center;
+                Check(tool == Tool.Line || tool == Tool.Arrow ? Math.Abs(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI - 30) < .001 :
+                    delta == new Vector(40, 40), "Shift pressed during a desktop drag constrains " + tool);
             }
             foreach (Tool tool in new[] { Tool.Pen, Tool.Marker }) {
                 studio.Run(tool.ToString());
@@ -506,6 +538,16 @@ namespace Wordsmith
             studio.Prefs.ClickShapeSize = originalSize;
             studio.Document.Clear();
             studio.Run("Line");
+        }
+        private static void WithShift(Action action)
+        {
+            // Change only this private desktop test thread's input queue.
+            var previous = new byte[256];
+            if (!GetKeyboardState(previous)) throw new Win32Exception();
+            var held = (byte[])previous.Clone();
+            held[0x10] = held[0xA0] = 0x80;
+            if (!SetKeyboardState(held)) throw new Win32Exception();
+            try { action(); } finally { SetKeyboardState(previous); }
         }
         private static void VerifyToolbarChanges(Studio studio)
         {
@@ -912,6 +954,14 @@ namespace Wordsmith
                 var menuPoint = option.PointToScreen(new Point());
                 Check(area.Contains((int)menuPoint.X, (int)menuPoint.Y) && menuPoint.X < origin.X &&
                     VisualTreeHelper.GetDpi(option).DpiScaleX == scale, "Menu opens beside toolbar at monitor DPI");
+                rail.HideFlyout();
+                var alignmentShape = new CustomShape { Id = Guid.NewGuid().ToString("N"), Name = "Custom shape for alignment" };
+                studio.Prefs.CustomShapes.Add(alignmentShape);
+                Click(FindButton(rail, "Line"));
+                var shapePanel = (Border)((Panel)PopupButton(alignmentShape.Name).Parent).Parent;
+                var panelRight = shapePanel.PointToScreen(new Point(shapePanel.ActualWidth, 0)).X;
+                Check(panelRight < origin.X, "The complete Shapes panel clears the toolbar at " + scale * 100 + "% (right edge " + panelRight + ", rail " + origin.X + ")");
+                studio.Prefs.CustomShapes.Remove(alignmentShape);
                 rail.HideFlyout();
                 VerifyHoverSwitch(rail, scale);
                 var dialogOrigin = dialog.PointToScreen(new Point());

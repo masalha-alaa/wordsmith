@@ -41,6 +41,7 @@ namespace Wordsmith
             surface.LostMouseCapture += delegate { if (preview != null || erasing) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; Redraw(); };
             PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; };
+            PreviewKeyDown += ShiftChanged; PreviewKeyUp += ShiftChanged;
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) {
                     if (editor != null) FinishText(false);
@@ -95,6 +96,7 @@ namespace Wordsmith
             if (studio.Tool == Tool.Text) { StartText(pointer); e.Handled = true; return; }
             if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
             else { preview = NewMark(pointer); }
+            if (preview != null && ToolPresets.Shapes.Contains(preview.Tool.ToString())) Focus();
             surface.CaptureMouse();
             Redraw(); e.Handled = true;
         }
@@ -112,7 +114,7 @@ namespace Wordsmith
         {
             Point next = e.GetPosition(surface);
             if (erasing) EraseTo(next);
-            if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(next);
+            if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(DragEndpoint(next));
             pointer = next; pointerInside = true;
             Redraw();
         }
@@ -121,8 +123,19 @@ namespace Wordsmith
             if (preview == null && !erasing) return;
             Point next = e.GetPosition(surface);
             if (erasing) EraseTo(next);
-            if (preview != null) preview.FinishAt(next, studio.Prefs.ClickShapeSize);
+            if (preview != null) preview.FinishAt(DragEndpoint(next), studio.Prefs.ClickShapeSize);
             FinishGesture(); e.Handled = true;
+        }
+        private Point DragEndpoint(Point raw)
+        {
+            return ShapeDrag.Endpoint(preview.Tool, preview.Points[0], raw, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+        }
+        private void ShiftChanged(object sender, KeyEventArgs e)
+        {
+            if ((e.Key == Key.LeftShift || e.Key == Key.RightShift) && preview != null && preview.Points.Count > 1 &&
+                ToolPresets.Shapes.Contains(preview.Tool.ToString())) {
+                preview.Move(DragEndpoint(pointer)); Redraw();
+            }
         }
         internal void FinishGesture()
         {

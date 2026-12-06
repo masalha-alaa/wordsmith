@@ -21,7 +21,7 @@ namespace Wordsmith
             StrokeThickness = 2, Fill = ThemeColors.Active, Visibility = Visibility.Hidden };
         private readonly List<Point> anchors = new List<Point>();
         private Tool tool;
-        private Point start;
+        private Point start, rawPointer;
         private bool drawing, snappedStart;
 
         internal ShapeDrawingPad(StrokeCollection strokes)
@@ -71,11 +71,12 @@ namespace Wordsmith
             anchors.AddRange(Strokes.Where(s => s != exclude).SelectMany(Anchors).Where(frame.Contains).Distinct());
             target.Visibility = Visibility.Hidden;
         }
-        private Point? Nearest(Point point)
+        private Point? Nearest(Point point, bool constrain = false)
         {
             double best = ShapeSettings.SnapDistance * ShapeSettings.SnapDistance;
             Point? hit = null;
             foreach (var anchor in anchors) {
+                if (constrain && (ShapeDrag.Endpoint(tool, start, anchor, true) - anchor).LengthSquared > .000001) continue;
                 double distance = (anchor - point).LengthSquared;
                 if (distance <= best) { best = distance; hit = anchor; }
             }
@@ -84,7 +85,9 @@ namespace Wordsmith
         private Point Guide(Point point, out bool snapped)
         {
             point = new Point(Desktop.Clamp(point.X, 0, Width), Desktop.Clamp(point.Y, 0, Height));
-            var hit = Nearest(point);
+            bool constrain = drawing && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            point = ShapeDrag.Endpoint(tool, start, point, constrain);
+            var hit = Nearest(point, constrain);
             snapped = hit.HasValue;
             target.Visibility = snapped ? Visibility.Visible : Visibility.Hidden;
             if (!snapped) return point;
@@ -97,14 +100,29 @@ namespace Wordsmith
             base.OnPreviewMouseLeftButtonDown(e);
             if (tool == Tool.Pen || (e.StylusDevice != null && e.StylusDevice.Inverted)) return;
             start = Guide(e.GetPosition(this), out snappedStart);
+            Focus(); rawPointer = start;
             drawing = CaptureMouse(); e.Handled = true;
         }
         protected override void OnPreviewMouseMove(MouseEventArgs e)
         {
             base.OnPreviewMouseMove(e);
+            rawPointer = e.GetPosition(this); UpdateGuide();
+        }
+        private void UpdateGuide()
+        {
             bool snapped;
-            Point end = Guide(e.GetPosition(this), out snapped);
+            Point end = Guide(rawPointer, out snapped);
             if (drawing) preview.Points = new PointCollection(PointsFor(end, snapped));
+        }
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            base.OnPreviewKeyDown(e);
+            if (drawing && (e.Key == Key.LeftShift || e.Key == Key.RightShift)) UpdateGuide();
+        }
+        protected override void OnPreviewKeyUp(KeyEventArgs e)
+        {
+            base.OnPreviewKeyUp(e);
+            if (drawing && (e.Key == Key.LeftShift || e.Key == Key.RightShift)) UpdateGuide();
         }
         protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
         {
