@@ -242,8 +242,17 @@ namespace Wordsmith
                 doc.Undo(0); Check(doc.Marks.Count == 1, "Undo restores "+tool);
             }
             var fading = Draw(Tool.Line, new Point(2,2),new Point(20,20),4); fading.CompletedAt = 5; fading.Lifetime = 2;
-            Check(fading.Alpha(5) == 1 && fading.Alpha(6.6) > 0 && fading.Alpha(6.6) < 1 && fading.Alpha(7) == 0, "Fading stroke transitions to full transparency on schedule");
-            studio.Document.Add(fading); studio.Document.Clear(); studio.Document.Undo(8);
+            studio.Document.Add(fading);
+            int alpha = (10 * 120 + 10) * 4 + 3;
+            foreach (double delay in ToolPresets.Lifetimes) {
+                fading.Lifetime = delay;
+                double start = fading.CompletedAt + delay;
+                byte early = InkPixels(studio.Document, start + .25)[alpha];
+                byte late = InkPixels(studio.Document, start + .75)[alpha];
+                Check(InkPixels(studio.Document, start)[alpha] == 255 && 255 > early && early > late && late > 0 &&
+                    InkPixels(studio.Document, start + 1)[alpha] == 0, "Ink fades over one second after the " + delay + " second timer");
+            }
+            studio.Document.Clear(); studio.Document.Undo(fading.CompletedAt + fading.Lifetime + 1);
             Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
             VerifyPartialErase();
             VerifyToolbarChanges(studio);
@@ -287,7 +296,7 @@ namespace Wordsmith
             Check(viewer.VerticalOffset > 0, "Dark scrollbar supports paging");
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
-            dialog.Select("About"); Check(FindText(dialog, "Version 1.0"), "About opens with app information");
+            dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
             dialog.Close();
             VerifyCustomShapes(studio);
             var tray = studio.TrayIcon;
@@ -676,8 +685,83 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 60,65, 65,70);
             Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1].Points[0] == new Point(55,70),
                 "A click without dragging can still select the overlapping drawing");
+            VerifySelectionMenu(studio, hwnd);
+            VerifyIdleFade(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static ContextMenu RightClickOverlay(Studio studio, IntPtr hwnd, int x, int y)
+        {
+            Mouse(hwnd, 0x0200, 0, x, y); Mouse(hwnd, 0x0204, 2, x, y); Mouse(hwnd, 0x0205, 0, x, y);
+            return ((FrameworkElement)((Canvas)studio.Overlay.Content).Children[0]).ContextMenu;
+        }
+        private static void Choose(ContextMenu menu, string label)
+        {
+            Check(menu != null && menu.IsOpen, "The selection menu is open for " + label);
+            var item = menu.Items.Cast<MenuItem>().Single(i => (string)i.Header == label);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false; Pump();
+        }
+        private static void VerifySelectionMenu(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            studio.Run("Clear");
+            var line = Draw(Tool.Line, new Point(20, 30), new Point(80, 30), 8);
+            doc.Add(line);
+            doc.Erase(new Point(50, 20), new Point(50, 40), 5, true); doc.EndErase();
+            var original = doc.Marks.Single();
+            var ellipse = Draw(Tool.Ellipse, new Point(25, 60), new Point(65, 80), 3);
+            ellipse.CompletedAt = studio.Now; ellipse.Lifetime = 20; doc.Add(ellipse);
+            Rect bounds = Rect.Union(original.VisibleBounds, ellipse.VisibleBounds);
+            Check(!RightClickOverlay(studio, hwnd, 50, 45).IsOpen, "Empty selection and clipboard leave the canvas menu closed");
+            DragOnOverlay(hwnd, 5, 5, 95, 90);
+            var menu = RightClickOverlay(studio, hwnd, 50, 45);
+            Check(menu.Items.Count == 2, "Right-clicking the gap in a group offers Copy and Duplicate");
+            Choose(menu, "Copy");
+            Check(doc.Marks.SequenceEqual(new[] { original, ellipse }), "Copy leaves the drawings in place");
+            Choose(RightClickOverlay(studio, hwnd, 50, 45), "Duplicate");
+            Check(doc.Marks.Count == 4 && doc.Marks[2].Points[0] == new Point(28, 38) &&
+                doc.Marks[3].Points[0] == new Point(33, 68), "Duplicate offsets the whole selection in stacking order");
+            Choose(RightClickOverlay(studio, hwnd, 58, 53), "Duplicate");
+            Check(doc.Marks.Count == 6 && doc.Marks[4].Points[0] == new Point(36, 46), "Duplicate selects the new group");
+            studio.Run("Undo"); studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(new[] { original, ellipse }), "Each duplicate is a single undo step");
+            studio.Run("Clear"); studio.Run("Pen");
+            Check(RightClickOverlay(studio, hwnd, 100, 100) == null, "Drawing tools have no selection menu");
+            studio.Run("Select");
+            menu = RightClickOverlay(studio, hwnd, 100, 100);
+            Check(menu.Items.Count == 1, "An empty destination offers Paste alone");
+            Choose(menu, "Paste");
+            Vector delta = new Point(100, 100) - bounds.TopLeft;
+            var pasted = doc.Marks.ToArray();
+            Check(pasted.Length == 2 && pasted[0].Points[0] == original.Points[0] + delta &&
+                pasted[1].Points[0] == ellipse.Points[0] + delta && pasted[1].Lifetime == ellipse.Lifetime &&
+                pasted[1].CompletedAt > ellipse.CompletedAt, "Paste anchors the copied group at the click and restarts its fade timer");
+            Check(pasted[0].Intersects(new EllipseGeometry(new Point(28, 30) + delta, 1, 1)) &&
+                !pasted[0].Intersects(new EllipseGeometry(new Point(50, 30) + delta, 1, 1)), "Paste preserves partially erased ink");
+            studio.Run("Undo"); Check(doc.Marks.Count == 0, "Undo removes the entire paste");
+            studio.Run("Redo"); Check(doc.Marks.SequenceEqual(pasted), "Redo restores the entire paste");
+            Choose(RightClickOverlay(studio, hwnd, 200, 200), "Paste");
+            Check(doc.Marks.Count == 4 && doc.Marks[2].Points[0] == pasted[0].Points[0] + new Vector(100, 100),
+                "The copied group can be pasted again at a new location");
+        }
+        private static void VerifyIdleFade(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Clear"); studio.Run("Fade0"); studio.Run("Line");
+            DragOnOverlay(hwnd, 20, 20, 80, 20);
+            var mark = studio.Document.Marks.Single();
+            studio.Run("FadeOff"); studio.Run("Select");
+            DragOnOverlay(hwnd, 40, 20, 40, 20);
+            var menu = RightClickOverlay(studio, hwnd, 40, 20);
+            Check(menu.IsOpen && mark.Lifetime == 2, "A timed drawing can be selected during its delay");
+            mark.CompletedAt = studio.Now - mark.Lifetime;
+            WaitForUi(Timing.AnimationInterval);
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var line = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>().Single(d => d.Geometry is StreamGeometry);
+            Check(line.Pen.Brush.Opacity > 0 && line.Pen.Brush.Opacity < 1, "The idle overlay repaints an intermediate fade frame");
+            mark.CompletedAt -= InkSettings.FadeSeconds;
+            WaitForUi(Timing.AnimationInterval);
+            Check(studio.Document.Marks.Count == 0 && !menu.IsOpen, "Finishing the fade removes the drawing and dismisses its selection menu");
         }
         private static void WithShift(Action action)
         {

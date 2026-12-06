@@ -128,8 +128,7 @@ namespace Wordsmith
 
     internal static class InkSettings
     {
-        internal const double MaxFadeSeconds = 1.2;
-        internal const double FadeFraction = .4;
+        internal const double FadeSeconds = 1;
         internal const double MinimumArrowLength = .1;
         internal const int MinimumClickShapeSize = 4;
         internal const int MaximumClickShapeSize = 512;
@@ -149,6 +148,7 @@ namespace Wordsmith
         internal const double SpotlightRadius = 24;
         internal const double SelectionHitRadius = 4;
         internal const double SelectionPadding = 3;
+        internal static readonly Vector DuplicateOffset = new Vector(8, 8);
         internal const double MinimumPointerRadius = 1;
         internal const double PointerOuterStroke = 2.5;
         internal const double PointerInnerStroke = 1;
@@ -274,7 +274,7 @@ namespace Wordsmith
 
     internal static class AppInfo
     {
-        internal const string MajorMinorVersion = "1.0";
+        internal const string MajorMinorVersion = "1.1";
         internal const string Name = "Wordsmith";
         internal const string Description = "Windows desktop annotation toolbar";
         internal const string Version = MajorMinorVersion + ".0.0";

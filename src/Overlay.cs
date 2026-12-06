@@ -14,6 +14,7 @@ namespace Wordsmith
         private readonly Canvas layer = new Canvas();
         private readonly Surface surface;
         private readonly InkSelection selection;
+        private readonly ContextMenu selectionMenu = Theme.ContextMenu();
         private readonly DispatcherTimer animation;
         private Mark preview;
         private bool erasing, pointerInside;
@@ -40,6 +41,7 @@ namespace Wordsmith
                 RefreshMode();
             };
             surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
+            surface.ContextMenuOpening += OpenSelectionMenu;
             surface.LostMouseCapture += delegate { if (preview != null || erasing || selection.Active) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; Redraw(); };
             PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; };
@@ -61,8 +63,10 @@ namespace Wordsmith
                     Point position = surface.PointFromScreen(Desktop.Pointer());
                     if (position != pointer) { pointer = position; update = true; }
                 }
-                if (studio.Document.Marks.Any(m => m.Lifetime > 0)) {
-                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(studio.Now) <= 0) > 0) selection.Prune();
+                double now = studio.Now;
+                if (studio.Document.Marks.Any(m => m.Alpha(now) < 1)) {
+                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(now) <= 0) > 0 && selection.Prune())
+                        selectionMenu.IsOpen = false;
                     update = true;
                 }
                 if (update) Redraw();
@@ -89,10 +93,31 @@ namespace Wordsmith
             Desktop.SetPassThrough(this, Passive);
             Cursor = studio.Tool == Tool.Text ? Cursors.IBeam :
                 studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight || studio.Tool == Tool.Select ? Cursors.Arrow : Cursors.Cross;
-            if (studio.Tool != Tool.Select || !studio.Visible) selection.Clear();
+            selectionMenu.IsOpen = false;
+            surface.ContextMenu = studio.Visible && studio.Tool == Tool.Select ? selectionMenu : null;
+            if (surface.ContextMenu == null) selection.Clear();
             else selection.Prune();
             if (studio.Tool == Tool.Spotlight && IsLoaded) pointer = surface.PointFromScreen(Desktop.Pointer());
             Redraw();
+        }
+        private void OpenSelectionMenu(object sender, ContextMenuEventArgs e)
+        {
+            if (surface.ContextMenu == null || selection.Active) { e.Handled = true; return; }
+            var point = e.CursorLeft < 0 ? Mouse.GetPosition(surface) : new Point(e.CursorLeft, e.CursorTop);
+            selectionMenu.Items.Clear();
+            if (selection.Contains(point)) {
+                AddSelectionAction("Copy", selection.Copy);
+                AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
+            }
+            if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
+            if (selectionMenu.Items.Count == 0) e.Handled = true;
+            else studio.Rail.HideFlyout();
+        }
+        private void AddSelectionAction(string label, Action action)
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += delegate { action(); Redraw(); };
+            selectionMenu.Items.Add(item);
         }
         private void Down(object sender, MouseButtonEventArgs e)
         {

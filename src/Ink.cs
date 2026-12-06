@@ -55,8 +55,8 @@ namespace Wordsmith
         public double Alpha(double time)
         {
             if (Lifetime <= 0) return 1;
-            double remaining = Lifetime - (time - CompletedAt);
-            return Math.Max(0, Math.Min(1, remaining / Math.Min(InkSettings.MaxFadeSeconds, Lifetime * InkSettings.FadeFraction)));
+            double fadingFor = time - (CompletedAt + Lifetime);
+            return Math.Max(0, Math.Min(1, 1 - fadingFor / InkSettings.FadeSeconds));
         }
 
         private Geometry Outline()
@@ -198,6 +198,20 @@ namespace Wordsmith
         {
             Record(new List<Mark>(Marks));
             Marks.Add(mark);
+        }
+        public HashSet<Mark> AddCopies(IEnumerable<Mark> originals, Vector offset, double now)
+        {
+            var copies = new List<Mark>();
+            foreach (var original in originals) {
+                var copy = original.Translated(offset);
+                copy.CompletedAt = now;
+                copies.Add(copy);
+            }
+            if (copies.Count > 0) {
+                Record(new List<Mark>(Marks));
+                Marks.AddRange(copies);
+            }
+            return new HashSet<Mark>(copies);
         }
         public void Erase(Point from, Point to, double radius, bool partial = false)
         {

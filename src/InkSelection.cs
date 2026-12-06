@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
@@ -9,6 +10,7 @@ namespace Wordsmith
         private enum Gesture { None, Marquee, Move }
         private readonly InkDocument document;
         private HashSet<Mark> selected = new HashSet<Mark>();
+        private Mark[] copied = new Mark[0];
         private Gesture gesture;
         private Mark clickTarget;
         private Point start, current;
@@ -19,25 +21,47 @@ namespace Wordsmith
         internal bool HasSelection { get { return selected.Count != 0; } }
         internal void Clear() { selected.Clear(); CancelGesture(); }
         internal void CancelGesture() { gesture = Gesture.None; clickTarget = null; }
-        internal void Prune()
+        internal bool Prune()
         {
+            int previousCount = selected.Count;
             selected.IntersectWith(document.Marks);
             if (clickTarget != null && !document.Marks.Contains(clickTarget)) clickTarget = null;
+            return selected.Count != previousCount;
         }
 
-        private Rect HighlightBounds()
+        private static Rect Bounds(IEnumerable<Mark> marks)
         {
             var bounds = Rect.Empty;
-            foreach (var mark in selected) bounds.Union(mark.VisibleBounds);
+            foreach (var mark in marks) bounds.Union(mark.VisibleBounds);
+            return bounds;
+        }
+        private Rect HighlightBounds()
+        {
+            var bounds = Bounds(selected);
             if (!bounds.IsEmpty) bounds.Inflate(InkSettings.SelectionPadding, InkSettings.SelectionPadding);
             return bounds;
+        }
+        internal bool Contains(Point point) { return HighlightBounds().Contains(point); }
+        internal bool CanPaste { get { return copied.Length != 0; } }
+        internal void Copy()
+        {
+            // Completed marks are replaced on edit, so these references keep the copied drawing intact.
+            if (HasSelection) copied = document.Marks.Where(selected.Contains).ToArray();
+        }
+        internal void Duplicate(double now)
+        {
+            selected = document.AddCopies(document.Marks.Where(selected.Contains), InkSettings.DuplicateOffset, now);
+        }
+        internal void Paste(Point point, double now)
+        {
+            if (CanPaste) selected = document.AddCopies(copied, point - Bounds(copied).TopLeft, now);
         }
         internal void Begin(Point point)
         {
             start = current = point;
             var probe = new EllipseGeometry(point, InkSettings.SelectionHitRadius, InkSettings.SelectionHitRadius);
             var hit = document.Marks.FindLast(mark => mark.HitTest(point, probe));
-            if (HighlightBounds().Contains(point)) {
+            if (Contains(point)) {
                 // A drag moves the selection. A plain click can still pick another overlapping mark.
                 clickTarget = hit;
                 gesture = Gesture.Move;

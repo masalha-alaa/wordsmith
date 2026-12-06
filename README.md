@@ -24,9 +24,10 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Saved shapes appear below the divider in **Shapes**. Click to place one at the configured click size, or drag to scale it proportionally. It uses the current ink color and stroke width. Right-click its row to edit or delete it.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
 - With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
-- Choose a fading-ink duration before drawing to make new marks disappear after 2, 5, 10, or 20 seconds. Choose Off for permanent ink.
+- Choose a fading-ink duration before drawing. New marks stay visible for 2, 5, 10, or 20 seconds, then fade out over one second. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
 - In the pointer menu, choose **Select shapes**. Click a drawing to select it, or drag from empty space outside the current highlight to select all drawings fully inside the rectangle. Drag anywhere inside the dashed selection box to move the selection. Undo restores the entire group in one step. The pointer shortcut (default **Ctrl+Shift+2**) cycles through Cursor, Highlighted cursor, and Select shapes.
+- Right-click inside the selection box and choose **Duplicate** to place a copy 8 px down and right. To place it elsewhere, choose **Copy**, then right-click the destination with **Select shapes** active and choose **Paste**. The group's top-left corner lands at the click. Each paste or duplicate selects the new drawings and can be undone in one step.
 - Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Undo restores one eraser action at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
