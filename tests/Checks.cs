@@ -571,6 +571,15 @@ namespace Wordsmith
             EditorDrag(editor, pad, leftMid + new Vector(2, 3), new Point(20, 202));
             Check((pad.Strokes.Last().StylusPoints[0].ToPoint() - leftMid).Length < .01,
                 "Rectangle midpoint anchors survive saving and reopening the ISF drawing");
+            var savedEllipse = saved.Single(s => s.StylusPoints.Count == ShapeSettings.EllipseSegments + 1).StylusPoints;
+            for (int i = 0; i < 4; i++) {
+                Point from = savedEllipse[i * ShapeSettings.EllipseSegments / 8].ToPoint();
+                Point to = savedEllipse[(i + 4) * ShapeSettings.EllipseSegments / 8].ToPoint();
+                EditorDrag(editor, pad, from + new Vector(3, 2), to + new Vector(-2, 3));
+                var diameter = pad.Strokes.Last().StylusPoints;
+                Check((diameter[0].ToPoint() - from).Length < .01 && (diameter[1].ToPoint() - to).Length < .01,
+                    "Both endpoints snap to the reopened ellipse along its " + (i * 45) + " degree diameter");
+            }
             Click(FindButton(editor, "Clear"));
             EditorDrag(editor, pad, new Point(43, 52), new Point(80, 80));
             Check((pad.Strokes[0].StylusPoints[0].ToPoint() - corner).Length > 2, "Clear removes previous snap targets");

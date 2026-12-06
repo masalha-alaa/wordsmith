@@ -56,7 +56,7 @@ namespace Wordsmith
                     yield return corner + (p[i + 1].ToPoint() - corner) / 2;
                 }
             } else if (kind == Tool.Ellipse && p.Count == ShapeSettings.EllipseSegments + 1) {
-                for (int i = 0; i < ShapeSettings.EllipseSegments; i += ShapeSettings.EllipseSegments / 4)
+                for (int i = 0; i < ShapeSettings.EllipseSegments; i += ShapeSettings.EllipseSegments / 8)
                     yield return p[i].ToPoint();
             } else {
                 Point first = p[0].ToPoint(), last = p[kind == Tool.Arrow && p.Count >= 2 ? 1 : p.Count - 1].ToPoint();
