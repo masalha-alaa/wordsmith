@@ -313,6 +313,8 @@ namespace Wordsmith
             WithShapeEditor(() => Click(PopupButton(CommandIds.CreateShape)), (editor, pad, name) => {
                 var save = FindButton(editor, "Save");
                 Check(!save.IsEnabled && editor.Background == ThemeColors.Blackboard, "New shapes open on a blank blackboard");
+                Check(FindText(editor, "Hold Shift to draw circles and squares, or snap lines and arrows to 15\u00B0 steps."),
+                    "The shape editor displays its Shift drawing hint");
                 var workArea = Desktop.WorkArea(studio.Rail.PointToScreen(new Point()));
                 Check((editor.PointToScreen(new Point()) - workArea.TopLeft).Length <= 1 &&
                     (editor.PointToScreen(new Point(editor.ActualWidth, editor.ActualHeight)) - workArea.BottomRight).Length <= 2,

@@ -61,8 +61,12 @@ namespace Wordsmith
             var layers = new Grid(); layers.Children.Add(pad); layers.Children.Add(pad.Guides);
             content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = layers });
             status = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
-            status.Margin = new Thickness(0, 8, 0, 12); status.TextWrapping = TextWrapping.Wrap;
+            status.Margin = new Thickness(0, 8, 0, 0); status.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(status);
+            var shiftHint = Theme.Label("Hold Shift to draw circles and squares, or snap lines and arrows to " +
+                ShapeSettings.AngleStepDegrees + "\u00B0 steps.", AppFonts.SettingDescription, ThemeColors.Muted);
+            shiftHint.Margin = new Thickness(0, 3, 0, 12); shiftHint.TextWrapping = TextWrapping.Wrap;
+            content.Children.Add(shiftHint);
             var actions = new DockPanel(); content.Children.Add(actions);
             var tools = new StackPanel { Orientation = Orientation.Horizontal };
             undo = ActionButton("Undo stroke", false); clear = ActionButton("Clear", false);
