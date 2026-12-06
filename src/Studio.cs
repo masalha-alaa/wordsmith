@@ -291,7 +291,7 @@ namespace Wordsmith
             shapeDialogOpen = true;
             RegisterKeys();
             try {
-                var editor = new ShapeEditor(Rail, Prefs.CustomShapes, shape);
+                var editor = new ShapeEditor(this, shape);
                 if (editor.ShowDialog() == true) {
                     var result = editor.Result;
                     if (shape == null) Prefs.CustomShapes.Add(result);

@@ -20,6 +20,12 @@ namespace Wordsmith
         private readonly Ellipse target = new Ellipse { Width = 12, Height = 12, Stroke = ThemeColors.Mint,
             StrokeThickness = 2, Fill = ThemeColors.Active, Visibility = Visibility.Hidden };
         private readonly List<Point> anchors = new List<Point>();
+        private readonly EdgeGuides edgeGuides = new EdgeGuides();
+        private bool lengthSnapping;
+        internal bool LengthSnapping {
+            get { return lengthSnapping; }
+            set { lengthSnapping = value; if (drawing) UpdateGuide(); }
+        }
         private Tool tool;
         private Point start, rawPointer;
         private bool drawing, snappedStart;
@@ -31,7 +37,7 @@ namespace Wordsmith
             DefaultDrawingAttributes = new DrawingAttributes { Width = ShapeSettings.StrokeWidth, Height = ShapeSettings.StrokeWidth,
                 Color = Colors.White, IgnorePressure = true };
             EditingModeInverted = InkCanvasEditingMode.EraseByStroke;
-            Guides.Children.Add(preview); Guides.Children.Add(target);
+            Guides.Children.Add(preview); Guides.Children.Add(edgeGuides); Guides.Children.Add(target);
             Strokes.StrokesChanged += delegate { RebuildAnchors(); };
             RebuildAnchors();
             SelectTool(Tool.Pen);
@@ -45,10 +51,14 @@ namespace Wordsmith
             UseCustomCursor = next != Tool.Pen;
             Cursor = Cursors.Cross;
         }
-        private static IEnumerable<Point> Anchors(Stroke stroke)
+        internal static Tool StrokeTool(Stroke stroke)
+        {
+            return stroke.ContainsPropertyData(toolTag) ? (Tool)(int)stroke.GetPropertyData(toolTag) : Tool.Pen;
+        }
+        internal static IEnumerable<Point> Anchors(Stroke stroke)
         {
             var p = stroke.StylusPoints;
-            var kind = stroke.ContainsPropertyData(toolTag) ? (Tool)(int)stroke.GetPropertyData(toolTag) : Tool.Pen;
+            var kind = StrokeTool(stroke);
             if (kind == Tool.Rectangle && p.Count == 5) {
                 for (int i = 0; i < 4; i++) {
                     Point corner = p[i].ToPoint();
@@ -90,16 +100,22 @@ namespace Wordsmith
             var hit = Nearest(point, constrain);
             snapped = hit.HasValue;
             target.Visibility = snapped ? Visibility.Visible : Visibility.Hidden;
-            if (!snapped) return point;
-            Canvas.SetLeft(target, hit.Value.X - target.Width / 2);
-            Canvas.SetTop(target, hit.Value.Y - target.Height / 2);
-            return hit.Value;
+            if (snapped) {
+                point = hit.Value;
+                Canvas.SetLeft(target, point.X - target.Width / 2);
+                Canvas.SetTop(target, point.Y - target.Height / 2);
+            }
+            if (drawing && LengthSnapping && (tool == Tool.Line || tool == Tool.Arrow))
+                return edgeGuides.Match(start, point, snapped);
+            edgeGuides.ClearFeedback();
+            return point;
         }
         protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnPreviewMouseLeftButtonDown(e);
             if (tool == Tool.Pen || (e.StylusDevice != null && e.StylusDevice.Inverted)) return;
             start = Guide(e.GetPosition(this), out snappedStart);
+            if (tool == Tool.Line || tool == Tool.Arrow) edgeGuides.Prepare(Strokes, start);
             Focus(); rawPointer = start;
             drawing = CaptureMouse(); e.Handled = true;
         }
@@ -142,11 +158,13 @@ namespace Wordsmith
         {
             base.OnLostMouseCapture(e);
             drawing = false; preview.Points.Clear();
+            edgeGuides.ClearFeedback();
         }
         protected override void OnMouseLeave(MouseEventArgs e)
         {
             base.OnMouseLeave(e);
             target.Visibility = Visibility.Hidden;
+            edgeGuides.ClearFeedback();
         }
         private void CancelDrag()
         {

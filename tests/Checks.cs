@@ -392,6 +392,7 @@ namespace Wordsmith
                 Click(FindButton(editor, "Undo stroke"));
                 Check(!save.IsEnabled, "Undoing the last editor stroke prevents saving an empty shape");
                 VerifyEditorTools(editor, pad);
+                VerifyLengthSnapping(editor, (ShapeDrawingPad)pad);
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
@@ -465,6 +466,8 @@ namespace Wordsmith
             };
             Click(FindButton(studio.Rail, studio.SelectedShape.Name));
             WithShapeEditor(edit, (editor, pad, name) => {
+                Check(((CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeLengthSnapping")).IsChecked == false,
+                    "The editor remembers that length snapping was turned off");
                 Click(FindButton(editor, "Clear")); name.Text = "Unsaved"; Click(FindButton(editor, "Cancel"));
             });
             Check(studio.SelectedShape == entry && entry.OpenDrawing().Count == 1, "Canceling an edit discards drawing and name changes");
@@ -476,6 +479,7 @@ namespace Wordsmith
                 studio.ShortcutHint(entry.Command) == "F19" && mark.CustomOutline == entry.Outline, "Editing preserves shortcut identity and existing ink");
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(!saved.ShapeLengthSnapping, "The length snapping preference survives serialization");
                 Check(saved.CustomShapes.Single().Valid() && saved.CustomShapes[0].Name == "Elbow" &&
                     saved.ShortcutOverrides.Any(o => o.Command == entry.Command && o.Key == Key.F19), "Custom shape drawing, name and shortcut survive serialization");
             }
@@ -502,16 +506,87 @@ namespace Wordsmith
                 !studio.Prefs.ShortcutOverrides.Any(o => o.Command == entry.Command) && mark.Intersects(new EllipseGeometry(placed.TopRight, 2, 2)),
                 "Deleting the active shape releases its binding and preserves placed ink");
         }
+        private static void EditorMouse(ShapeEditor editor, InkCanvas pad, int message, int flags, Point point)
+        {
+            var p = pad.PointToScreen(point) - editor.PointToScreen(new Point());
+            Mouse(new WindowInteropHelper(editor).Handle, message, flags, (int)Math.Round(p.X), (int)Math.Round(p.Y));
+        }
         private static void EditorDrag(ShapeEditor editor, InkCanvas pad, params Point[] points)
         {
-            IntPtr handle = new WindowInteropHelper(editor).Handle;
-            Point origin = editor.PointToScreen(new Point());
-            var pixels = points.Select(p => pad.PointToScreen(p) - origin).ToArray();
-            var start = pixels.First(); var end = pixels.Last();
-            Mouse(handle, 0x0200, 0, (int)Math.Round(start.X), (int)Math.Round(start.Y));
-            Mouse(handle, 0x0201, 1, (int)Math.Round(start.X), (int)Math.Round(start.Y));
-            foreach (var p in pixels.Skip(1)) Mouse(handle, 0x0200, 1, (int)Math.Round(p.X), (int)Math.Round(p.Y));
-            Mouse(handle, 0x0202, 0, (int)Math.Round(end.X), (int)Math.Round(end.Y));
+            EditorMouse(editor, pad, 0x0200, 0, points[0]); EditorMouse(editor, pad, 0x0201, 1, points[0]);
+            foreach (var p in points.Skip(1)) EditorMouse(editor, pad, 0x0200, 1, p);
+            EditorMouse(editor, pad, 0x0202, 0, points.Last());
+        }
+        private static void VerifyLengthSnapping(ShapeEditor editor, ShapeDrawingPad pad)
+        {
+            var checkbox = (CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeLengthSnapping");
+            Check(checkbox.IsChecked == true, "Length snapping and level guides default on");
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(120, 70), new Point(220, 170));
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, new Point(120, 120), new Point(90, 160));
+            var left = pad.Strokes.Last().StylusPoints;
+            double reference = (left[1].ToPoint() - left[0].ToPoint()).Length;
+            checkbox.IsChecked = false;
+            EditorDrag(editor, pad, new Point(35, 310), new Point(90, 310));
+            checkbox.IsChecked = true;
+            var right = new Point(220, 120);
+            var near = new Point(253, 164);
+            var overlay = pad.Guides.Children.OfType<EdgeGuides>().Single();
+            Func<int> guideCount = delegate {
+                var drawing = VisualTreeHelper.GetDrawing(overlay);
+                return drawing == null ? 0 : drawing.Children.Count;
+            };
+            EditorMouse(editor, pad, 0x0200, 0, right); EditorMouse(editor, pad, 0x0201, 1, right);
+            EditorMouse(editor, pad, 0x0200, 1, near);
+            Check(guideCount() == 3, "Equal legs on an ellipse show two ticks and a level-tip guide");
+            EditorMouse(editor, pad, 0x0200, 1, new Point(278, 160));
+            Check(guideCount() == 1, "Level tips show a guide even at different lengths");
+            EditorMouse(editor, pad, 0x0200, 1, new Point(280, 200));
+            Check(guideCount() == 0, "Dragging past the match releases the length snap and guides");
+            EditorMouse(editor, pad, 0x0200, 1, near); EditorMouse(editor, pad, 0x0202, 0, near);
+            var leg = pad.Strokes.Last().StylusPoints;
+            Vector delta = leg[1].ToPoint() - leg[0].ToPoint();
+            Check(Math.Abs(delta.Length - reference) < .01 && Math.Abs(delta.X / delta.Y - .75) < .03 && guideCount() == 0,
+                "The committed leg matches the shared ellipse's leg and keeps the drag direction");
+            Click(FindButton(editor, "Undo stroke"));
+            Click(FindButton(editor, "Arrow"));
+            WithShift(() => EditorDrag(editor, pad, right, new Point(246, 168)));
+            var arrow = pad.Strokes.Last().StylusPoints;
+            delta = arrow[1].ToPoint() - arrow[0].ToPoint();
+            Check(Math.Abs(delta.Length - reference) < .01 && Math.Abs(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI - 60) < .01,
+                "Shift and length snapping constrain both the arrow angle and shaft length");
+            Click(FindButton(editor, "Undo stroke"));
+            checkbox.IsChecked = false;
+            EditorMouse(editor, pad, 0x0200, 0, right + new Vector(2, 1));
+            EditorMouse(editor, pad, 0x0201, 1, right + new Vector(2, 1));
+            EditorMouse(editor, pad, 0x0200, 1, near);
+            Check(guideCount() == 0, "The unchecked option hides the matching ticks and level guide");
+            EditorMouse(editor, pad, 0x0202, 0, near);
+            var free = pad.Strokes.Last().StylusPoints;
+            Check((free[0].ToPoint() - pad.Strokes[0].StylusPoints[0].ToPoint()).Length < .01 &&
+                (free[1].ToPoint() - near).Length < 1.5, "Turning off length guides keeps point snapping and permits a free length");
+            Click(FindButton(editor, "Clear"));
+            checkbox.IsChecked = true;
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(60, 40), new Point(140, 90));
+            var rect = pad.Strokes[0].StylusPoints;
+            Click(FindButton(editor, "Arrow"));
+            EditorDrag(editor, pad, new Point(200, 210), new Point(254, 210));
+            var shaft = pad.Strokes[1].StylusPoints;
+            Check(Math.Abs((shaft[1].ToPoint() - shaft[0].ToPoint()).Length - (rect[2].ToPoint() - rect[1].ToPoint()).Length) < .01,
+                "An arrow shaft can match the length of a rectangle edge");
+            pad.Strokes.RemoveAt(0);
+            var savedArrow = CustomShape.Create(Guid.NewGuid().ToString("N"), "Arrow", pad.Strokes).OpenDrawing();
+            pad.Strokes.Clear(); pad.Strokes.Add(savedArrow);
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, new Point(120, 200), new Point(120, 247));
+            var lastLine = pad.Strokes.Last().StylusPoints;
+            shaft = savedArrow[0].StylusPoints;
+            Check(Math.Abs((lastLine[1].ToPoint() - lastLine[0].ToPoint()).Length - (shaft[1].ToPoint() - shaft[0].ToPoint()).Length) < .01,
+                "A reopened arrow supplies its shaft length as a reference");
+            checkbox.IsChecked = false;
+            Click(FindButton(editor, "Clear"));
         }
         private static void VerifyEditorTools(ShapeEditor editor, InkCanvas pad)
         {

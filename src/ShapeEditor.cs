@@ -19,15 +19,15 @@ namespace Wordsmith
         private readonly CustomShape original;
         internal CustomShape Result { get; private set; }
 
-        internal ShapeEditor(Toolbar owner, List<CustomShape> library, CustomShape original)
+        internal ShapeEditor(Studio studio, CustomShape original)
         {
-            this.library = library; this.original = original;
-            Owner = owner; Title = original == null ? CommandIds.CreateShape : "Edit custom shape";
+            library = studio.Prefs.CustomShapes; this.original = original;
+            Owner = studio.Rail; Title = original == null ? CommandIds.CreateShape : "Edit custom shape";
             Icon = Theme.Logo; FontFamily = AppFonts.Family; FontSize = AppFonts.Body;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.Manual; Topmost = true; ShowInTaskbar = false;
             Background = ThemeColors.Blackboard;
-            var area = Desktop.WorkArea(owner.PointToScreen(new Point()));
+            var area = Desktop.WorkArea(Owner.PointToScreen(new Point()));
             SourceInitialized += delegate { Desktop.Place(this, area.X, area.Y, (int)area.Width, (int)area.Height); };
 
             var content = new StackPanel { Width = ShapeSettings.PadSize + 2 };
@@ -41,7 +41,8 @@ namespace Wordsmith
                 CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active, Padding = DetailsLayout.TabPadding };
             System.Windows.Automation.AutomationProperties.SetName(name, "Shape name");
             nameRow.Children.Add(name); content.Children.Add(nameRow);
-            pad = new ShapeDrawingPad(original == null ? new StrokeCollection() : original.OpenDrawing()) { Name = "DrawingArea" };
+            pad = new ShapeDrawingPad(original == null ? new StrokeCollection() : original.OpenDrawing()) {
+                Name = "DrawingArea", LengthSnapping = studio.Prefs.ShapeLengthSnapping };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = DetailsLayout.ParagraphMargin };
             foreach (var kind in ShapeSettings.EditorTools) {
@@ -60,6 +61,15 @@ namespace Wordsmith
             content.Children.Add(choices);
             var layers = new Grid(); layers.Children.Add(pad); layers.Children.Add(pad.Guides);
             content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = layers });
+            var snap = new CheckBox { Name = "ShapeLengthSnapping", Content = "Snap to equal lengths and show level tips",
+                IsChecked = pad.LengthSnapping, Foreground = ThemeColors.Ink, FontSize = AppFonts.SettingLabel,
+                Margin = new Thickness(0, 9, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            RoutedEventHandler toggleSnap = delegate {
+                pad.LengthSnapping = studio.Prefs.ShapeLengthSnapping = snap.IsChecked == true;
+                studio.SavePreferences();
+            };
+            snap.Checked += toggleSnap; snap.Unchecked += toggleSnap;
+            content.Children.Add(snap);
             status = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
             status.Margin = new Thickness(0, 8, 0, 0); status.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(status);
