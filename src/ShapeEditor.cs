@@ -75,12 +75,14 @@ namespace Wordsmith
             content.Children.Add(status);
             var shiftHint = Theme.Label("Hold Shift to draw circles and squares, or snap lines and arrows to " +
                 ShapeSettings.AngleStepDegrees + "\u00B0 steps.", AppFonts.SettingDescription, ThemeColors.Muted);
-            shiftHint.Margin = new Thickness(0, 3, 0, 12); shiftHint.TextWrapping = TextWrapping.Wrap;
+            shiftHint.Margin = new Thickness(0, 3, 0, 0); shiftHint.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(shiftHint);
+            var moveHint = Theme.Label("Ctrl-drag a shape to move it.", AppFonts.SettingDescription, ThemeColors.Muted);
+            moveHint.Margin = new Thickness(0, 3, 0, 12); content.Children.Add(moveHint);
             var actions = new DockPanel(); content.Children.Add(actions);
             var tools = new StackPanel { Orientation = Orientation.Horizontal };
             undo = ActionButton("Undo stroke", false); clear = ActionButton("Clear", false);
-            undo.Click += delegate { if (pad.Strokes.Count > 0) pad.Strokes.RemoveAt(pad.Strokes.Count - 1); };
+            undo.Click += delegate { pad.UndoStroke(); };
             clear.Click += delegate { pad.Strokes.Clear(); };
             tools.Children.Add(undo); tools.Children.Add(clear); actions.Children.Add(tools);
             var finish = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };

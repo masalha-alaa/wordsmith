@@ -394,6 +394,7 @@ namespace Wordsmith
                 VerifyEditorTools(editor, pad);
                 VerifyLengthSnapping(editor, (ShapeDrawingPad)pad);
                 VerifyShapeSnapping(editor, (ShapeDrawingPad)pad);
+                VerifyEditorMoves(editor, (ShapeDrawingPad)pad);
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
@@ -517,6 +518,79 @@ namespace Wordsmith
             EditorMouse(editor, pad, 0x0200, 0, points[0]); EditorMouse(editor, pad, 0x0201, 1, points[0]);
             foreach (var p in points.Skip(1)) EditorMouse(editor, pad, 0x0200, 1, p);
             EditorMouse(editor, pad, 0x0202, 0, points.Last());
+        }
+        private static void VerifyEditorMoves(ShapeEditor editor, ShapeDrawingPad pad)
+        {
+            var delta = new Vector(24, 16);
+            Action<Point> move = p => WithModifier(0x11, 0xA2, () => EditorDrag(editor, pad, p, p + delta));
+            foreach (var tool in new[] { "Rectangle", "Ellipse", "Line", "Arrow", "Pen" }) {
+                Click(FindButton(editor, tool));
+                EditorDrag(editor, pad, new Point(60, 60), new Point(110, 90), new Point(160, 120));
+                var stroke = pad.Strokes.Single();
+                var before = stroke.StylusPoints;
+                Point first = before[0].ToPoint();
+                Click(FindButton(editor, "Pen"));
+                if (tool != "Rectangle") {
+                    move(new Point(66, 114));
+                    Check(pad.Strokes.Count == 1 && stroke.StylusPoints == before,
+                        "Ctrl-drag misses empty space inside the " + tool + " bounding box");
+                }
+                move(new Point(110, 90));
+                Check(pad.Strokes.Count == 1 && stroke.StylusPoints.Zip(before,
+                    (a,b) => (a.ToPoint() - b.ToPoint() - delta).Length < 1.5).All(match => match),
+                    "Ctrl-drag translates the whole " + tool + " with the Pen tool active");
+                var saved = CustomShape.Create(Guid.NewGuid().ToString("N"), "Moved", pad.Strokes).OpenDrawing().Single();
+                Check(ShapeDrawingPad.StrokeTool(saved) == ShapeDrawingPad.StrokeTool(stroke) &&
+                    (saved.StylusPoints[0].ToPoint() - first - delta).Length < 1.5, tool + " retains its position and tool after saving");
+                Click(FindButton(editor, "Undo stroke"));
+                Check(pad.Strokes.Single() == stroke && stroke.StylusPoints == before, "One Undo restores the " + tool + " position");
+                if (tool == "Rectangle" || tool == "Ellipse" || tool == "Arrow") {
+                    Point edge = tool == "Arrow" ? before[2].ToPoint() : first;
+                    move(edge);
+                    Check((stroke.StylusPoints[0].ToPoint() - first - delta).Length < 1.5, tool + " can be moved by its outline or wing");
+                }
+                Click(FindButton(editor, "Clear"));
+            }
+            Click(FindButton(editor, "Pen"));
+            var tip = new Point(90, 40);
+            EditorDrag(editor, pad, tip, new Point(140, 130), new Point(40, 130), tip);
+            var loop = pad.Strokes.Single();
+            var originalLoop = loop.StylusPoints;
+            var interior = new Point(90, 100);
+            move(interior);
+            Check((loop.StylusPoints[0].ToPoint() - originalLoop[0].ToPoint() - delta).Length < 1.5,
+                "A closed freehand loop can be grabbed inside");
+            WithModifier(0x11, 0xA2, () => EditorDrag(editor, pad, interior + delta, new Point(-50, -50)));
+            var bounds = loop.GetBounds();
+            Vector shift = loop.StylusPoints[0].ToPoint() - originalLoop[0].ToPoint();
+            Check(Math.Abs(bounds.Left) < .01 && Math.Abs(bounds.Top) < .01 &&
+                loop.StylusPoints.Zip(originalLoop, (a,b) => (a.ToPoint() - b.ToPoint() - shift).Length < .01).All(same => same),
+                "Dragging past the frame stops at its edges and preserves the whole loop");
+            Click(FindButton(editor, "Clear"));
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(40, 40), new Point(140, 140));
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(65, 65), new Point(115, 115));
+            var lower = pad.Strokes[0].StylusPoints;
+            var upper = pad.Strokes[1].StylusPoints;
+            move(new Point(90, 90));
+            Check(pad.Strokes[0].StylusPoints == lower && pad.Strokes[1].StylusPoints != upper,
+                "Ctrl-drag grabs the topmost overlapping shape and preserves stacking order");
+            Point anchor = pad.Strokes[1].StylusPoints[0].ToPoint();
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, anchor + new Vector(3, 1), new Point(230, 180));
+            Check((pad.Strokes[2].StylusPoints[0].ToPoint() - anchor).Length < .01, "Drawing snaps to the translated ellipse anchor");
+            Click(FindButton(editor, "Undo stroke")); Click(FindButton(editor, "Undo stroke"));
+            Check(pad.Strokes.Count == 2 && pad.Strokes[1].StylusPoints == upper, "Undo removes a later drawing before reverting the move");
+            WithModifier(0x11, 0xA2, delegate {
+                EditorMouse(editor, pad, 0x0201, 1, new Point(90, 90));
+                EditorMouse(editor, pad, 0x0200, 1, new Point(325, 330));
+                Check(pad.Strokes[1].StylusPoints != upper, "The shape follows the pointer before release");
+                pad.ReleaseMouseCapture();
+                EditorMouse(editor, pad, 0x0202, 0, new Point(325, 330));
+            });
+            Check(pad.Strokes.Count == 2 && pad.Strokes[1].StylusPoints == upper, "Losing capture cancels the move");
+            Click(FindButton(editor, "Clear"));
         }
         private static void VerifyLengthSnapping(ShapeEditor editor, ShapeDrawingPad pad)
         {
@@ -1056,11 +1130,15 @@ namespace Wordsmith
         }
         private static void WithShift(Action action)
         {
+            WithModifier(0x10, 0xA0, action);
+        }
+        private static void WithModifier(int modifier, int side, Action action)
+        {
             // Change only this private desktop test thread's input queue.
             var previous = new byte[256];
             if (!GetKeyboardState(previous)) throw new Win32Exception();
             var held = (byte[])previous.Clone();
-            held[0x10] = held[0xA0] = 0x80;
+            held[modifier] = held[side] = 0x80;
             if (!SetKeyboardState(held)) throw new Win32Exception();
             try { action(); } finally { SetKeyboardState(previous); }
         }
