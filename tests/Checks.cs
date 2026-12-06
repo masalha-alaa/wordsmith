@@ -704,9 +704,87 @@ namespace Wordsmith
             Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1].Points[0] == new Point(55,70),
                 "A click without dragging can still select the overlapping drawing");
             VerifySelectionMenu(studio, hwnd);
+            VerifySelectionHandles(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifySelectionHandles(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Clear");
+            var doc = studio.Document;
+            var rectangle = Draw(Tool.Rectangle, new Point(200, 200), new Point(260, 240), 4);
+            doc.Add(rectangle);
+            doc.Add(Draw(Tool.Line, new Point(280, 220), new Point(320, 220), 4));
+            doc.Erase(new Point(300, 215), new Point(300, 225), 4, true); doc.EndErase();
+            var line = doc.Marks[1];
+            Action selectGroup = delegate { DragOnOverlay(hwnd, 170, 180, 340, 270); };
+            selectGroup();
+            // The ink spans (198,198)..(322,242), with its pivot at (260,220).
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var drawing = (DrawingGroup)VisualTreeHelper.GetDrawing(surface).Children.Last();
+            Check(drawing.Children.OfType<GeometryDrawing>().Count(d => d.Geometry is EllipseGeometry) == 9,
+                "A group selection draws eight resize handles and a rotation control");
+            var samples = new[] { new Point(191,191), new Point(260,191), new Point(329,191), new Point(329,220),
+                new Point(329,249), new Point(260,249), new Point(191,249), new Point(191,220), new Point(260,164) };
+            var cursors = new[] { Cursors.SizeNWSE, Cursors.SizeNS, Cursors.SizeNESW, Cursors.SizeWE,
+                Cursors.SizeNWSE, Cursors.SizeNS, Cursors.SizeNESW, Cursors.SizeWE, Cursors.Hand };
+            for (int i = 0; i < samples.Length; i++) {
+                Mouse(hwnd, 0x0200, 0, (int)samples[i].X, (int)samples[i].Y);
+                Check(studio.Overlay.Cursor == cursors[i], "Selection control uses the matching cursor at " + samples[i]);
+            }
+            DragOnOverlay(hwnd, 329, 220, 391, 243);
+            var resized = doc.Marks.ToArray();
+            var bounds = Rect.Union(resized[0].VisibleBounds, resized[1].VisibleBounds);
+            Check(bounds == new Rect(198, 198, 186, 44), "An edge handle stretches the whole group from the opposite edge on one axis");
+            studio.Run("Undo"); Check(doc.Marks.SequenceEqual(new[] { rectangle, line }), "One undo restores both resized drawings");
+            studio.Run("Redo"); Check(doc.Marks.SequenceEqual(resized), "Redo restores the resized group");
+            studio.Run("Undo"); selectGroup();
+            Mouse(hwnd, 0x0201, 1, 329, 249); Mouse(hwnd, 0x0200, 1, 391, 249);
+            Func<Rect> previewBox = delegate {
+                var group = (DrawingGroup)VisualTreeHelper.GetDrawing(surface).Children.Last();
+                return ((GeometryDrawing)group.Children[0]).Geometry.Bounds;
+            };
+            var source = PresentationSource.FromVisual(studio.Overlay);
+            Rect free = previewBox();
+            WithShift(delegate {
+                studio.Overlay.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.LeftShift)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent }); Pump();
+                Rect proportional = previewBox();
+                Check(proportional.Height > free.Height && proportional.Width < free.Width,
+                    "Pressing Shift updates the resize preview while the pointer is stationary");
+            });
+            studio.Overlay.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.LeftShift)
+                { RoutedEvent = Keyboard.PreviewKeyUpEvent }); Pump();
+            Check(previewBox() == free, "Releasing Shift restores free resizing in the same drag");
+            WithShift(delegate { Mouse(hwnd, 0x0202, 4, 391, 249); });
+            bounds = Rect.Union(doc.Marks[0].VisibleBounds, doc.Marks[1].VisibleBounds);
+            Check(bounds.Width > 124 && (bounds.TopLeft - new Point(198, 198)).Length < .01 &&
+                Math.Abs(bounds.Width / bounds.Height - 124.0 / 44) < .001, "Shift during a corner drag preserves proportions and fixes the opposite corner");
+            studio.Run("Undo"); selectGroup();
+            DragOnOverlay(hwnd, 260, 164, 316, 220);
+            var rotated = doc.Marks.ToArray();
+            var gap = new EllipseGeometry(new Point(260, 260), 1, 1);
+            var ink = new EllipseGeometry(new Point(260, 245), 1, 1);
+            Check((rotated[0].Points[0] - new Point(280, 160)).Length < .01 && (rotated[1].Points[0] - new Point(260, 240)).Length < .01 &&
+                rotated[1].Intersects(ink) && !rotated[1].Intersects(gap), "Rotating a group about its center carries the partial erasure with the ink");
+            var interior = new Point(258, 175);
+            Check(rotated[0].HitTest(interior, new EllipseGeometry(interior, 2, 2)), "The interior of a rotated rectangle stays selectable");
+            DragOnOverlay(hwnd, 260, 289, 260, 320);
+            bounds = Rect.Union(doc.Marks[0].VisibleBounds, doc.Marks[1].VisibleBounds);
+            Check(Math.Abs(bounds.Width - 44) < .01 && Math.Abs(bounds.Height - 155) < .01,
+                "After rotation the same edge handle resizes along the group's rotated axis");
+            studio.Run("Undo");
+            doc.Erase(ink.Center, ink.Center, 2, true); doc.EndErase();
+            Check(!doc.Marks[1].Intersects(ink) && !doc.Marks[1].Intersects(gap), "The partial eraser cuts transformed ink at its screen location");
+            studio.Run("Undo"); studio.Run("Undo"); selectGroup();
+            WithShift(delegate { DragOnOverlay(hwnd, 260, 164, 293, 180); });
+            Check(Math.Abs(doc.Marks[0].Angle - 45) < .01 && Math.Abs(doc.Marks[1].Angle - 45) < .01,
+                "Shift snaps rotation to the nearest 15 degrees");
+            Choose(RightClickOverlay(studio, hwnd, 260, 220), "Duplicate");
+            Check(doc.Marks.Count == 4 && Math.Abs(doc.Marks[2].Angle - 45) < .01 &&
+                (doc.Marks[3].Points[0] - doc.Marks[1].Points[0] - InkSettings.DuplicateOffset).Length < .01,
+                "Duplicating a rotated group preserves its orientation and spacing");
         }
         private static ContextMenu RightClickOverlay(Studio studio, IntPtr hwnd, int x, int y)
         {

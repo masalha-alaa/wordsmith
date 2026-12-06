@@ -1,16 +1,22 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Wordsmith
 {
     internal sealed class InkSelection
     {
-        private enum Gesture { None, Marquee, Move }
+        private enum Gesture { None, Marquee, Move, Resize, Rotate }
         private readonly InkDocument document;
         private HashSet<Mark> selected = new HashSet<Mark>();
         private Mark[] copied = new Mark[0];
+        private double copiedAngle;
+        private SelectionFrame frame, preview;
+        private int handle;
+        private bool rotationBelow;
+        internal Size Viewport { get; set; }
         private Gesture gesture;
         private Mark clickTarget;
         private Point start, current;
@@ -19,46 +25,62 @@ namespace Wordsmith
         internal InkSelection(InkDocument document) { this.document = document; }
         internal bool Active { get { return gesture != Gesture.None; } }
         internal bool HasSelection { get { return selected.Count != 0; } }
-        internal void Clear() { selected.Clear(); CancelGesture(); }
-        internal void CancelGesture() { gesture = Gesture.None; clickTarget = null; }
+        internal void Clear() { selected.Clear(); frame = null; CancelGesture(); }
+        internal void CancelGesture() { gesture = Gesture.None; clickTarget = null; preview = null; }
         internal bool Prune()
         {
             int previousCount = selected.Count;
             selected.IntersectWith(document.Marks);
             if (clickTarget != null && !document.Marks.Contains(clickTarget)) clickTarget = null;
-            return selected.Count != previousCount;
+            if (selected.Count == previousCount) return false;
+            CancelGesture();
+            Reframe(); return true;
         }
 
-        private static Rect Bounds(IEnumerable<Mark> marks)
+        private void Reframe()
         {
-            var bounds = Rect.Empty;
-            foreach (var mark in marks) bounds.Union(mark.VisibleBounds);
-            return bounds;
+            frame = SelectionFrame.Around(selected, selected.Count == 1 ? selected.First().Angle : 0);
         }
-        private Rect HighlightBounds()
+        internal Cursor CursorAt(Point point)
         {
-            var bounds = Bounds(selected);
-            if (!bounds.IsEmpty) bounds.Inflate(InkSettings.SelectionPadding, InkSettings.SelectionPadding);
-            return bounds;
+            if (frame == null) return Cursors.Arrow;
+            if (gesture == Gesture.Resize || gesture == Gesture.Rotate) return frame.CursorFor(handle);
+            if (Active) return Cursors.Arrow;
+            return frame.CursorFor(frame.HitHandle(point, Viewport));
         }
-        internal bool Contains(Point point) { return HighlightBounds().Contains(point); }
+        internal bool Contains(Point point) { return frame != null && frame.Contains(point); }
         internal bool CanPaste { get { return copied.Length != 0; } }
         internal void Copy()
         {
             // Completed marks are replaced on edit, so these references keep the copied drawing intact.
-            if (HasSelection) copied = document.Marks.Where(selected.Contains).ToArray();
+            if (frame == null) return;
+            copied = document.Marks.Where(selected.Contains).ToArray();
+            copiedAngle = frame.Angle;
         }
         internal void Duplicate(double now)
         {
+            if (frame == null) return;
             selected = document.AddCopies(document.Marks.Where(selected.Contains), InkSettings.DuplicateOffset, now);
+            frame = frame.Moved(InkSettings.DuplicateOffset);
         }
         internal void Paste(Point point, double now)
         {
-            if (CanPaste) selected = document.AddCopies(copied, point - Bounds(copied).TopLeft, now);
+            if (!CanPaste) return;
+            var bounds = Rect.Empty;
+            foreach (var mark in copied) bounds.Union(mark.VisibleBounds);
+            selected = document.AddCopies(copied, point - bounds.TopLeft, now);
+            frame = SelectionFrame.Around(selected, copiedAngle);
         }
         internal void Begin(Point point)
         {
+            Prune();
             start = current = point;
+            handle = frame == null ? SelectionFrame.NoHandle : frame.HitHandle(point, Viewport);
+            if (handle != SelectionFrame.NoHandle) {
+                gesture = handle == SelectionFrame.RotationHandle ? Gesture.Rotate : Gesture.Resize;
+                rotationBelow = frame.RotationBelow(Viewport);
+                return;
+            }
             var probe = new EllipseGeometry(point, InkSettings.SelectionHitRadius, InkSettings.SelectionHitRadius);
             var hit = document.Marks.FindLast(mark => mark.HitTest(point, probe));
             if (Contains(point)) {
@@ -66,49 +88,52 @@ namespace Wordsmith
                 clickTarget = hit;
                 gesture = Gesture.Move;
             } else if (hit != null) {
-                selected.Clear(); selected.Add(hit);
+                selected.Clear(); selected.Add(hit); Reframe();
                 gesture = Gesture.Move;
             } else {
-                selected.Clear(); gesture = Gesture.Marquee;
+                selected.Clear(); frame = null; gesture = Gesture.Marquee;
             }
         }
-        internal void Update(Point point)
+        internal void Update(Point point, bool shift)
         {
             current = point;
-            if (gesture != Gesture.Marquee) return;
-            var region = new Rect(start, current);
-            selected.Clear();
-            foreach (var mark in document.Marks)
-                if (region.Contains(mark.VisibleBounds)) selected.Add(mark);
+            if (gesture == Gesture.Marquee) {
+                var region = new Rect(start, current);
+                selected.Clear();
+                foreach (var mark in document.Marks)
+                    if (region.Contains(mark.VisibleBounds)) selected.Add(mark);
+                Reframe();
+            } else if (point == start) preview = null;
+            else if (gesture == Gesture.Move) preview = frame.Moved(point - start);
+            else if (gesture == Gesture.Resize) preview = frame.Resized(handle, point - start, shift);
+            else if (gesture == Gesture.Rotate) preview = frame.Rotated(start, point, shift);
         }
-        internal void Complete(Point point)
+        internal void Complete(Point point, bool shift)
         {
-            Update(point);
-            if (gesture == Gesture.Move && current != start)
-                selected = document.MoveSelected(selected, current - start);
-            else if (gesture == Gesture.Move && clickTarget != null && !selected.Contains(clickTarget)) {
-                selected.Clear(); selected.Add(clickTarget);
+            Update(point, shift);
+            if (preview != null) {
+                Matrix change = frame.TransformTo(preview);
+                if (!change.IsIdentity) selected = document.TransformSelected(selected, change);
+                frame = preview;
+            } else if (gesture == Gesture.Move && clickTarget != null && !selected.Contains(clickTarget)) {
+                selected.Clear(); selected.Add(clickTarget); Reframe();
             }
             CancelGesture();
         }
         internal void Draw(DrawingContext dc, double now)
         {
-            Vector delta = gesture == Gesture.Move ? current - start : new Vector();
-            if (delta.LengthSquared == 0) document.Draw(dc, now);
+            if (preview == null) document.Draw(dc, now);
             else {
-                var translation = new TranslateTransform(delta.X, delta.Y);
+                var transform = new MatrixTransform(frame.TransformTo(preview));
                 foreach (var mark in document.Marks) {
                     bool moving = selected.Contains(mark);
-                    if (moving) dc.PushTransform(translation);
+                    if (moving) dc.PushTransform(transform);
                     mark.Draw(dc, now);
                     if (moving) dc.Pop();
                 }
             }
-            var bounds = HighlightBounds();
-            if (!bounds.IsEmpty) {
-                bounds.Offset(delta);
-                dc.DrawRectangle(null, Border, bounds);
-            }
+            var display = preview ?? frame;
+            if (display != null) display.Draw(dc, gesture == Gesture.Rotate ? rotationBelow : display.RotationBelow(Viewport));
             if (gesture == Gesture.Marquee)
                 dc.DrawRectangle(ThemeColors.SelectionFill, Border, new Rect(start, current));
         }

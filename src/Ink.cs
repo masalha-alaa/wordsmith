@@ -16,8 +16,10 @@ namespace Wordsmith
         public Color Color;
         public Geometry CustomOutline;
         public double Width;
-        public List<Point> Points { get; private set; }
-        public Mark() { Points = new List<Point>(); }
+        // Drawing and erasing use the original ink coordinates. Finished marks can be placed as a unit.
+        private readonly List<Point> points = new List<Point>();
+        private Transform placement = Transform.Identity;
+        public IReadOnlyList<Point> Points { get { return placement.Value.IsIdentity ? points : points.ConvertAll(placement.Transform); } }
         public string Caption;
         public double CompletedAt;
         public double Lifetime;
@@ -29,8 +31,8 @@ namespace Wordsmith
 
         public void Move(Point point)
         {
-            if (Tool == Tool.Pen || Tool == Tool.Marker || Points.Count < 2) Points.Add(point);
-            else Points[1] = point;
+            if (Tool == Tool.Pen || Tool == Tool.Marker || points.Count < 2) points.Add(point);
+            else points[1] = point;
             geometry = null;
             inkArea = null;
             visibleBounds = null;
@@ -38,8 +40,8 @@ namespace Wordsmith
 
         public void FinishAt(Point end, int clickShapeSize)
         {
-            if (end != Points[Points.Count - 1]) { Move(end); return; }
-            if (Points.Count != 1) return;
+            if (end != points[points.Count - 1]) { Move(end); return; }
+            if (points.Count != 1) return;
 
             double half = clickShapeSize / 2.0;
             Vector offset;
@@ -54,7 +56,7 @@ namespace Wordsmith
                 case Tool.Line: case Tool.Arrow: offset = new Vector(half, 0); break;
                 default: return;
             }
-            Points[0] = end - offset;
+            points[0] = end - offset;
             Move(end + offset);
         }
 
@@ -68,14 +70,14 @@ namespace Wordsmith
         private Geometry Outline()
         {
             if (geometry != null) return geometry;
-            Point start = Points[0], end = Points[Points.Count - 1];
+            Point start = points[0], end = points[points.Count - 1];
             filled = false;
             if (Tool == Tool.Text) {
                 var text = new FormattedText(Caption ?? "", System.Globalization.CultureInfo.CurrentUICulture,
                     FlowDirection.LeftToRight, AppFonts.AnnotationFace, FontSize(Width), Brushes.White, AppFonts.GeometryPixelsPerDip);
                 geometry = text.BuildGeometry(start);
                 filled = true;
-            } else if (Points.Count == 1 || (Points.Count == 2 && start == end)) {
+            } else if (points.Count == 1 || (points.Count == 2 && start == end)) {
                 geometry = new EllipseGeometry(start, Width / 2, Width / 2);
                 filled = true;
             } else if (Tool == Tool.Custom) geometry = CustomShape.Place(CustomOutline, start, end);
@@ -85,7 +87,7 @@ namespace Wordsmith
                 var path = new StreamGeometry();
                 using (var ctx = path.Open()) {
                     ctx.BeginFigure(start, false, false);
-                    for (int i = 1; i < Points.Count; i++) ctx.LineTo(Points[i], true, true);
+                    for (int i = 1; i < points.Count; i++) ctx.LineTo(points[i], true, true);
                     if (Tool == Tool.Arrow && (end-start).Length > InkSettings.MinimumArrowLength) {
                         Point left, right;
                         ArrowWings(start, end, Width, out left, out right);
@@ -118,12 +120,14 @@ namespace Wordsmith
         public void Draw(DrawingContext dc, double time)
         {
             double alpha = Alpha(time) * (Tool == Tool.Marker ? InkSettings.HighlighterOpacity : 1);
-            if (alpha <= 0 || Points.Count == 0) return;
+            if (alpha <= 0 || points.Count == 0) return;
             var brush = new SolidColorBrush(Color) { Opacity = alpha };
             Geometry path = Outline();
+            if (!placement.Value.IsIdentity) dc.PushTransform(placement);
             if (eraseClip != null) dc.PushClip(eraseClip);
             dc.DrawGeometry(filled ? brush : null, filled ? null : Stroke(brush), path);
             if (eraseClip != null) dc.Pop();
+            if (!placement.Value.IsIdentity) dc.Pop();
         }
         private Geometry InkArea()
         {
@@ -136,40 +140,52 @@ namespace Wordsmith
         }
         public bool Intersects(Geometry sweep)
         {
-            Geometry path = Outline();
-            var bounds = path.Bounds;
-            bounds.Inflate(Width, Width);
-            if (!bounds.IntersectsWith(sweep.Bounds)) return false;
+            if (!VisibleBounds.IntersectsWith(sweep.Bounds)) return false;
+            sweep = ToLocal(sweep);
             if (eraseClip != null) sweep = Geometry.Combine(sweep, eraseClip, GeometryCombineMode.Intersect, null);
             return InkArea().FillContainsWithDetail(sweep) != IntersectionDetail.Empty;
         }
         public Rect VisibleBounds
         {
             get {
-                if (!visibleBounds.HasValue) visibleBounds = eraseClip == null ? InkArea().Bounds :
-                    Geometry.Combine(InkArea(), eraseClip, GeometryCombineMode.Intersect, null).Bounds;
+                if (!visibleBounds.HasValue) visibleBounds = BoundsUnder(Matrix.Identity);
                 return visibleBounds.Value;
             }
+        }
+        internal Rect BoundsUnder(Matrix worldToFrame)
+        {
+            Geometry visible = eraseClip == null ? InkArea() : Geometry.Combine(InkArea(), eraseClip, GeometryCombineMode.Intersect, null);
+            return Map(visible, placement.Value * worldToFrame).Bounds;
+        }
+        internal double Angle { get { return Math.Atan2(placement.Value.M12, placement.Value.M11) * 180 / Math.PI; } }
+        private static Geometry Map(Geometry geometry, Matrix matrix)
+        {
+            if (matrix.IsIdentity) return geometry;
+            var group = new GeometryGroup { Transform = new MatrixTransform(matrix) };
+            group.Children.Add(geometry);
+            return group;
+        }
+        private Geometry ToLocal(Geometry geometry)
+        {
+            var inverse = placement.Value;
+            inverse.Invert();
+            return Map(geometry, inverse);
         }
         public bool HitTest(Point point, Geometry probe)
         {
             if (!VisibleBounds.IntersectsWith(probe.Bounds)) return false;
-            if ((Tool == Tool.Rectangle || Tool == Tool.Ellipse) && Outline().FillContains(point) &&
-                (eraseClip == null || eraseClip.FillContains(point))) return true;
+            if (Tool == Tool.Rectangle || Tool == Tool.Ellipse) {
+                var local = placement.Inverse.Transform(point);
+                if (Outline().FillContains(local) && (eraseClip == null || eraseClip.FillContains(local))) return true;
+            }
             return Intersects(probe);
         }
-        public Mark Translated(Vector delta)
+        public Mark Transformed(Matrix change)
         {
             var copy = (Mark)MemberwiseClone();
-            copy.Points = Points.Select(p => p + delta).ToList();
-            copy.geometry = copy.inkArea = null; copy.visibleBounds = null;
-            if (eraseClip != null) {
-                var clip = eraseClip.Clone();
-                var matrix = clip.Transform == null ? Matrix.Identity : clip.Transform.Value;
-                matrix.Translate(delta.X, delta.Y);
-                clip.Transform = new MatrixTransform(matrix); clip.Freeze();
-                copy.eraseClip = clip;
-            }
+            copy.placement = new MatrixTransform(placement.Value * change);
+            copy.placement.Freeze();
+            copy.visibleBounds = null;
             return copy;
         }
         public Mark Without(Geometry sweep)
@@ -177,7 +193,7 @@ namespace Wordsmith
             Geometry ink = InkArea();
             var bounds = ink.Bounds;
             bounds.Inflate(1, 1); // Include the original antialiased edges in the first clip.
-            Geometry remaining = Geometry.Combine(eraseClip ?? new RectangleGeometry(bounds), sweep, GeometryCombineMode.Exclude, null);
+            Geometry remaining = Geometry.Combine(eraseClip ?? new RectangleGeometry(bounds), ToLocal(sweep), GeometryCombineMode.Exclude, null);
             if (ink.FillContainsWithDetail(remaining) == IntersectionDetail.Empty) return null;
             remaining.Freeze();
             // Completed marks share their original stroke; each undo snapshot keeps its own clip.
@@ -208,8 +224,10 @@ namespace Wordsmith
         public HashSet<Mark> AddCopies(IEnumerable<Mark> originals, Vector offset, double now)
         {
             var copies = new List<Mark>();
+            var translation = Matrix.Identity;
+            translation.Translate(offset.X, offset.Y);
             foreach (var original in originals) {
-                var copy = original.Translated(offset);
+                var copy = original.Transformed(translation);
                 copy.CompletedAt = now;
                 copies.Add(copy);
             }
@@ -244,20 +262,20 @@ namespace Wordsmith
             Record(new List<Mark>(Marks));
             Marks.Clear();
         }
-        public HashSet<Mark> MoveSelected(HashSet<Mark> selected, Vector delta)
+        public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change)
         {
-            var moved = new HashSet<Mark>();
+            var transformed = new HashSet<Mark>();
             var after = new List<Mark>(Marks);
             for (int i = 0; i < Marks.Count; i++) {
                 if (!selected.Contains(Marks[i])) continue;
-                after[i] = Marks[i].Translated(delta);
-                moved.Add(after[i]);
+                after[i] = Marks[i].Transformed(change);
+                transformed.Add(after[i]);
             }
-            if (moved.Count > 0) {
+            if (transformed.Count > 0) {
                 Record(new List<Mark>(Marks));
                 Marks.Clear(); Marks.AddRange(after);
             }
-            return moved;
+            return transformed;
         }
         public void Undo(double now)
         {

@@ -147,7 +147,7 @@ namespace Wordsmith
         internal const double SpotlightBorder = 1.5;
         internal const double SpotlightRadius = 24;
         internal const double SelectionHitRadius = 4;
-        internal const double SelectionPadding = 3;
+        internal const double SelectionPadding = 7;
         internal static readonly Vector DuplicateOffset = new Vector(8, 8);
         internal const double MinimumPointerRadius = 1;
         internal const double PointerOuterStroke = 2.5;

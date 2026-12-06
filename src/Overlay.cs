@@ -65,8 +65,10 @@ namespace Wordsmith
                 }
                 double now = studio.Now;
                 if (studio.Document.Marks.Any(m => m.Alpha(now) < 1)) {
-                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(now) <= 0) > 0 && selection.Prune())
+                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(now) <= 0) > 0 && selection.Prune()) {
                         selectionMenu.IsOpen = false;
+                        if (studio.Tool == Tool.Select && surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+                    }
                     update = true;
                 }
                 if (update) Redraw();
@@ -84,6 +86,7 @@ namespace Wordsmith
             layer.LayoutTransform = new ScaleTransform(toDip.M11, toDip.M22);
             layer.Width = surface.Width = bounds.Width;
             layer.Height = surface.Height = bounds.Height;
+            selection.Viewport = new Size(bounds.Width, bounds.Height);
         }
         internal void Redraw() { surface.InvalidateVisual(); }
         internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop &&
@@ -146,7 +149,8 @@ namespace Wordsmith
         private void Move(object sender, MouseEventArgs e)
         {
             Point next = e.GetPosition(surface);
-            if (selection.Active) selection.Update(next);
+            if (selection.Active) selection.Update(next, ShiftHeld);
+            if (studio.Tool == Tool.Select) Cursor = selection.CursorAt(next);
             if (erasing) EraseTo(next);
             if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(DragEndpoint(next));
             pointer = next; pointerInside = true;
@@ -156,19 +160,21 @@ namespace Wordsmith
         {
             if (preview == null && !erasing && !selection.Active) return;
             Point next = e.GetPosition(surface);
-            if (selection.Active) selection.Complete(next);
+            if (selection.Active) selection.Complete(next, ShiftHeld);
             if (erasing) EraseTo(next);
             if (preview != null) preview.FinishAt(DragEndpoint(next), studio.Prefs.ClickShapeSize);
             FinishGesture(); e.Handled = true;
         }
+        private static bool ShiftHeld { get { return (Keyboard.Modifiers & ModifierKeys.Shift) != 0; } }
         private Point DragEndpoint(Point raw)
         {
-            return ShapeDrag.Endpoint(preview.Tool, preview.Points[0], raw, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+            return ShapeDrag.Endpoint(preview.Tool, preview.Points[0], raw, ShiftHeld);
         }
         private void ShiftChanged(object sender, KeyEventArgs e)
         {
-            if ((e.Key == Key.LeftShift || e.Key == Key.RightShift) && preview != null && preview.Points.Count > 1 &&
-                ToolPresets.Shapes.Contains(preview.Tool.ToString())) {
+            if (e.Key != Key.LeftShift && e.Key != Key.RightShift) return;
+            if (selection.Active) { selection.Update(pointer, ShiftHeld); Redraw(); }
+            if (preview != null && preview.Points.Count > 1 && ToolPresets.Shapes.Contains(preview.Tool.ToString())) {
                 preview.Move(DragEndpoint(pointer)); Redraw();
             }
         }
