@@ -393,6 +393,7 @@ namespace Wordsmith
                 Check(!save.IsEnabled, "Undoing the last editor stroke prevents saving an empty shape");
                 VerifyEditorTools(editor, pad);
                 VerifyLengthSnapping(editor, (ShapeDrawingPad)pad);
+                VerifyShapeSnapping(editor, (ShapeDrawingPad)pad);
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
@@ -586,6 +587,113 @@ namespace Wordsmith
             Check(Math.Abs((lastLine[1].ToPoint() - lastLine[0].ToPoint()).Length - (shaft[1].ToPoint() - shaft[0].ToPoint()).Length) < .01,
                 "A reopened arrow supplies its shaft length as a reference");
             checkbox.IsChecked = false;
+            Click(FindButton(editor, "Clear"));
+        }
+        private static Rect PointBounds(StylusPointCollection points)
+        {
+            var bounds = Rect.Empty;
+            foreach (var p in points) bounds.Union(p.ToPoint());
+            return bounds;
+        }
+        private static void VerifyShapeSnapping(ShapeEditor editor, ShapeDrawingPad pad)
+        {
+            var checkbox = (CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeLengthSnapping");
+            checkbox.IsChecked = true;
+            var guides = pad.Guides.Children.OfType<ShapeSizeGuides>().Single();
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(28, 38), new Point(116, 104));
+            Rect reference = PointBounds(pad.Strokes[0].StylusPoints);
+            EditorDrag(editor, pad, new Point(188, 180), new Point(271, 242));
+            Rect box = PointBounds(pad.Strokes.Last().StylusPoints);
+            Check(Math.Abs(box.Width - reference.Width) < .01 && Math.Abs(box.Height - reference.Height) < .01,
+                "A separate rectangle snaps to both original dimensions");
+            Click(FindButton(editor, "Undo stroke"));
+            EditorDrag(editor, pad, new Point(188, 180), new Point(271, 214));
+            box = PointBounds(pad.Strokes.Last().StylusPoints);
+            Check(Math.Abs(box.Width - reference.Width) < .01 && Math.Abs(box.Height - 34) < 1.2,
+                "Matching a rectangle's width leaves an unrelated height free");
+            Click(FindButton(editor, "Undo stroke"));
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, reference.BottomRight, reference.BottomRight + new Vector(72, 53));
+            var attached = pad.Strokes.Last().StylusPoints;
+            Rect attachedBounds = PointBounds(attached);
+            Check(attached.Any(p => (p.ToPoint() - reference.BottomRight).Length < .01) &&
+                Math.Abs(attachedBounds.Width - reference.Width) < .01 && Math.Abs(attachedBounds.Height - reference.Height) < .01,
+                "An anchored ellipse preserves its attachment and matches the actual outline dimensions");
+            Click(FindButton(editor, "Undo stroke"));
+            var start = new Point(280, reference.Bottom + 3);
+            var end = new Point(197, reference.Top + 4);
+            EditorMouse(editor, pad, 0x0200, 0, start); EditorMouse(editor, pad, 0x0201, 1, start);
+            EditorMouse(editor, pad, 0x0200, 1, end);
+            var cues = VisualTreeHelper.GetDrawing(guides).Children.OfType<GeometryDrawing>().ToArray();
+            Check(cues.Any(d => d.Pen.DashStyle.Dashes.Count > 0) && cues.Any(d => d.Pen.DashStyle.Dashes.Count == 0),
+                "An ellipse shows distinct size and alignment cues during a reverse drag");
+            Save(Render((FrameworkElement)pad.Parent), "shape-snapping-check.png");
+            EditorMouse(editor, pad, 0x0202, 0, end);
+            var ellipse = pad.Strokes.Last();
+            Rect oval = PointBounds(ellipse.StylusPoints);
+            Check(Math.Abs(oval.Width - reference.Width) < .01 && Math.Abs(oval.Top - reference.Top) < .01 &&
+                Math.Abs(oval.Bottom - reference.Bottom) < .01, "An ellipse matches a rectangle's dimensions and level edges");
+            pad.Strokes.RemoveAt(0);
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(25, 18), new Point(80, oval.Bottom + 4));
+            box = PointBounds(pad.Strokes.Last().StylusPoints);
+            Check(Math.Abs(box.Bottom - oval.Bottom) < .01 && Math.Abs(box.Height - oval.Height) > 10,
+                "A rectangle's bottom snaps to an ellipse's bottom independently of its height");
+            Click(FindButton(editor, "Undo stroke"));
+            EditorDrag(editor, pad, new Point(90, 250), new Point(oval.Left + 3, 250 + oval.Height - 4));
+            box = PointBounds(pad.Strokes.Last().StylusPoints);
+            Check(Math.Abs(box.Right - oval.Left) < .01 && Math.Abs(box.Height - oval.Height) < .01,
+                "A rectangle aligns vertically with an ellipse and independently matches its height");
+            Click(FindButton(editor, "Undo stroke"));
+            foreach (string tool in new[] { "Rectangle", "Ellipse" }) {
+                Click(FindButton(editor, tool));
+                WithShift(() => EditorDrag(editor, pad, new Point(25, 210), new Point(88, 251)));
+                box = PointBounds(pad.Strokes.Last().StylusPoints);
+                Check(Math.Abs(box.Width - oval.Height) < .01 && Math.Abs(box.Height - oval.Height) < .01,
+                    "Shift keeps " + tool + " square while matching one dimension");
+                Click(FindButton(editor, "Undo stroke"));
+            }
+            checkbox.IsChecked = false;
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(30, 180), new Point(120, 240));
+            var rect = PointBounds(pad.Strokes.Last().StylusPoints);
+            Check(Math.Abs(rect.Width - oval.Width) > 1 && Math.Abs(rect.Height - oval.Height) > 3,
+                "Unchecked size snapping leaves nearby dimensions free");
+            var saved = CustomShape.Create(Guid.NewGuid().ToString("N"), "Outline test", pad.Strokes).OpenDrawing();
+            pad.Strokes.Clear(); pad.Strokes.Add(saved);
+            rect = PointBounds(saved[1].StylusPoints);
+            var curve = saved[0].StylusPoints;
+            Point a = curve[5].ToPoint(), b = curve[6].ToPoint();
+            Point between = a + (b - a) / 2;
+            var nearCurve = between + new Vector(3, 1);
+            var nearEdge = new Point(rect.Left + 3, rect.Top + 16);
+            checkbox.IsChecked = true;
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, nearEdge, nearCurve);
+            var line = pad.Strokes.Last().StylusPoints;
+            Check(Math.Abs(line[0].X - rect.Left) < .01 && Math.Abs(line[0].Y - nearEdge.Y) < 1.2 &&
+                (line[1].ToPoint() - between).Length < 1.5 &&
+                Math.Abs(Vector.CrossProduct(line[1].ToPoint() - a, b - a)) / (b - a).Length < .05,
+                "Line endpoints connect between named anchors on both reopened outlines");
+            Click(FindButton(editor, "Undo stroke"));
+            Click(FindButton(editor, "Arrow"));
+            EditorDrag(editor, pad, rect.TopLeft + new Vector(5, 1), curve[0].ToPoint() + new Vector(-1, 5));
+            var arrow = pad.Strokes.Last().StylusPoints;
+            Check((arrow[0].ToPoint() - rect.TopLeft).Length < .01 && (arrow[1].ToPoint() - curve[0].ToPoint()).Length < .01,
+                "Corners and ellipse anchors take precedence over a closer outline projection");
+            Click(FindButton(editor, "Undo stroke"));
+            WithShift(() => EditorDrag(editor, pad, new Point(26, 145), new Point(64, 184)));
+            arrow = pad.Strokes.Last().StylusPoints;
+            Vector shaft = arrow[1].ToPoint() - arrow[0].ToPoint();
+            Check(Math.Abs(arrow[1].Y - rect.Top) < .01 && Math.Abs(shaft.X - shaft.Y) < .01,
+                "A Shift-locked arrow connects at the intersection of its angle and a rectangle edge");
+            Click(FindButton(editor, "Undo stroke"));
+            checkbox.IsChecked = false;
+            EditorDrag(editor, pad, nearEdge, nearCurve);
+            arrow = pad.Strokes.Last().StylusPoints;
+            Check((arrow[0].ToPoint() - nearEdge).Length < 1.2 && (arrow[1].ToPoint() - nearCurve).Length < 1.2,
+                "Turning guides off also disables between-anchor outline connections");
             Click(FindButton(editor, "Clear"));
         }
         private static void VerifyEditorTools(ShapeEditor editor, InkCanvas pad)

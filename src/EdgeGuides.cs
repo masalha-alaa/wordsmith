@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Ink;
 using System.Windows.Media;
@@ -23,34 +22,27 @@ namespace Wordsmith
 
         internal EdgeGuides() { Width = Height = ShapeSettings.PadSize; IsHitTestVisible = false; }
 
-        internal void Prepare(StrokeCollection strokes, Point start)
+        internal void Prepare(StrokeCollection strokes, List<ShapeOutline> outlines, Point start)
         {
             ClearFeedback();
             edges.Clear();
             // A second leg drawn from the same ellipse or rectangle should prefer the first leg.
-            var sharedAnchors = strokes.Where(s => ShapeDrawingPad.StrokeTool(s) == Tool.Ellipse ||
-                    ShapeDrawingPad.StrokeTool(s) == Tool.Rectangle)
-                .Select(s => ShapeDrawingPad.Anchors(s).ToArray())
-                .Where(points => Touches(points, start)).SelectMany(points => points).ToArray();
+            var shared = outlines.FindAll(outline => outline.Nearest(start, .5, null).HasValue);
             foreach (var stroke in strokes) {
                 var kind = ShapeDrawingPad.StrokeTool(stroke);
                 var points = stroke.StylusPoints;
                 if (kind == Tool.Rectangle && points.Count == 5) {
-                    for (int i = 0; i < 4; i++) Add(points[i].ToPoint(), points[i + 1].ToPoint(), start, sharedAnchors);
+                    for (int i = 0; i < 4; i++) Add(points[i].ToPoint(), points[i + 1].ToPoint(), start, shared);
                 } else if ((kind == Tool.Line || kind == Tool.Arrow) && points.Count >= 2)
-                    Add(points[0].ToPoint(), points[1].ToPoint(), start, sharedAnchors);
+                    Add(points[0].ToPoint(), points[1].ToPoint(), start, shared);
             }
         }
-        private static bool Touches(Point[] anchors, Point point)
-        {
-            // Saved ink coordinates can round by a fraction of a pixel.
-            return anchors.Any(anchor => (anchor - point).LengthSquared <= .25);
-        }
-        private void Add(Point a, Point b, Point start, Point[] anchors)
+        private void Add(Point a, Point b, Point start, List<ShapeOutline> shared)
         {
             double length = (b - a).Length;
             if (length == 0) return;
-            bool attachedA = Touches(anchors, a), attachedB = Touches(anchors, b);
+            bool attachedA = shared.Exists(outline => outline.Nearest(a, .5, null).HasValue);
+            bool attachedB = shared.Exists(outline => outline.Nearest(b, .5, null).HasValue);
             bool reverse = attachedA != attachedB ? attachedB : (b - start).LengthSquared < (a - start).LengthSquared;
             edges.Add(new Edge { Base = reverse ? b : a, Tip = reverse ? a : b, Length = length,
                 SharesOutline = attachedA || attachedB });

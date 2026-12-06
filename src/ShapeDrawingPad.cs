@@ -20,14 +20,16 @@ namespace Wordsmith
         private readonly Ellipse target = new Ellipse { Width = 12, Height = 12, Stroke = ThemeColors.Mint,
             StrokeThickness = 2, Fill = ThemeColors.Active, Visibility = Visibility.Hidden };
         private readonly List<Point> anchors = new List<Point>();
+        private readonly List<ShapeOutline> outlines = new List<ShapeOutline>();
+        private readonly ShapeSizeGuides sizeGuides;
         private readonly EdgeGuides edgeGuides = new EdgeGuides();
-        private bool lengthSnapping;
-        internal bool LengthSnapping {
-            get { return lengthSnapping; }
-            set { lengthSnapping = value; if (drawing) UpdateGuide(); }
+        private bool snappingEnabled;
+        internal bool SnappingEnabled {
+            get { return snappingEnabled; }
+            set { snappingEnabled = value; if (drawing || IsMouseOver) UpdateGuide(); else sizeGuides.ClearFeedback(); }
         }
         private Tool tool;
-        private Point start, rawPointer;
+        private Point start, pressedAt, rawPointer;
         private bool drawing, snappedStart;
 
         internal ShapeDrawingPad(StrokeCollection strokes)
@@ -37,7 +39,8 @@ namespace Wordsmith
             DefaultDrawingAttributes = new DrawingAttributes { Width = ShapeSettings.StrokeWidth, Height = ShapeSettings.StrokeWidth,
                 Color = Colors.White, IgnorePressure = true };
             EditingModeInverted = InkCanvasEditingMode.EraseByStroke;
-            Guides.Children.Add(preview); Guides.Children.Add(edgeGuides); Guides.Children.Add(target);
+            sizeGuides = new ShapeSizeGuides(outlines);
+            Guides.Children.Add(preview); Guides.Children.Add(sizeGuides); Guides.Children.Add(edgeGuides); Guides.Children.Add(target);
             Strokes.StrokesChanged += delegate { RebuildAnchors(); };
             RebuildAnchors();
             SelectTool(Tool.Pen);
@@ -55,7 +58,7 @@ namespace Wordsmith
         {
             return stroke.ContainsPropertyData(toolTag) ? (Tool)(int)stroke.GetPropertyData(toolTag) : Tool.Pen;
         }
-        internal static IEnumerable<Point> Anchors(Stroke stroke)
+        private static IEnumerable<Point> Anchors(Stroke stroke)
         {
             var p = stroke.StylusPoints;
             var kind = StrokeTool(stroke);
@@ -78,7 +81,14 @@ namespace Wordsmith
         {
             anchors.Clear();
             var frame = new Rect(0, 0, Width, Height);
-            anchors.AddRange(Strokes.Where(s => s != exclude).SelectMany(Anchors).Where(frame.Contains).Distinct());
+            var strokes = Strokes.Where(s => s != exclude);
+            anchors.AddRange(strokes.SelectMany(Anchors).Where(frame.Contains).Distinct());
+            outlines.Clear();
+            foreach (var stroke in strokes) {
+                Tool kind = StrokeTool(stroke);
+                if (kind == Tool.Rectangle || kind == Tool.Ellipse) outlines.Add(new ShapeOutline(stroke, kind));
+            }
+            sizeGuides.ClearFeedback();
             target.Visibility = Visibility.Hidden;
         }
         private Point? Nearest(Point point, bool constrain = false)
@@ -94,10 +104,24 @@ namespace Wordsmith
         }
         private Point Guide(Point point, out bool snapped)
         {
+            if (drawing && point == pressedAt) {
+                snapped = snappedStart;
+                sizeGuides.ClearFeedback(); edgeGuides.ClearFeedback();
+                target.Visibility = Visibility.Hidden;
+                return start;
+            }
             point = new Point(Desktop.Clamp(point.X, 0, Width), Desktop.Clamp(point.Y, 0, Height));
             bool constrain = drawing && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             point = ShapeDrag.Endpoint(tool, start, point, constrain);
             var hit = Nearest(point, constrain);
+            bool line = tool == Tool.Line || tool == Tool.Arrow;
+            if (!hit.HasValue && SnappingEnabled && line) {
+                double best = ShapeSettings.SnapDistance;
+                foreach (var outline in outlines) {
+                    var candidate = outline.Nearest(point, best, constrain ? (Point?)start : null);
+                    if (candidate.HasValue) { hit = candidate; best = (point - hit.Value).Length; }
+                }
+            }
             snapped = hit.HasValue;
             target.Visibility = snapped ? Visibility.Visible : Visibility.Hidden;
             if (snapped) {
@@ -105,7 +129,10 @@ namespace Wordsmith
                 Canvas.SetLeft(target, point.X - target.Width / 2);
                 Canvas.SetTop(target, point.Y - target.Height / 2);
             }
-            if (drawing && LengthSnapping && (tool == Tool.Line || tool == Tool.Arrow))
+            if (SnappingEnabled && (tool == Tool.Rectangle || tool == Tool.Ellipse))
+                return drawing ? sizeGuides.Match(tool, start, point, snappedStart, snapped, constrain) : sizeGuides.AlignStart(tool, point, snapped);
+            sizeGuides.ClearFeedback();
+            if (drawing && SnappingEnabled && line)
                 return edgeGuides.Match(start, point, snapped);
             edgeGuides.ClearFeedback();
             return point;
@@ -114,9 +141,10 @@ namespace Wordsmith
         {
             base.OnPreviewMouseLeftButtonDown(e);
             if (tool == Tool.Pen || (e.StylusDevice != null && e.StylusDevice.Inverted)) return;
-            start = Guide(e.GetPosition(this), out snappedStart);
-            if (tool == Tool.Line || tool == Tool.Arrow) edgeGuides.Prepare(Strokes, start);
-            Focus(); rawPointer = start;
+            rawPointer = pressedAt = e.GetPosition(this);
+            start = Guide(rawPointer, out snappedStart);
+            if (tool == Tool.Line || tool == Tool.Arrow) edgeGuides.Prepare(Strokes, outlines, start);
+            Focus();
             drawing = CaptureMouse(); e.Handled = true;
         }
         protected override void OnPreviewMouseMove(MouseEventArgs e)
@@ -158,18 +186,19 @@ namespace Wordsmith
         {
             base.OnLostMouseCapture(e);
             drawing = false; preview.Points.Clear();
-            edgeGuides.ClearFeedback();
+            edgeGuides.ClearFeedback(); sizeGuides.ClearFeedback();
         }
         protected override void OnMouseLeave(MouseEventArgs e)
         {
             base.OnMouseLeave(e);
             target.Visibility = Visibility.Hidden;
-            edgeGuides.ClearFeedback();
+            edgeGuides.ClearFeedback(); sizeGuides.ClearFeedback();
         }
         private void CancelDrag()
         {
             if (drawing && IsMouseCaptured) ReleaseMouseCapture();
             drawing = false; preview.Points.Clear();
+            sizeGuides.ClearFeedback(); edgeGuides.ClearFeedback();
         }
         protected override void OnStrokeCollected(InkCanvasStrokeCollectedEventArgs e)
         {
@@ -198,20 +227,12 @@ namespace Wordsmith
         }
         private IEnumerable<Point> EllipsePoints(Point end, bool snappedEnd)
         {
-            // An ordinary drag defines two box corners. A snapped grip instead lies on the
-            // ellipse itself, at the diagonal of its unit circle (1/sqrt(2) on each axis).
-            Vector delta = end - start;
-            double first = snappedStart ? 1 / Math.Sqrt(2) : 1;
-            double last = snappedEnd ? 1 / Math.Sqrt(2) : 1;
-            Vector radius = delta / (first + last);
-            Point center = start + radius * first;
-            if ((snappedStart || snappedEnd) && (delta.X == 0 || delta.Y == 0)) {
-                center = start + delta / 2;
-                radius = new Vector(delta.Length / 2, delta.Length / 2);
-            }
+            Rect box = ShapeDrag.Bounds(Tool.Ellipse, start, end, snappedStart, snappedEnd);
+            var radius = new Vector(box.Width / 2, box.Height / 2);
+            Point center = box.TopLeft + radius;
             for (int i = 0; i <= ShapeSettings.EllipseSegments; i++) {
                 double angle = 2 * Math.PI * (i % ShapeSettings.EllipseSegments) / ShapeSettings.EllipseSegments;
-                yield return new Point(center.X + Math.Abs(radius.X) * Math.Cos(angle), center.Y + Math.Abs(radius.Y) * Math.Sin(angle));
+                yield return new Point(center.X + radius.X * Math.Cos(angle), center.Y + radius.Y * Math.Sin(angle));
             }
         }
     }

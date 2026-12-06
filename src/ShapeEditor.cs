@@ -42,7 +42,7 @@ namespace Wordsmith
             System.Windows.Automation.AutomationProperties.SetName(name, "Shape name");
             nameRow.Children.Add(name); content.Children.Add(nameRow);
             pad = new ShapeDrawingPad(original == null ? new StrokeCollection() : original.OpenDrawing()) {
-                Name = "DrawingArea", LengthSnapping = studio.Prefs.ShapeLengthSnapping };
+                Name = "DrawingArea", SnappingEnabled = studio.Prefs.ShapeLengthSnapping };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = DetailsLayout.ParagraphMargin };
             foreach (var kind in ShapeSettings.EditorTools) {
@@ -61,11 +61,11 @@ namespace Wordsmith
             content.Children.Add(choices);
             var layers = new Grid(); layers.Children.Add(pad); layers.Children.Add(pad.Guides);
             content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = layers });
-            var snap = new CheckBox { Name = "ShapeLengthSnapping", Content = "Snap to equal lengths and show level tips",
-                IsChecked = pad.LengthSnapping, Foreground = ThemeColors.Ink, FontSize = AppFonts.SettingLabel,
+            var snap = new CheckBox { Name = "ShapeLengthSnapping", Content = "Snap to matching sizes and show alignment guides",
+                IsChecked = pad.SnappingEnabled, Foreground = ThemeColors.Ink, FontSize = AppFonts.SettingLabel,
                 Margin = new Thickness(0, 9, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
             RoutedEventHandler toggleSnap = delegate {
-                pad.LengthSnapping = studio.Prefs.ShapeLengthSnapping = snap.IsChecked == true;
+                pad.SnappingEnabled = studio.Prefs.ShapeLengthSnapping = snap.IsChecked == true;
                 studio.SavePreferences();
             };
             snap.Checked += toggleSnap; snap.Unchecked += toggleSnap;
