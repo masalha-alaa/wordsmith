@@ -30,7 +30,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Wordsmith remembers the mode. Undo restores one eraser drag at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
-- Use the menu for Settings, Shortcuts, About, or Close toolbar. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
+- Use the menu for Settings, Shortcuts, About, or Exit. Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
 - Right-click the nib at the top of the toolbar and choose **Hide toolbar** to tuck Wordsmith into the notification area. The toolbar and ink disappear together. Single-click the Wordsmith tray icon to bring them back, or right-click it and select **Exit Wordsmith** to quit.
 
 ## Shortcuts

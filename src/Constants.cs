@@ -397,7 +397,7 @@ namespace Wordsmith
         internal const string Blackboard = "Blackboard";
         internal const string ClearScreen = "Clear screen";
         internal const string TakeScreenshot = "Take screenshot";
-        internal const string CloseToolbar = "Close toolbar";
+        internal const string CloseToolbar = "Exit";
         internal const string CustomColor = "Custom color…";
         internal const string InkColors = "Ink colors";
         internal const string ShowHideInk = "Show / hide ink";
