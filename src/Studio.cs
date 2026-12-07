@@ -223,9 +223,16 @@ namespace Wordsmith
             string title;
             return command != null && UiText.ToolTitles.TryGetValue(command, out title) ? title : command;
         }
+        private static bool IsShapeTool(Tool tool)
+        {
+            return tool == Tool.Custom || ToolPresets.Shapes.Contains(tool.ToString());
+        }
         internal bool Wheel(int delta)
         {
-            if ((Tool != Tool.Pen && Tool != Tool.Marker) || !Visible || capturing) return false;
+            if (!Visible || capturing) return false;
+            bool canResize = Tool == Tool.Pen || Tool == Tool.Marker || IsShapeTool(Tool) ||
+                (Tool == Tool.Eraser && Prefs.PartialErase);
+            if (!canResize) return false;
             int width = wheel.Apply(Prefs.Width, delta);
             if (width != Prefs.Width) { Prefs.Width = width; Overlay.Redraw(); Rail.RefreshPenWidth(); }
             return true;
@@ -281,7 +288,8 @@ namespace Wordsmith
             if (Visible != wasVisible) RegisterKeys();
             Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
-            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.Eraser || tool == Tool.Select))
+            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text ||
+                tool == Tool.Eraser || tool == Tool.Select || IsShapeTool(tool)))
                 Overlay.Activate();
         }
         internal void EditShape(CustomShape shape)

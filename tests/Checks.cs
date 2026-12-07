@@ -146,12 +146,17 @@ namespace Wordsmith
                 "Both eraser modes display their own shortcuts in the side window");
             Click(PopupButton("Partial erase"));
             studio.Run("Pen"); studio.Run("Eraser");
+            Wheel(hwnd, 120);
+            Check(studio.Prefs.Width == 10 && AutomationProperties.GetItemStatus(FindButton(studio.Rail, "Pen size")) == "10 px",
+                "Partial erase wheel input updates the shared size and toolbar badge");
             Mouse(hwnd,0x0201,1,45,10); Mouse(hwnd,0x0200,1,45,55); Mouse(hwnd,0x0202,0,45,55);
             var cut = studio.Document.Marks.Single();
             Check(studio.Prefs.PartialErase && !cut.Intersects(new EllipseGeometry(new Point(45,30),2,2)) &&
                 cut.Intersects(new EllipseGeometry(new Point(60,30),2,2)), "Eraser remembers partial mode and cuts a fast native drag");
             Click(eraserButton); Click(PopupButton("Whole mark"));
             Check(!studio.Prefs.PartialErase && studio.Tool == Tool.Eraser, "Whole mark can be selected again");
+            Wheel(hwnd, -120);
+            Check(studio.Prefs.Width == 10, "Whole mark ignores the wheel");
             // A running copy of Wordsmith or another app may own the default numeric chords.
             Check(studio.ChangeShortcut(CommandIds.EraseWhole, Key.F18, ModifierKeys.None) == null &&
                 studio.ChangeShortcut(CommandIds.ErasePartial, Key.F19, ModifierKeys.None) == null,
@@ -435,9 +440,13 @@ namespace Wordsmith
             Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry, "The registered shortcut selects its custom shape");
             studio.Prefs.Shortcuts = false; studio.RegisterKeys();
             var overlay = new WindowInteropHelper(studio.Overlay).Handle;
+            int originalWidth = studio.Prefs.Width;
+            Wheel(overlay, 120);
             Mouse(overlay, 0x0200, 0, 30, 30); Mouse(overlay, 0x0201, 1, 30, 30); Mouse(overlay, 0x0202, 0, 30, 30);
             var mark = studio.Document.Marks.Last();
-            Check(mark.Tool == Tool.Custom && mark.CustomOutline == entry.Outline, "Overlay click commits the selected custom outline");
+            Check(mark.Tool == Tool.Custom && mark.CustomOutline == entry.Outline && mark.Width == originalWidth + 1,
+                "Overlay click commits the selected custom outline at the wheel-adjusted width");
+            Wheel(overlay, -120);
             var placed = CustomShape.Place(entry.Outline, mark.Points.First(), mark.Points.Last()).Bounds;
             Check(Math.Abs(placed.Width - studio.Prefs.ClickShapeSize) < .01 && Math.Abs(placed.Height / placed.Width - .5) < .01 &&
                 ((placed.TopLeft + (placed.BottomRight - placed.TopLeft) / 2) - new Point(30, 30)).Length < .01 &&
@@ -992,7 +1001,8 @@ namespace Wordsmith
             foreach (Tool tool in new[] { Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse }) {
                 studio.Run(tool.ToString());
                 int before = studio.Document.Marks.Count;
-                Pump();
+                int originalWidth = studio.Prefs.Width;
+                Wheel(hwnd, 120);
                 Mouse(hwnd, 0x0200, 0, 30, 30);
                 Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0202, 0, 30, 30);
                 var mark = studio.Document.Marks.Last();
@@ -1000,6 +1010,8 @@ namespace Wordsmith
                 Check(studio.Document.Marks.Count == before + 1 && mark.Tool == tool &&
                     mark.Points.SequenceEqual(new[] { center - half, center + half }),
                     "A click places a centered " + tool + " at the configured pixel size");
+                Check(mark.Width == originalWidth + 1, tool + " uses the wheel-adjusted stroke width");
+                Wheel(hwnd, -120);
                 studio.Run("Undo"); studio.Run("Redo");
                 Check(studio.Document.Marks.Count == before + 1 && studio.Document.Marks.Last() == mark,
                     "A clicked " + tool + " is one undoable mark");

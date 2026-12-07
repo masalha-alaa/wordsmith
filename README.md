@@ -15,7 +15,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 
 ## Annotate
 
-- With **Pen** or **Highlighter** selected, roll the mouse wheel to change their shared size setting from 1 to 64 px. The toolbar circle grows or shrinks with the setting. Click it for five size presets.
+- With **Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px. The toolbar circle grows or shrinks with the setting. Click it for five size presets.
 - Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. A click places a horizontal line, a right-pointing arrow, a circle, or a square. Change the default of 32 px under **Settings → Ink → Click shape size**.
 - Hold **Shift** during a drag on the desktop or in the custom-shape editor to draw a square or circle, or to angle a line or arrow in 15° steps. Release Shift to resume free sizing and rotation.
