@@ -13,6 +13,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
 using WpfMouse = System.Windows.Input.Mouse;
 
 namespace Wordsmith
@@ -221,7 +223,8 @@ namespace Wordsmith
             Check(Pixel(studio.Compose(paper),30,10)[2] == 23, "Hidden ink is absent from screenshots");
             studio.Run("Visible");
             studio.Run("White"); Check(Pixel(studio.Compose(paper),2,2)[0] == 255, "Whiteboard appears in the capture");
-            VerifyCapture(studio);
+            var currentMonitor = Forms.Screen.FromHandle(new WindowInteropHelper(studio.Rail).Handle);
+            VerifyCapture(() => studio.Run(CommandIds.Camera), currentMonitor.Bounds.Size);
             studio.Run("Black"); Check(Pixel(studio.Compose(paper),2,2)[2] == 18, "Blackboard appears in the capture");
             studio.Run("Black"); Check(studio.Board == Board.Desktop, "Choosing the active board returns to desktop");
             studio.Run("Spotlight"); Check(studio.Overlay.Passive, "Highlighted cursor keeps desktop interaction available");
@@ -1674,7 +1677,7 @@ namespace Wordsmith
             var stroke = studio.Document.Marks.Single();
             Check((stroke.Points.First()-start).Length < 1 && (stroke.Points.Last()-end).Length < 1,
                 "Captured pen drag follows native pixel positions across displays");
-            VerifyCapture(studio, samples);
+            VerifyScreenshotOptions(studio, bounds, samples);
             studio.Run("Undo"); studio.Run("White"); studio.Run("Cursor"); studio.SetColor(originalColor);
             var dialog = new Details(studio, "Settings") { Owner = rail }; dialog.Show(); Pump();
             foreach (var screen in screens) {
@@ -1727,7 +1730,85 @@ namespace Wordsmith
             dialog.Close();
             Desktop.Place(rail, previous.X, previous.Y); Pump(); rail.KeepOnScreen();
         }
-        private static void VerifyCapture(Studio studio, params Point[] redSamples)
+        private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)
+        {
+            var rail = studio.Rail;
+            var monitor = (Forms.Screen.AllScreens.FirstOrDefault(s => !s.Primary) ?? Forms.Screen.PrimaryScreen).Bounds;
+            Desktop.Place(rail, monitor.Left + 40, monitor.Top + 40); Pump();
+            var camera = FindButton(rail, UiText.TakeScreenshot);
+            var monitorCenter = new Point(monitor.Width / 2, monitor.Height / 2);
+            Check(studio.ChangeShortcut(CommandIds.Camera, Key.F17, ModifierKeys.None) == null,
+                "The shared screenshot shortcut can be reassigned");
+            studio.Prefs.Shortcuts = true;
+            studio.RegisterKeys();
+            var railHandle = new WindowInteropHelper(rail).Handle;
+            int shortcutId = Array.FindIndex(studio.Bindings, b => b.Command == CommandIds.Camera) + 1;
+
+            VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
+            VerifyCapture(() => Click(camera), monitor.Size, monitorCenter);
+            VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
+            VerifyCapture(() => Click(PopupButton(UiText.AllMonitors)), desktop.Size, desktopSamples);
+            VerifyScreenshotMenu(camera, UiText.AllMonitors);
+            VerifyCapture(() => SendMessage(railHandle, WindowsApi.HotkeyMessage, new IntPtr(shortcutId),
+                new IntPtr(KeyInterop.VirtualKeyFromKey(Key.F17) << 16)), desktop.Size, desktopSamples);
+
+            const int margin = 24;
+            int left = (int)desktopSamples.Min(p => p.X) - margin;
+            int top = (int)desktopSamples.Min(p => p.Y) - margin;
+            int right = (int)desktopSamples.Max(p => p.X) + margin;
+            int bottom = (int)desktopSamples.Max(p => p.Y) + margin;
+            var area = new Drawing.Rectangle(desktop.Left + left, desktop.Top + top, right - left, bottom - top);
+            VerifyScreenshotMenu(camera, UiText.AllMonitors);
+            VerifyCapture(delegate {
+                rail.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
+                    var selection = Application.Current.Windows.OfType<ScreenshotSelection>().Single();
+                    var handle = new WindowInteropHelper(selection).Handle;
+                    DragOnOverlay(handle, right, bottom, left, top);
+                    if (selection.IsVisible) selection.Close();
+                    Check(selection.Area == area, "A reverse drag selects physical pixels across the desktop");
+                }));
+                Click(PopupButton(UiText.SelectArea));
+            }, area.Size, desktopSamples.Select(p => new Point(p.X - left, p.Y - top)).ToArray());
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(saved.LastScreenshotMode == ScreenshotMode.SelectArea, "The last-used screenshot mode is saved in preferences");
+            }
+
+            VerifyScreenshotMenu(camera, UiText.SelectArea);
+            rail.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
+                var selection = Application.Current.Windows.OfType<ScreenshotSelection>().Single();
+                var handle = new WindowInteropHelper(selection).Handle;
+                DragOnOverlay(handle, left, top, left, top);
+                Check(selection.IsVisible, "A click without a drag keeps area selection open");
+                selection.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(selection), 0, Key.Escape)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                bool cancelled = !selection.IsVisible && selection.Area.IsEmpty;
+                if (selection.IsVisible) selection.Close();
+                Check(cancelled, "Escape cancels the area selection");
+            }));
+            Click(camera);
+            Check(FindWindow("#32770", CaptureSettings.SaveTitle) == IntPtr.Zero && studio.Tool == Tool.Pen,
+                "Cancelling an area selection repeated by the camera returns to the existing tool");
+
+            VerifyScreenshotMenu(camera, UiText.SelectArea);
+            VerifyCapture(() => Click(PopupButton(UiText.CurrentMonitor)), monitor.Size, monitorCenter);
+            VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
+            rail.HideFlyout();
+            studio.Prefs.Shortcuts = false;
+            studio.ResetShortcuts();
+        }
+
+        private static void VerifyScreenshotMenu(Button camera, string selected)
+        {
+            HoverEvent(camera, WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
+            foreach (string mode in new[] { UiText.CurrentMonitor, UiText.AllMonitors, UiText.SelectArea }) {
+                var option = PopupButton(mode);
+                Check(option != null && option.Background == (mode == selected ? ThemeColors.Active : Brushes.Transparent) &&
+                    FindText(option, "F17"), mode + " shows the shared screenshot shortcut and the expected highlight");
+            }
+        }
+        private static void VerifyCapture(Action capture, Drawing.Size size, params Point[] redSamples)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "capture-"+Guid.NewGuid().ToString("N")+".png");
             var frame = new DispatcherFrame();
@@ -1758,7 +1839,7 @@ namespace Wordsmith
                     frame.Continue = false;
                 }
             };
-            timer.Start(); studio.Rail.Dispatcher.BeginInvoke(new Action(delegate { studio.Run("Camera"); }));
+            timer.Start(); Dispatcher.CurrentDispatcher.BeginInvoke(capture);
             Dispatcher.PushFrame(frame); timer.Stop();
             Check(File.Exists(path), "Camera saves a board PNG through the Windows file dialog");
             using (var stream = File.OpenRead(path)) {
@@ -1768,8 +1849,8 @@ namespace Wordsmith
                     byte[] ink = Pixel(image, (int)p.X, (int)p.Y);
                     Check(ink[2] == 255 && ink[1] < 32, "Saved PNG contains ink at the monitor's native pixel position");
                 }
-                Check(Pixel(image,2,2)[0] == 255 && image.PixelWidth == System.Windows.Forms.SystemInformation.VirtualScreen.Width,
-                    "Saved screenshot contains the board at native desktop resolution");
+                Check(Pixel(image, 2, 2)[0] == 255 && image.PixelWidth == size.Width && image.PixelHeight == size.Height,
+                    "Saved screenshot contains the requested board area at native resolution");
             }
             File.Delete(path);
         }

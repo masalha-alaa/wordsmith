@@ -295,6 +295,7 @@ namespace Wordsmith
         internal const string TimestampFormat = "yyyy-MM-dd HH-mm-ss";
         internal const string NamePrefix = AppInfo.Name + " ";
         internal const string ErrorTitle = AppInfo.Name + " screenshot";
+        internal const string SelectAreaHint = "Drag to select an area. Press Esc to cancel.";
     }
 
     internal static class CommandIds
@@ -327,6 +328,9 @@ namespace Wordsmith
         internal const string White = "White";
         internal const string Black = "Black";
         internal const string Camera = "Camera";
+        internal const string CameraAll = "CameraAll";
+        internal const string CameraMonitor = "CameraMonitor";
+        internal const string CameraArea = "CameraArea";
         internal const string Menu = "Menu";
         internal const string Palette = "Palette";
         internal const string Fade = "Fade";
@@ -397,6 +401,9 @@ namespace Wordsmith
         internal const string Blackboard = "Blackboard";
         internal const string ClearScreen = "Clear screen";
         internal const string TakeScreenshot = "Take screenshot";
+        internal const string AllMonitors = "All monitors";
+        internal const string CurrentMonitor = "Current monitor";
+        internal const string SelectArea = "Select an area";
         internal const string CloseToolbar = "Exit";
         internal const string CustomColor = "Custom color…";
         internal const string InkColors = "Ink colors";

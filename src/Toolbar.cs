@@ -197,7 +197,7 @@ namespace Wordsmith
         private static bool OpensOnHover(string id)
         {
             return id == CommandIds.Pointer || id == CommandIds.Fade || id == CommandIds.Draw || id == CommandIds.Shape
-                || id == CommandIds.Size || id == CommandIds.Board || id == CommandIds.Eraser;
+                || id == CommandIds.Size || id == CommandIds.Board || id == CommandIds.Eraser || id == CommandIds.Camera;
         }
         private static bool Group(string id)
         {
@@ -227,6 +227,10 @@ namespace Wordsmith
                 if (pending == null) dismiss.Start();
             };
             b.Click += delegate {
+                if (id == CommandIds.Camera) {
+                    studio.Run(CommandIds.Camera);
+                    return;
+                }
                 bool close = opened == id && flyout.IsOpen;
                 if (id != CommandIds.Menu && id != CommandIds.Palette && id != CommandIds.Size)
                     studio.Run(Command(id));
@@ -414,6 +418,13 @@ namespace Wordsmith
                     Option(stack, UiText.PartialErase, CommandIds.ErasePartial, studio.Prefs.PartialErase);
                     break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
+                case CommandIds.Camera:
+                    string shortcut = studio.ShortcutHint(CommandIds.Camera);
+                    var mode = studio.Prefs.LastScreenshotMode;
+                    Option(stack, UiText.CurrentMonitor, CommandIds.CameraMonitor, mode == ScreenshotMode.CurrentMonitor, shortcut);
+                    Option(stack, UiText.AllMonitors, CommandIds.CameraAll, mode == ScreenshotMode.AllMonitors, shortcut);
+                    Option(stack, UiText.SelectArea, CommandIds.CameraArea, mode == ScreenshotMode.SelectArea, shortcut);
+                    break;
                 case CommandIds.Menu:
                     var create = Option(stack, CommandIds.CreateShape, CommandIds.CreateShape, false);
                     create.IsEnabled = studio.Prefs.CustomShapes.Count < ShapeSettings.Capacity;

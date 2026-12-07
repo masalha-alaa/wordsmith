@@ -35,7 +35,8 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Right-click inside the selection box and choose **Duplicate** to place a copy 8 px down and right. To place it elsewhere, choose **Copy**, then right-click the destination with **Select shapes** active and choose **Paste**. The group's top-left corner lands at the click. Each paste or duplicate selects the new drawings and can be undone in one step.
 - Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Undo restores one eraser action at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
-- Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker. The camera captures the desktop and visible annotations as a PNG. Settings can also enable copying the capture to the clipboard.
+- Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker.
+- Click **Take screenshot** to capture the monitor containing the toolbar by default. Hover over the camera to choose **Current monitor**, **All monitors**, or **Select an area**. The menu highlights the last-used mode, and clicking the camera or pressing **Ctrl+Shift+Print Screen** repeats it. For an area capture, drag to select a region or press **Esc** to cancel. Screenshots include visible annotations and can be saved as PNG files. Settings can also copy captures to the clipboard.
 - Use the menu for Settings, Shortcuts, About, or Exit.
 - Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.
 - Right-click the nib at the top of the toolbar and choose **Hide toolbar** to tuck Wordsmith into the notification area. The toolbar and ink disappear together. Single-click the Wordsmith tray icon to bring them back, or right-click it and select **Exit Wordsmith** to quit.
@@ -58,7 +59,7 @@ Click the block icon beside a shortcut to disable it. Click it again to enable t
 | Ctrl+Shift+F / T         | Fading ink / Text                  |
 | Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |
 | Ctrl+Shift+W / B         | Whiteboard / Blackboard            |
-| Ctrl+Shift+Print Screen  | Take screenshot                    |
+| Ctrl+Shift+Print Screen  | Take screenshot in last-used mode  |
 | Alt+Shift+1 through 4    | Quick colors                       |
 
 When ink is hidden, only the show/hide shortcut stays active. Turning off **Global shortcuts** releases that shortcut too. Unavailable global shortcuts appear in red in **Shortcuts**. Hover over one to see the reason it's unavailable.

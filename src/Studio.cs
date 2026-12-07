@@ -280,7 +280,10 @@ namespace Wordsmith
                 case CommandIds.White: case CommandIds.Black:
                     Board target = command == CommandIds.White ? Board.White : Board.Black;
                     Board = Board == target ? Board.Desktop : target; Visible = true; break;
-                case CommandIds.Camera: Capture(); return;
+                case CommandIds.Camera: Capture(Prefs.LastScreenshotMode); return;
+                case CommandIds.CameraAll: Capture(ScreenshotMode.AllMonitors); return;
+                case CommandIds.CameraMonitor: Capture(ScreenshotMode.CurrentMonitor); return;
+                case CommandIds.CameraArea: Capture(ScreenshotMode.SelectArea); return;
                 case CommandIds.CreateShape: EditShape(null); return;
                 case CommandIds.Shortcuts: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
                 case CommandIds.Close: Close(); return;
@@ -381,22 +384,52 @@ namespace Wordsmith
                 } finally { bmp.UnlockBits(data); }
             }
         }
-        internal BitmapSource Compose(BitmapSource desktop)
+        internal BitmapSource Compose(BitmapSource desktop, Drawing.Rectangle? area = null)
         {
-            int width = desktop == null ? Forms.SystemInformation.VirtualScreen.Width : desktop.PixelWidth;
-            int height = desktop == null ? Forms.SystemInformation.VirtualScreen.Height : desktop.PixelHeight;
+            var screen = Forms.SystemInformation.VirtualScreen;
+            var bounds = area ?? screen;
+            int width = desktop == null ? bounds.Width : desktop.PixelWidth;
+            int height = desktop == null ? bounds.Height : desktop.PixelHeight;
             var visual = new DrawingVisual();
             using (var dc = visual.RenderOpen()) {
-                if (desktop != null) dc.DrawImage(desktop, new Rect(0,0,width,height));
+                if (desktop != null) dc.DrawImage(desktop, new Rect(0, 0, width, height));
+                dc.PushTransform(new TranslateTransform(screen.Left - bounds.Left, screen.Top - bounds.Top));
                 Overlay.Paint(dc, false);
+                dc.Pop();
             }
             var result = new RenderTargetBitmap(width, height, WindowsApi.DipsPerInch, WindowsApi.DipsPerInch, PixelFormats.Pbgra32);
             result.Render(visual); result.Freeze(); return result;
         }
-        private async void Capture()
+        private Forms.Screen ToolbarScreen
+        {
+            get { return Forms.Screen.FromHandle(new WindowInteropHelper(Rail).Handle); }
+        }
+        private async void Capture(ScreenshotMode mode)
         {
             capturing = true; Rail.HideFlyout();
             try {
+                if (Prefs.LastScreenshotMode != mode) {
+                    Prefs.LastScreenshotMode = mode;
+                    SavePreferences();
+                }
+
+                var desktopBounds = Forms.SystemInformation.VirtualScreen;
+                Drawing.Rectangle area;
+                switch (mode) {
+                    case ScreenshotMode.AllMonitors:
+                        area = desktopBounds;
+                        break;
+                    case ScreenshotMode.SelectArea:
+                        var selection = new ScreenshotSelection(desktopBounds, ToolbarScreen.Bounds) { Owner = Rail };
+                        if (selection.ShowDialog() != true) return;
+                        area = selection.Area;
+                        break;
+                    default:
+                        area = ToolbarScreen.Bounds;
+                        break;
+                }
+                var bounds = Drawing.Rectangle.Intersect(area, Forms.SystemInformation.VirtualScreen);
+                if (bounds.Width <= 0 || bounds.Height <= 0) return;
                 BitmapSource desktop = null;
                 if (!Visible || Board == Board.Desktop) {
                     try {
@@ -405,10 +438,10 @@ namespace Wordsmith
                         await Rail.Dispatcher.InvokeAsync(delegate {}, DispatcherPriority.ApplicationIdle);
                         await System.Threading.Tasks.Task.Delay(Timing.CaptureDelayMilliseconds);
                         Desktop.DwmFlush();
-                        desktop = DesktopPixels(Forms.SystemInformation.VirtualScreen);
+                        desktop = DesktopPixels(bounds);
                     } finally { Overlay.Opacity = 1; Rail.Opacity = 1; if (details != null) details.Opacity = 1; }
                 }
-                var result = Compose(desktop);
+                var result = Compose(desktop, bounds);
                 if (Prefs.CopyCapture) {
                     try { Clipboard.SetImage(result); }
                     catch (System.Runtime.InteropServices.ExternalException) {

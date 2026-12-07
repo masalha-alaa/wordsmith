@@ -14,6 +14,8 @@ namespace Wordsmith
         public ModifierKeys Modifiers;
     }
 
+    public enum ScreenshotMode { CurrentMonitor, AllMonitors, SelectArea }
+
     public sealed class Preferences
     {
         public int Width = Defaults.PenWidth;
@@ -33,6 +35,7 @@ namespace Wordsmith
         public bool Shortcuts = Defaults.ShortcutsEnabled;
         public bool Tooltips = Defaults.TooltipsEnabled;
         public bool CopyCapture = Defaults.CopyCapture;
+        public ScreenshotMode LastScreenshotMode = ScreenshotMode.CurrentMonitor;
         public double RailLeft = double.NaN, RailTop = double.NaN;
         internal string StoragePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name, AppInfo.PreferencesFile);
         internal static Preferences Load()
