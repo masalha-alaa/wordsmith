@@ -35,6 +35,7 @@ namespace Wordsmith
         public bool Shortcuts = Defaults.ShortcutsEnabled;
         public bool Tooltips = Defaults.TooltipsEnabled;
         public bool CopyCapture = Defaults.CopyCapture;
+        public bool IncludeCaptureBackground = true;
         public ScreenshotMode LastScreenshotMode = ScreenshotMode.CurrentMonitor;
         public double RailLeft = double.NaN, RailTop = double.NaN;
         internal string StoragePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name, AppInfo.PreferencesFile);

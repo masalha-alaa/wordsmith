@@ -419,6 +419,15 @@ namespace Wordsmith
                     break;
                 case CommandIds.Board: Options(stack, ToolPresets.Surfaces); break;
                 case CommandIds.Camera:
+                    var background = Theme.MenuCheckBox(UiText.IncludeBackground, studio.Prefs.IncludeCaptureBackground);
+                    RoutedEventHandler toggleBackground = delegate {
+                        studio.Prefs.IncludeCaptureBackground = background.IsChecked == true;
+                        studio.SavePreferences();
+                    };
+                    background.Checked += toggleBackground;
+                    background.Unchecked += toggleBackground;
+                    stack.Children.Add(background);
+
                     string shortcut = studio.ShortcutHint(CommandIds.Camera);
                     var mode = studio.Prefs.LastScreenshotMode;
                     Option(stack, UiText.CurrentMonitor, CommandIds.CameraMonitor, mode == ScreenshotMode.CurrentMonitor, shortcut);

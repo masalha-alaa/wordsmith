@@ -270,6 +270,12 @@ namespace Wordsmith
         internal const double BorderWidth = 1;
         internal static readonly Thickness Border = new Thickness(BorderWidth);
         internal const string ButtonFrame = "Frame";
+        internal const double CheckBoxSize = 15;
+        internal const double CheckBoxRadius = 3;
+        internal const double CheckBoxGlyphSize = 9;
+        internal static readonly Thickness CheckBoxLabelMargin = new Thickness(5, 0, 0, 0);
+        internal const string CheckBoxIndicator = "Indicator";
+        internal const string CheckBoxMark = "CheckMark";
     }
 
     internal static class AppInfo
@@ -289,6 +295,7 @@ namespace Wordsmith
     internal static class CaptureSettings
     {
         internal const string ClipboardBusy = "The clipboard is busy. You can still save the PNG.";
+        internal const string ClipboardPngFormat = "PNG";
         internal const string SaveTitle = "Save annotated screenshot";
         internal const string FileFilter = "PNG image (*.png)|*.png";
         internal const string Extension = ".png";
@@ -401,6 +408,7 @@ namespace Wordsmith
         internal const string Blackboard = "Blackboard";
         internal const string ClearScreen = "Clear screen";
         internal const string TakeScreenshot = "Take screenshot";
+        internal const string IncludeBackground = "Include background";
         internal const string AllMonitors = "All monitors";
         internal const string CurrentMonitor = "Current monitor";
         internal const string SelectArea = "Select an area";

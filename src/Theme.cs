@@ -66,6 +66,72 @@ namespace Wordsmith
             canvas.Children.Add(path);
             return new Viewbox { Width = size, Height = size, Child = canvas, IsHitTestVisible = false };
         }
+        internal static CheckBox MenuCheckBox(string label, bool isChecked)
+        {
+            var checkbox = new CheckBox {
+                Content = label, IsChecked = isChecked, Foreground = ThemeColors.Ink,
+                FontFamily = AppFonts.Family, FontSize = AppFonts.MenuLabel, Cursor = System.Windows.Input.Cursors.Hand,
+                Height = ToolbarLayout.OptionHeight, Padding = ToolbarLayout.OptionMargin, FocusVisualStyle = null
+            };
+            System.Windows.Automation.AutomationProperties.SetName(checkbox, label);
+
+            var frame = new FrameworkElementFactory(typeof(Border), ControlLayout.ButtonFrame);
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(ControlLayout.ButtonRadius));
+            frame.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderThicknessProperty, ControlLayout.Border);
+            frame.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+
+            var row = new FrameworkElementFactory(typeof(StackPanel));
+            row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            row.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            frame.AppendChild(row);
+
+            var box = new FrameworkElementFactory(typeof(Border), ControlLayout.CheckBoxIndicator);
+            box.SetValue(FrameworkElement.WidthProperty, ControlLayout.CheckBoxSize);
+            box.SetValue(FrameworkElement.HeightProperty, ControlLayout.CheckBoxSize);
+            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(ControlLayout.CheckBoxRadius));
+            box.SetValue(Border.BackgroundProperty, ThemeColors.Surface);
+            box.SetValue(Border.BorderBrushProperty, ThemeColors.Muted);
+            box.SetValue(Border.BorderThicknessProperty, ControlLayout.Border);
+            box.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+            row.AppendChild(box);
+
+            var mark = new FrameworkElementFactory(typeof(Path), ControlLayout.CheckBoxMark);
+            mark.SetValue(Path.DataProperty, Geometry.Parse(IconPaths.ByName[IconPaths.Check]));
+            mark.SetValue(Shape.StretchProperty, Stretch.Uniform);
+            mark.SetValue(Shape.StrokeProperty, ThemeColors.Mint);
+            mark.SetValue(Shape.StrokeThicknessProperty, ControlLayout.GlyphStroke);
+            mark.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
+            mark.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
+            mark.SetValue(Shape.StrokeLineJoinProperty, PenLineJoin.Round);
+            mark.SetValue(FrameworkElement.WidthProperty, ControlLayout.CheckBoxGlyphSize);
+            mark.SetValue(FrameworkElement.HeightProperty, ControlLayout.CheckBoxGlyphSize);
+            mark.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            mark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            mark.SetValue(UIElement.VisibilityProperty, Visibility.Hidden);
+            box.AppendChild(mark);
+
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(FrameworkElement.MarginProperty, ControlLayout.CheckBoxLabelMargin);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            row.AppendChild(presenter);
+
+            var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = frame };
+            var checkedState = new Trigger { Property = System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, Value = true };
+            checkedState.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Active, ControlLayout.CheckBoxIndicator));
+            checkedState.Setters.Add(new Setter(Border.BorderBrushProperty, ThemeColors.Mint, ControlLayout.CheckBoxIndicator));
+            checkedState.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, ControlLayout.CheckBoxMark));
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Hover, ControlLayout.ButtonFrame));
+            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ThemeColors.Mint, ControlLayout.ButtonFrame));
+            template.Triggers.Add(checkedState);
+            template.Triggers.Add(hover);
+            template.Triggers.Add(focus);
+            checkbox.Template = template;
+            return checkbox;
+        }
         public static Button Button(UIElement content, string name, Brush normal, bool outlined = false)
         {
             var button = new Button { Content = content, Background = normal, Foreground = ThemeColors.Ink,

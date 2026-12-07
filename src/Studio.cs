@@ -384,7 +384,7 @@ namespace Wordsmith
                 } finally { bmp.UnlockBits(data); }
             }
         }
-        internal BitmapSource Compose(BitmapSource desktop, Drawing.Rectangle? area = null)
+        internal BitmapSource Compose(BitmapSource desktop, Drawing.Rectangle? area = null, bool includeBackground = true)
         {
             var screen = Forms.SystemInformation.VirtualScreen;
             var bounds = area ?? screen;
@@ -392,9 +392,9 @@ namespace Wordsmith
             int height = desktop == null ? bounds.Height : desktop.PixelHeight;
             var visual = new DrawingVisual();
             using (var dc = visual.RenderOpen()) {
-                if (desktop != null) dc.DrawImage(desktop, new Rect(0, 0, width, height));
+                if (includeBackground && desktop != null) dc.DrawImage(desktop, new Rect(0, 0, width, height));
                 dc.PushTransform(new TranslateTransform(screen.Left - bounds.Left, screen.Top - bounds.Top));
-                Overlay.Paint(dc, false);
+                Overlay.Paint(dc, false, includeBackground);
                 dc.Pop();
             }
             var result = new RenderTargetBitmap(width, height, WindowsApi.DipsPerInch, WindowsApi.DipsPerInch, PixelFormats.Pbgra32);
@@ -404,9 +404,28 @@ namespace Wordsmith
         {
             get { return Forms.Screen.FromHandle(new WindowInteropHelper(Rail).Handle); }
         }
+        private static void SavePng(BitmapSource image, Stream stream)
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            encoder.Save(stream);
+        }
+        private static void CopyScreenshot(BitmapSource image, bool includeBackground)
+        {
+            if (includeBackground) { Clipboard.SetImage(image); return; }
+            using (var png = new MemoryStream()) {
+                SavePng(image, png);
+                png.Position = 0;
+                var data = new DataObject();
+                data.SetImage(image);
+                data.SetData(CaptureSettings.ClipboardPngFormat, png, false);
+                Clipboard.SetDataObject(data, true);
+            }
+        }
         private async void Capture(ScreenshotMode mode)
         {
             capturing = true; Rail.HideFlyout();
+            bool includeBackground = Prefs.IncludeCaptureBackground;
             try {
                 if (Prefs.LastScreenshotMode != mode) {
                     Prefs.LastScreenshotMode = mode;
@@ -431,7 +450,7 @@ namespace Wordsmith
                 var bounds = Drawing.Rectangle.Intersect(area, Forms.SystemInformation.VirtualScreen);
                 if (bounds.Width <= 0 || bounds.Height <= 0) return;
                 BitmapSource desktop = null;
-                if (!Visible || Board == Board.Desktop) {
+                if (includeBackground && (!Visible || Board == Board.Desktop)) {
                     try {
                         Rail.Opacity = 0; Overlay.Opacity = 0;
                         if (details != null) details.Opacity = 0;
@@ -441,9 +460,9 @@ namespace Wordsmith
                         desktop = DesktopPixels(bounds);
                     } finally { Overlay.Opacity = 1; Rail.Opacity = 1; if (details != null) details.Opacity = 1; }
                 }
-                var result = Compose(desktop, bounds);
+                var result = Compose(desktop, bounds, includeBackground);
                 if (Prefs.CopyCapture) {
-                    try { Clipboard.SetImage(result); }
+                    try { CopyScreenshot(result, includeBackground); }
                     catch (System.Runtime.InteropServices.ExternalException) {
                         MessageBox.Show(Rail, CaptureSettings.ClipboardBusy, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                     }
@@ -453,8 +472,7 @@ namespace Wordsmith
                         FileName = CaptureSettings.NamePrefix + DateTime.Now.ToString(CaptureSettings.TimestampFormat),
                     InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
                 if (save.ShowDialog(Rail) == true) {
-                    var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(result));
-                    using (var stream = save.OpenFile()) png.Save(stream);
+                    using (var stream = save.OpenFile()) SavePng(result, stream);
                 }
             } catch (Exception e) {
                 MessageBox.Show(Rail, e.Message, CaptureSettings.ErrorTitle, MessageBoxButton.OK, MessageBoxImage.Warning);

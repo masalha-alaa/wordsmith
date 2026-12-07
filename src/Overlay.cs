@@ -216,12 +216,14 @@ namespace Wordsmith
             if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
             textMark = null; Redraw();
         }
-        internal void Paint(DrawingContext dc, bool includePointer)
+        internal void Paint(DrawingContext dc, bool includePointer, bool includeBackground = true)
         {
             if (!studio.Visible) return;
-            Brush background = studio.Board == Board.White ? ThemeColors.Whiteboard : studio.Board == Board.Black ? ThemeColors.Blackboard :
-                includePointer && !Passive ? ThemeColors.InputSurface : null;
-            if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
+            if (includeBackground) {
+                Brush background = studio.Board == Board.White ? ThemeColors.Whiteboard : studio.Board == Board.Black ? ThemeColors.Blackboard :
+                    includePointer && !Passive ? ThemeColors.InputSurface : null;
+                if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
+            }
             if (includePointer && studio.Tool == Tool.Select) selection.Draw(dc, studio.Now);
             else studio.Document.Draw(dc, studio.Now);
             if (!includePointer) return;

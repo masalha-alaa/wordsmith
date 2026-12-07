@@ -1745,12 +1745,25 @@ namespace Wordsmith
             int shortcutId = Array.FindIndex(studio.Bindings, b => b.Command == CommandIds.Camera) + 1;
 
             VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
-            VerifyCapture(() => Click(camera), monitor.Size, monitorCenter);
+            var monitorOption = PopupButton(UiText.CurrentMonitor);
+            var menu = (Panel)monitorOption.Parent;
+            var background = menu.Children.OfType<CheckBox>().Single();
+            Check(Equals(background.Content, UiText.IncludeBackground) && background.IsChecked == true &&
+                menu.Children.IndexOf(background) < menu.Children.IndexOf(monitorOption),
+                "The screenshot background checkbox is checked by default and sits above the capture modes");
+            VerifyScreenshotCheckboxTheme(background, true);
+            VerifyCapture(() => Click(camera), monitor.Size, new[] { monitorCenter });
+
             VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
-            VerifyCapture(() => Click(PopupButton(UiText.AllMonitors)), desktop.Size, desktopSamples);
+            background = ScreenshotBackgroundOption();
+            background.IsChecked = false;
+            VerifyScreenshotCheckboxTheme(background, false);
+            Check(!studio.Prefs.IncludeCaptureBackground && PopupButton(UiText.AllMonitors) != null,
+                "Clearing Include background keeps the screenshot menu open");
+            VerifyCapture(() => Click(PopupButton(UiText.AllMonitors)), desktop.Size, desktopSamples, includeBackground: false);
             VerifyScreenshotMenu(camera, UiText.AllMonitors);
             VerifyCapture(() => SendMessage(railHandle, WindowsApi.HotkeyMessage, new IntPtr(shortcutId),
-                new IntPtr(KeyInterop.VirtualKeyFromKey(Key.F17) << 16)), desktop.Size, desktopSamples);
+                new IntPtr(KeyInterop.VirtualKeyFromKey(Key.F17) << 16)), desktop.Size, desktopSamples, includeBackground: false);
 
             const int margin = 24;
             int left = (int)desktopSamples.Min(p => p.X) - margin;
@@ -1768,10 +1781,11 @@ namespace Wordsmith
                     Check(selection.Area == area, "A reverse drag selects physical pixels across the desktop");
                 }));
                 Click(PopupButton(UiText.SelectArea));
-            }, area.Size, desktopSamples.Select(p => new Point(p.X - left, p.Y - top)).ToArray());
+            }, area.Size, desktopSamples.Select(p => new Point(p.X - left, p.Y - top)).ToArray(), includeBackground: false);
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
-                Check(saved.LastScreenshotMode == ScreenshotMode.SelectArea, "The last-used screenshot mode is saved in preferences");
+                Check(saved.LastScreenshotMode == ScreenshotMode.SelectArea && !saved.IncludeCaptureBackground,
+                    "The last-used screenshot mode and background choice are saved in preferences");
             }
 
             VerifyScreenshotMenu(camera, UiText.SelectArea);
@@ -1790,9 +1804,14 @@ namespace Wordsmith
             Check(FindWindow("#32770", CaptureSettings.SaveTitle) == IntPtr.Zero && studio.Tool == Tool.Pen,
                 "Cancelling an area selection repeated by the camera returns to the existing tool");
 
+            studio.Run(CommandIds.Desktop);
             VerifyScreenshotMenu(camera, UiText.SelectArea);
-            VerifyCapture(() => Click(PopupButton(UiText.CurrentMonitor)), monitor.Size, monitorCenter);
+            Check(ScreenshotBackgroundOption().IsChecked == false, "The background checkbox stays unchecked when the screenshot menu reopens");
+            VerifyCapture(() => Click(PopupButton(UiText.CurrentMonitor)), monitor.Size, new[] { monitorCenter }, includeBackground: false);
+            studio.Run(CommandIds.White);
             VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
+            ScreenshotBackgroundOption().IsChecked = true;
+            Check(studio.Prefs.IncludeCaptureBackground, "Checking Include background restores normal screenshots");
             rail.HideFlyout();
             studio.Prefs.Shortcuts = false;
             studio.ResetShortcuts();
@@ -1808,7 +1827,29 @@ namespace Wordsmith
                     FindText(option, "F17"), mode + " shows the shared screenshot shortcut and the expected highlight");
             }
         }
-        private static void VerifyCapture(Action capture, Drawing.Size size, params Point[] redSamples)
+        private static void VerifyScreenshotCheckboxTheme(CheckBox checkbox, bool isChecked)
+        {
+            var indicator = (Border)checkbox.Template.FindName(ControlLayout.CheckBoxIndicator, checkbox);
+            var mark = (System.Windows.Shapes.Path)checkbox.Template.FindName(ControlLayout.CheckBoxMark, checkbox);
+            Check(indicator.Background == (isChecked ? ThemeColors.Active : ThemeColors.Surface) &&
+                indicator.BorderBrush == (isChecked ? ThemeColors.Mint : ThemeColors.Muted) &&
+                mark.Stroke == ThemeColors.Mint && mark.Visibility == (isChecked ? Visibility.Visible : Visibility.Hidden),
+                "The screenshot checkbox uses Wordsmith colors when " + (isChecked ? "checked" : "unchecked"));
+            var menu = (FrameworkElement)((Panel)checkbox.Parent).Parent;
+            var snapshot = new System.Windows.Shapes.Rectangle { Fill = new VisualBrush(menu) };
+            var size = new Size(menu.ActualWidth, menu.ActualHeight);
+            snapshot.Measure(size);
+            snapshot.Arrange(new Rect(size));
+            var image = Render(snapshot);
+            Check(Pixel(image, image.PixelWidth / 2, 5)[3] == 255, "The screenshot menu renders in the preview");
+            Save(image, isChecked ? "screenshot-menu-checked.png" : "screenshot-menu-unchecked.png");
+        }
+        private static CheckBox ScreenshotBackgroundOption()
+        {
+            var menu = (Panel)PopupButton(UiText.CurrentMonitor).Parent;
+            return menu.Children.OfType<CheckBox>().Single();
+        }
+        private static void VerifyCapture(Action capture, Drawing.Size size, Point[] redSamples = null, bool includeBackground = true)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "capture-"+Guid.NewGuid().ToString("N")+".png");
             var frame = new DispatcherFrame();
@@ -1845,12 +1886,16 @@ namespace Wordsmith
             using (var stream = File.OpenRead(path)) {
                 var saved = new PngBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames[0];
                 var image = new FormatConvertedBitmap(saved,PixelFormats.Bgra32,null,0);
-                foreach (Point p in redSamples) {
+                foreach (Point p in redSamples ?? new Point[0]) {
                     byte[] ink = Pixel(image, (int)p.X, (int)p.Y);
-                    Check(ink[2] == 255 && ink[1] < 32, "Saved PNG contains ink at the monitor's native pixel position");
+                    Check(ink[2] == 255 && ink[1] < 32 && ink[3] == 255,
+                        "Saved PNG contains opaque ink at the monitor's native pixel position");
                 }
-                Check(Pixel(image, 2, 2)[0] == 255 && image.PixelWidth == size.Width && image.PixelHeight == size.Height,
-                    "Saved screenshot contains the requested board area at native resolution");
+                byte[] empty = Pixel(image, 2, 2);
+                Check(includeBackground ? empty[0] == 255 && empty[3] == 255 : empty[3] == 0,
+                    includeBackground ? "Saved screenshot includes the whiteboard background" : "Saved screenshot leaves untouched pixels transparent");
+                Check(image.PixelWidth == size.Width && image.PixelHeight == size.Height,
+                    "Saved screenshot has the requested area at native resolution");
             }
             File.Delete(path);
         }
