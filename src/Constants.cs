@@ -274,16 +274,16 @@ namespace Wordsmith
 
     internal static class AppInfo
     {
-        internal const string MajorMinorVersion = "1.1";
+        internal const string ReleaseVersion = "1.1.1";
         internal const string Name = "Wordsmith";
         internal const string Description = "Windows desktop annotation toolbar";
-        internal const string Version = MajorMinorVersion + ".0.0";
+        internal const string Version = ReleaseVersion + ".0";
         internal const string IconResource = "Wordsmith.ico";
         internal const string PreferencesFile = "preferences.xml";
         internal const string TempFileSuffix = ".tmp";
         internal const string OverlayTitle = Name + " ink";
         internal const string MutexName = @"Local\Wordsmith.DesktopInk.1";
-        internal const string DisplayVersion = "Version " + MajorMinorVersion;
+        internal const string DisplayVersion = "Version " + ReleaseVersion;
     }
 
     internal static class CaptureSettings
