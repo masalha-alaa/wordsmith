@@ -537,9 +537,10 @@ namespace Wordsmith
                 }
             };
             input.LostKeyboardFocus += delegate { refreshNumber(); };
-            input.KeyDown += delegate(object sender, KeyEventArgs e) {
+            input.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key != Key.Enter) return;
-                refreshNumber(); input.SelectAll(); e.Handled = true;
+                e.Handled = true;
+                HideFlyout();
             };
             DockPanel.SetDock(input, Dock.Right);
             row.Children.Add(input);
@@ -552,7 +553,8 @@ namespace Wordsmith
             restart.Height = ToolbarLayout.OptionHeight;
             restart.Click += delegate {
                 studio.Document.SetNextStepNumber(1);
-                refreshNumber(); studio.Overlay.Redraw();
+                HideFlyout();
+                studio.Overlay.Redraw();
             };
             controls.Children.Add(restart);
             stack.Children.Add(controls);

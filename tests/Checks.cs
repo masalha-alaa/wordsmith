@@ -1174,12 +1174,16 @@ namespace Wordsmith
             input.Text = "0";
             Check(doc.NextStepNumber == 3, "The number field accepts positive numbers only");
             input.Text = "123";
+            PressKey(((HwndSource)PresentationSource.FromVisual(input)).Handle, 0x0D, 0x001C0001);
+            Check(doc.NextStepNumber == 123 && PopupButton(UiText.NumberSteps) == null,
+                "Enter keeps the edited next number and closes the drawing tools flyout");
             DragOnOverlay(hwnd, 185, 60, 185, 60);
             Check(doc.Marks[2].StepNumber == 123 && doc.Marks[2].VisibleBounds.Width > first.VisibleBounds.Width &&
                 doc.NextStepNumber == 124, "An edited next number places a badge wide enough for three digits");
             Click(FindButton(studio.Rail, UiText.NumberSteps));
             Click(PopupButton(UiText.RestartSteps));
-            Check(doc.NextStepNumber == 1 && doc.Marks.Count == 3, "Restart at 1 starts a new sequence on the same canvas");
+            Check(doc.NextStepNumber == 1 && doc.Marks.Count == 3 && PopupButton(UiText.NumberSteps) == null,
+                "Restart at 1 starts a new sequence and closes the drawing tools flyout");
             studio.Run(CommandIds.Undo); studio.Run(CommandIds.Redo);
             Check(doc.NextStepNumber == 1 && doc.Marks[2].StepNumber == 123, "History from an older sequence leaves the restarted counter at 1");
             DragOnOverlay(hwnd, 250, 60, 250, 60);
