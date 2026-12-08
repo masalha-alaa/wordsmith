@@ -190,6 +190,12 @@ namespace Wordsmith
             copy.visibleBounds = null;
             return copy;
         }
+        internal Mark WithColor(Color color)
+        {
+            var copy = (Mark)MemberwiseClone();
+            copy.Color = color;
+            return copy;
+        }
         internal Mark WithCaption(string caption)
         {
             var copy = (Mark)MemberwiseClone();
@@ -318,18 +324,31 @@ namespace Wordsmith
         }
         public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change)
         {
-            var transformed = new HashSet<Mark>();
-            var after = new List<Mark>(Marks);
+            return ReplaceSelected(selected, mark => mark.Transformed(change));
+        }
+        internal HashSet<Mark> RecolorSelected(HashSet<Mark> selected, Color color)
+        {
+            return ReplaceSelected(selected, mark => mark.Color == color ? mark : mark.WithColor(color));
+        }
+        private HashSet<Mark> ReplaceSelected(HashSet<Mark> selected, Func<Mark, Mark> replace)
+        {
+            var updated = new HashSet<Mark>();
+            List<Mark> after = null;
             for (int i = 0; i < Marks.Count; i++) {
-                if (!selected.Contains(Marks[i])) continue;
-                after[i] = Marks[i].Transformed(change);
-                transformed.Add(after[i]);
+                var original = Marks[i];
+                if (!selected.Contains(original)) continue;
+                var replacement = replace(original);
+                if (replacement != original) {
+                    if (after == null) after = new List<Mark>(Marks);
+                    after[i] = replacement;
+                }
+                updated.Add(replacement);
             }
-            if (transformed.Count > 0) {
+            if (after != null) {
                 Record(new List<Mark>(Marks));
                 Marks.Clear(); Marks.AddRange(after);
             }
-            return transformed;
+            return updated;
         }
         public void Undo(double now)
         {

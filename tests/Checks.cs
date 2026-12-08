@@ -1206,9 +1206,47 @@ namespace Wordsmith
             VerifySelectionLayerAndDelete(studio, hwnd);
             VerifySelectionMenu(studio, hwnd);
             VerifySelectionHandles(studio, hwnd);
+            VerifySelectionColors(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifySelectionColors(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            string originalColor = studio.Prefs.Color;
+            doc.Clear();
+            var rectangle = Draw(Tool.Rectangle, new Point(20,20), new Point(50,50), 2);
+            var ellipse = Draw(Tool.Ellipse, new Point(60,20), new Point(90,50), 2);
+            var line = Draw(Tool.Line, new Point(120,20), new Point(150,50), 2);
+            doc.Add(rectangle); doc.Add(ellipse); doc.Add(line);
+
+            DragOnOverlay(hwnd, 35,35, 35,35);
+            Click(FindButton(studio.Rail, "Quick color 1"));
+            Check(doc.Marks[0].Color == Theme.ColorOf(ToolPresets.Quick[0]) && doc.Marks[1] == ellipse && doc.Marks[2] == line,
+                "A quick color recolors the single selected shape");
+
+            DragOnOverlay(hwnd, 100,85, 10,10);
+            Click(FindButton(studio.Rail, "Ink colors"));
+            Click(PopupButton("#E28223"));
+            var orange = Theme.ColorOf("#E28223");
+            Check(doc.Marks[0].Color == orange && doc.Marks[1].Color == orange && doc.Marks[2] == line,
+                "A palette swatch recolors every shape in the marquee selection");
+
+            Click(FindButton(studio.Rail, "Quick color 2"));
+            var yellow = Theme.ColorOf(ToolPresets.Quick[1]);
+            Check(doc.Marks[0].Color == yellow && doc.Marks[1].Color == yellow && doc.Marks[2] == line,
+                "Recoloring keeps the group selected for another color choice");
+            Click(FindButton(studio.Rail, "Quick color 2"));
+            studio.Run(CommandIds.Undo);
+            Check(doc.Marks[0].Color == orange && doc.Marks[1].Color == orange && doc.Marks[2] == line,
+                "One undo restores both colors even after reselecting the same color");
+            studio.Run(CommandIds.Redo);
+            Check(doc.Marks[0].Color == yellow && doc.Marks[1].Color == yellow && doc.Marks[2] == line,
+                "Redo reapplies the group color without changing its stacking order");
+
+            doc.Clear();
+            studio.SetColor(originalColor);
         }
         private static void VerifySelectionMenuDpi(Studio studio, IntPtr hwnd)
         {

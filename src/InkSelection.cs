@@ -79,6 +79,7 @@ namespace Wordsmith
         internal bool CanPaste { get { return copied.Length != 0; } }
         internal bool CanMoveLayer(bool forward) { return document.CanMoveLayer(selected, forward); }
         internal void MoveLayer(bool forward) { document.MoveLayer(selected, forward); }
+        internal void Recolor(Color color) { selected = document.RecolorSelected(selected, color); }
         internal void Delete()
         {
             document.DeleteSelected(selected);

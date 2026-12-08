@@ -244,7 +244,12 @@ namespace Wordsmith
             if (message == WindowsApi.MouseWheelMessage) handled = Wheel(unchecked((short)(wParam.ToInt64() >> WindowsApi.HighWordShift)));
             return IntPtr.Zero;
         }
-        internal void SetColor(string hex) { Prefs.Color = hex; Rail.Refresh(); Overlay.Redraw(); }
+        internal void SetColor(string hex)
+        {
+            Prefs.Color = hex;
+            if (Visible && Tool == Tool.Select) Overlay.RecolorSelection(InkColor);
+            Rail.Refresh(); Overlay.Redraw();
+        }
         internal void Run(string command)
         {
             if (closing || capturing || shapeDialogOpen) return;
