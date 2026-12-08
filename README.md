@@ -34,7 +34,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Drag a corner handle to resize in both directions or an edge handle to change the width or height. Hold **Shift** while resizing to keep the original proportions. Drag the curved arrow to rotate around the selection's center, or hold **Shift** to snap to 15° steps. Each drag is one undo step.
 - Right-click inside the selection box and choose **Duplicate** to place a copy 8 px down and right. To place it elsewhere, choose **Copy**, then right-click the destination with **Select shapes** active and choose **Paste**. The group's top-left corner lands at the click. Each paste or duplicate selects the new drawings and can be undone in one step.
 - Choose **Bring forward** or **Bring backward** in the selection menu to move drawings one step in the stacking order. The selected drawings keep their order relative to each other. Undo restores their previous layers.
-- Choose **Delete** in the selection menu to remove all selected drawings in one undoable step.
+- Press **Delete** while the overlay has keyboard focus, or choose **Delete** in the selection menu, to remove all selected drawings in one undoable step.
 - Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Undo restores one eraser action at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker.

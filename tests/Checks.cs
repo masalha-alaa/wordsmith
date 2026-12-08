@@ -1257,6 +1257,31 @@ namespace Wordsmith
             Check(doc.Marks.SequenceEqual(reordered), "Undo restores all deleted drawings on their original layers");
             studio.Run("Redo");
             Check(doc.Marks.SequenceEqual(new[] { back, middle, front }), "Redo deletes the group again");
+
+            studio.Run("Undo");
+            DragOnOverlay(hwnd, 25, 10, 90, 95);
+            var field = new TextBox { Text = "ab" };
+            var other = new Window { Content = field, Width = 150, Height = 80, ShowInTaskbar = false };
+            other.Show();
+            try {
+                other.Activate(); field.Focus(); field.CaretIndex = 0; Pump();
+                PressDelete(new WindowInteropHelper(other).Handle);
+                Check(field.Text == "b" && doc.Marks.SequenceEqual(reordered),
+                    "Delete edits the focused text field while the overlay has a selection");
+            } finally { other.Close(); }
+            DragOnOverlay(hwnd, 25, 10, 90, 95);
+            Check(studio.Overlay.IsKeyboardFocusWithin, "Selecting on the overlay gives it keyboard focus");
+            PressDelete(hwnd);
+            Check(doc.Marks.SequenceEqual(new[] { back, middle, front }), "The Delete key removes the selected drawings");
+            PressDelete(hwnd);
+            studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(reordered), "Delete with no selection leaves the keyboard deletion as one undo step");
+        }
+        private static void PressDelete(IntPtr hwnd)
+        {
+            SendMessage(hwnd, 0x0100, new IntPtr(0x2E), new IntPtr(0x01530001));
+            SendMessage(hwnd, 0x0101, new IntPtr(0x2E), new IntPtr(unchecked((int)0xC1530001)));
+            Pump();
         }
         private static void VerifySelectionMenu(Studio studio, IntPtr hwnd)
         {

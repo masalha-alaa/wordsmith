@@ -53,6 +53,12 @@ namespace Wordsmith
                     else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
                     e.Handled = true;
+                } else if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None &&
+                    IsKeyboardFocusWithin && studio.Visible && studio.Tool == Tool.Select &&
+                    selection.HasSelection && !selection.Active) {
+                    selection.Delete();
+                    Redraw();
+                    e.Handled = true;
                 }
             };
             animation = new DispatcherTimer { Interval = Timing.AnimationInterval };
@@ -113,15 +119,15 @@ namespace Wordsmith
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
                 AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
-                AddSelectionAction("Delete", selection.Delete);
+                AddSelectionAction("Delete", selection.Delete, gesture: "Del");
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
             if (selectionMenu.Items.Count == 0) e.Handled = true;
             else studio.Rail.HideFlyout();
         }
-        private void AddSelectionAction(string label, Action action, bool enabled = true)
+        private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "")
         {
-            var item = new MenuItem { Header = label, IsEnabled = enabled };
+            var item = new MenuItem { Header = label, IsEnabled = enabled, InputGestureText = gesture };
             item.Click += delegate { action(); Redraw(); };
             selectionMenu.Items.Add(item);
         }
