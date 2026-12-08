@@ -52,6 +52,7 @@ namespace Wordsmith
             };
             surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
             surface.MouseRightButtonDown += delegate { CommitTextEdit(); };
+            surface.MouseRightButtonUp += RestartSteps;
             surface.ContextMenuOpening += OpenSelectionMenu;
             surface.LostMouseCapture += delegate { if (preview != null || erasing || selection.Active) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; Redraw(); };
@@ -171,6 +172,16 @@ namespace Wordsmith
             item.Click += delegate { action(); Redraw(); };
             if (index.HasValue) selectionMenu.Items.Insert(index.Value, item);
             else selectionMenu.Items.Add(item);
+        }
+        private void RestartSteps(object sender, MouseButtonEventArgs e)
+        {
+            if (!studio.Visible || studio.Tool != Tool.NumberSteps) return;
+            studio.Rail.HideFlyout();
+            Point next = e.GetPosition(surface);
+            if (next != pointer) numberJustPlaced = false;
+            pointer = next; pointerInside = true;
+            studio.Document.SetNextStepNumber(1);
+            Redraw(); e.Handled = true;
         }
         private void Down(object sender, MouseButtonEventArgs e)
         {

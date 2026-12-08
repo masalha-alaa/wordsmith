@@ -1183,6 +1183,17 @@ namespace Wordsmith
             studio.Run(CommandIds.Undo); studio.Run(CommandIds.Redo);
             Check(doc.NextStepNumber == 1 && doc.Marks[2].StepNumber == 123, "History from an older sequence leaves the restarted counter at 1");
             DragOnOverlay(hwnd, 250, 60, 250, 60);
+            studio.Run(CommandIds.Pen);
+            RightClickOverlay(studio, hwnd, 310, 60);
+            Check(doc.NextStepNumber == 2, "Right-clicking with Pen preserves the number sequence");
+            studio.Run(CommandIds.NumberSteps);
+            var beforeRestart = doc.Marks.ToArray();
+            RightClickOverlay(studio, hwnd, 310, 60);
+            Check(doc.NextStepNumber == 1 && doc.Marks.SequenceEqual(beforeRestart),
+                "Right-clicking with Number steps starts a new sequence alongside existing badges");
+            DragOnOverlay(hwnd, 310, 60, 310, 60);
+            Check(doc.Marks.Count == 5 && doc.Marks[4].StepNumber == 1 && doc.NextStepNumber == 2,
+                "The first badge placed after right-click is numbered 1");
             studio.Run(CommandIds.Select);
             DragOnOverlay(hwnd, 250, 60, 260, 90);
             Check(doc.Marks[3].Points[0] == new Point(260, 90) && doc.Marks[3].StepNumber == 1 && doc.NextStepNumber == 2,
