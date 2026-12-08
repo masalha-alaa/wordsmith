@@ -117,9 +117,8 @@ namespace Wordsmith
             if (surface.ContextMenu == null || selection.Active) { e.Handled = true; return; }
             var point = e.CursorLeft < 0 ? Mouse.GetPosition(surface) : new Point(e.CursorLeft, e.CursorTop);
             selectionMenu.Items.Clear();
-            if (selection.Contains(point)) {
-                var mark = selection.SelectedText;
-                if (mark != null) AddSelectionAction("Edit text", delegate { EditText(mark); });
+            bool inside = selection.Contains(point);
+            if (inside) {
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
@@ -127,14 +126,18 @@ namespace Wordsmith
                 AddSelectionAction("Delete", selection.Delete, gesture: "Del");
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
+            var mark = inside ? selection.SelectedText : null;
+            if (mark != null)
+                AddSelectionAction("Edit text", delegate { EditText(mark); }, index: selectionMenu.Items.Count - 1);
             if (selectionMenu.Items.Count == 0) e.Handled = true;
             else studio.Rail.HideFlyout();
         }
-        private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "")
+        private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "", int? index = null)
         {
             var item = new MenuItem { Header = label, IsEnabled = enabled, InputGestureText = gesture };
             item.Click += delegate { action(); Redraw(); };
-            selectionMenu.Items.Add(item);
+            if (index.HasValue) selectionMenu.Items.Insert(index.Value, item);
+            else selectionMenu.Items.Add(item);
         }
         private void Down(object sender, MouseButtonEventArgs e)
         {

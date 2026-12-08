@@ -1235,7 +1235,11 @@ namespace Wordsmith
             Rect bounds = note.VisibleBounds;
             DragOnOverlay(hwnd, (int)bounds.Left - 16, (int)bounds.Top - 16, (int)bounds.Right + 16, (int)bounds.Bottom + 16);
             var center = bounds.TopLeft + new Vector(bounds.Width / 2, bounds.Height / 2);
-            Choose(RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y), "Edit text");
+            var textMenu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            Check(textMenu.Items[textMenu.Items.Count - 2] == SelectionAction(textMenu, "Edit text") &&
+                textMenu.Items[textMenu.Items.Count - 1] == SelectionAction(textMenu, "Delete"),
+                "Edit text appears immediately before the final Delete command");
+            Choose(textMenu, "Edit text");
             var editor = Keyboard.FocusedElement as TextBox;
             var layer = (Canvas)studio.Overlay.Content;
             var inset = new Point(EditorLayout.TextInset, EditorLayout.TextInset);
@@ -1417,6 +1421,15 @@ namespace Wordsmith
             Choose(RightClickOverlay(studio, hwnd, 200, 200), "Paste");
             Check(doc.Marks.Count == 4 && doc.Marks[2].Points[0] == pasted[0].Points[0] + new Vector(100, 100),
                 "The copied group can be pasted again at a new location");
+            studio.Run("Clear");
+            var text = new Mark { Tool = Tool.Text, Caption = "Paste", Width = 4, Color = Colors.Red };
+            text.Move(new Point(40, 40)); doc.Add(text);
+            DragOnOverlay(hwnd, 20, 20, 145, 95);
+            menu = RightClickOverlay(studio, hwnd, 65, 55);
+            Check(menu.IsOpen && menu.Items[menu.Items.Count - 2] == SelectionAction(menu, "Edit text") &&
+                menu.Items[menu.Items.Count - 1] == SelectionAction(menu, "Paste"),
+                "Edit text stays second to last when Paste is available");
+            menu.IsOpen = false;
         }
         private static void VerifyIdleFade(Studio studio, IntPtr hwnd)
         {
