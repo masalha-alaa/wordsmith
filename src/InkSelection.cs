@@ -49,6 +49,14 @@ namespace Wordsmith
             return frame.CursorFor(frame.HitHandle(point, Viewport));
         }
         internal bool Contains(Point point) { return frame != null && frame.Contains(point); }
+        internal string LayerLabel
+        {
+            get {
+                if (selected.Count != 1) return selected.Count + " layers selected";
+                int layer = document.Marks.IndexOf(selected.First()) + 1;
+                return "Layer " + layer + " of " + document.Marks.Count;
+            }
+        }
         internal Mark SelectedText
         {
             get {

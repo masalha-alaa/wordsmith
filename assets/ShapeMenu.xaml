@@ -1,6 +1,17 @@
 <ContextMenu xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              MinWidth="104" Padding="4">
+  <ContextMenu.Resources>
+    <Style TargetType="Separator">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Separator">
+            <Border Height="1" Margin="10,3" Background="{TemplateBinding Background}" SnapsToDevicePixels="True"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </ContextMenu.Resources>
   <ContextMenu.Template>
     <ControlTemplate TargetType="ContextMenu">
       <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"

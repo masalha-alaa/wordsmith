@@ -1232,7 +1232,7 @@ namespace Wordsmith
         }
         private static MenuItem SelectionAction(ContextMenu menu, string label)
         {
-            return menu.Items.Cast<MenuItem>().Single(i => (string)i.Header == label);
+            return menu.Items.OfType<MenuItem>().Single(i => (string)i.Header == label);
         }
         private static void VerifyTextEditing(Studio studio, IntPtr hwnd)
         {
@@ -1309,7 +1309,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 55, 275, 55, 275);
             var menu = RightClickOverlay(studio, hwnd, 55, 275);
             Check(doc.Marks[1].Caption == "Click to save" && menu.IsOpen &&
-                menu.Items.Cast<MenuItem>().All(i => (string)i.Header != "Edit text"),
+                menu.Items.OfType<MenuItem>().All(i => (string)i.Header != "Edit text"),
                 "Clicking another shape saves the draft and selects that shape");
             menu.IsOpen = false;
         }
@@ -1336,10 +1336,16 @@ namespace Wordsmith
             foreach (var mark in original) doc.Add(mark);
 
             DragOnOverlay(hwnd, 60, 28, 60, 28);
-            Choose(RightClickOverlay(studio, hwnd, 60, 28), "Bring backward");
+            var menu = RightClickOverlay(studio, hwnd, 60, 28);
+            var layer = SelectionAction(menu, "Layer 2 of 5");
+            Check(menu.Items[0] == layer && ((Separator)menu.Items[1]).ActualHeight > 0 && !layer.IsEnabled &&
+                layer.FontSize < menu.FontSize && layer.Foreground == ThemeColors.Muted,
+                "A small muted layer label and a divider appear above the selection commands");
+            Choose(menu, "Bring backward");
             Check(doc.Marks.SequenceEqual(new[] { first, back, middle, second, front }),
                 "Bring backward moves the selected shape one layer");
-            var menu = RightClickOverlay(studio, hwnd, 60, 28);
+            menu = RightClickOverlay(studio, hwnd, 60, 28);
+            Check(menu.Items[0] == SelectionAction(menu, "Layer 1 of 5"), "The layer label updates after reordering");
             Check(!SelectionAction(menu, "Bring backward").IsEnabled && SelectionAction(menu, "Bring forward").IsEnabled,
                 "The backmost selection can only move forward");
             menu.IsOpen = false;
@@ -1351,7 +1357,9 @@ namespace Wordsmith
             Check(doc.Marks.SequenceEqual(original), "Bring forward moves the same selection one layer");
 
             DragOnOverlay(hwnd, 25, 10, 90, 95);
-            Choose(RightClickOverlay(studio, hwnd, 60, 55), "Bring forward");
+            menu = RightClickOverlay(studio, hwnd, 60, 55);
+            Check(menu.Items[0] == SelectionAction(menu, "2 layers selected"), "A group shows its selected layer count");
+            Choose(menu, "Bring forward");
             var reordered = new[] { back, middle, first, front, second };
             Check(doc.Marks.SequenceEqual(reordered), "Reordering a group preserves the order of selected drawings");
             Choose(RightClickOverlay(studio, hwnd, 60, 55), "Delete");
@@ -1450,10 +1458,17 @@ namespace Wordsmith
             studio.Run("Clear"); studio.Run("Fade0"); studio.Run("Line");
             DragOnOverlay(hwnd, 20, 20, 80, 20);
             var mark = studio.Document.Marks.Single();
+            var other = Draw(Tool.Line, new Point(25, 70), new Point(60, 70), 3);
+            other.CompletedAt = studio.Now; other.Lifetime = mark.Lifetime;
+            studio.Document.Add(other);
             studio.Run("FadeOff"); studio.Run("Select");
             DragOnOverlay(hwnd, 40, 20, 40, 20);
             var menu = RightClickOverlay(studio, hwnd, 40, 20);
             Check(menu.IsOpen && mark.Lifetime == 2, "A timed drawing can be selected during its delay");
+            other.CompletedAt -= other.Lifetime + InkSettings.FadeSeconds;
+            WaitForUi(Timing.AnimationInterval);
+            Check(menu.IsOpen && menu.Items[0] == SelectionAction(menu, "Layer 1 of 1"),
+                "The open menu updates the layer total when an unselected drawing fades out");
             mark.CompletedAt = studio.Now - mark.Lifetime;
             WaitForUi(Timing.AnimationInterval);
             var surface = ((Canvas)studio.Overlay.Content).Children[0];

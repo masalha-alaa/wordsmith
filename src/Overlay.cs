@@ -15,6 +15,9 @@ namespace Wordsmith
         private readonly Surface surface;
         private readonly InkSelection selection;
         private readonly ContextMenu selectionMenu = Theme.ContextMenu();
+        private readonly MenuItem layerLabel = new MenuItem {
+            IsEnabled = false, FontSize = AppFonts.MenuHint, Foreground = ThemeColors.Muted
+        };
         private readonly DispatcherTimer animation;
         private Mark preview;
         private bool erasing, pointerInside;
@@ -74,9 +77,13 @@ namespace Wordsmith
                 double now = studio.Now;
                 if (editingExistingText && textMark.Alpha(now) <= 0) FinishText(false);
                 if (studio.Document.Marks.Any(m => m.Alpha(now) < 1)) {
-                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(now) <= 0) > 0 && selection.Prune()) {
-                        selectionMenu.IsOpen = false;
-                        if (studio.Tool == Tool.Select && surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+                    if (studio.Document.Marks.RemoveAll(m => m.Alpha(now) <= 0) > 0) {
+                        if (selection.Prune()) {
+                            selectionMenu.IsOpen = false;
+                            if (studio.Tool == Tool.Select && surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+                        } else if (selectionMenu.IsOpen && selectionMenu.Items.Contains(layerLabel)) {
+                            layerLabel.Header = selection.LayerLabel;
+                        }
                     }
                     update = true;
                 }
@@ -120,6 +127,11 @@ namespace Wordsmith
             selectionMenu.Items.Clear();
             bool inside = selection.Contains(point);
             if (inside) {
+                layerLabel.Header = selection.LayerLabel;
+                selectionMenu.Items.Add(layerLabel);
+                selectionMenu.Items.Add(new Separator {
+                    Style = (Style)selectionMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
+                });
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
