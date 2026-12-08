@@ -92,11 +92,11 @@ namespace Wordsmith
             Consider((low - side) * scale, min, max, ref best);
             Consider((high - side) * scale, min, max, ref best);
         }
-        internal Point Match(Tool tool, Point start, Point end, bool startOnAnchor, bool endOnAnchor, bool shift)
+        internal Point Match(Tool tool, Point start, Point end, bool startOnAnchor, bool endOnAnchor, bool shift, bool gridLocked)
         {
             Rect box = ShapeDrag.Bounds(tool, start, end, startOnAnchor, endOnAnchor);
             Vector drag = end - start;
-            if (!endOnAnchor && drag.LengthSquared > 0) {
+            if (!endOnAnchor && !gridLocked && drag.LengthSquared > 0) {
                 // An ellipse started on an anchor and dragged along one axis uses the drag as a diameter.
                 bool uniform = shift || (tool == Tool.Ellipse && startOnAnchor && (drag.X == 0 || drag.Y == 0));
                 double limitX = ScaleLimit(start.X, box.Left, box.Right);

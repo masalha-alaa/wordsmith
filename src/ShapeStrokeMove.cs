@@ -54,7 +54,7 @@ namespace Wordsmith
             }
             return inside.FillContains(point);
         }
-        internal Point? Update(Point pointer, List<Point> anchors, List<ShapeOutline> outlines, bool guides,
+        internal Point? Update(Point pointer, List<Point> anchors, List<ShapeOutline> outlines, bool guides, bool snapToGrid,
             ShapeSizeGuides sizes, EdgeGuides edges)
         {
             Vector drag = pointer - grab;
@@ -66,11 +66,19 @@ namespace Wordsmith
             allowed.Offset(-next.X, -next.Y);
             Contact contact = FindContact(next, allowed, anchors, outlines, guides);
             next += contact.Offset;
+            bool locked = contact.Target.HasValue;
+            if (!locked && snapToGrid) {
+                Point anchor = outline == null ? Original[0].ToPoint() : outline.Bounds.TopLeft;
+                Rect limits = offsets;
+                limits.Offset(anchor.X, anchor.Y);
+                var gridPoint = ShapeGrid.Nearest(anchor + next, limits);
+                if (gridPoint.HasValue) { next = gridPoint.Value - anchor; locked = true; }
+            }
             if (guides && outline != null) {
                 Rect box = outline.Bounds; box.Offset(next);
-                next += sizes.AlignMove(kind, box, pointer, allowed, contact.Target.HasValue);
+                next += sizes.AlignMove(kind, box, pointer, allowed, locked);
             } else if (guides && IsLine(kind) && Original.Count >= 2) {
-                next += edges.AlignMove(Original[0].ToPoint() + next, Original[1].ToPoint() + next, allowed, contact.Target.HasValue);
+                next += edges.AlignMove(Original[0].ToPoint() + next, Original[1].ToPoint() + next, allowed, locked);
             } else { sizes.ClearFeedback(); edges.ClearFeedback(); }
             Apply(next);
             return contact.Target;

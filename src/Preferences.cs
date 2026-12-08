@@ -29,6 +29,7 @@ namespace Wordsmith
         public bool FadeEnabled = Defaults.FadeEnabled;
         public bool PartialErase;
         public bool ShapeLengthSnapping = true;
+        public bool ShapeGridSnapping;
         public List<CustomShape> CustomShapes = new List<CustomShape>();
         public List<ShortcutOverride> ShortcutOverrides = new List<ShortcutOverride>();
         public List<string> DisabledShortcuts = new List<string>();

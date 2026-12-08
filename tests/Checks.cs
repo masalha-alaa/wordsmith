@@ -424,6 +424,7 @@ namespace Wordsmith
                 VerifyEditorMoves(editor, (ShapeDrawingPad)pad);
                 VerifyMoveCursor(editor, (ShapeDrawingPad)pad, name);
                 VerifyMoveSnapping(editor, (ShapeDrawingPad)pad);
+                VerifyEditorGrid(editor, pad, name);
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
@@ -503,6 +504,8 @@ namespace Wordsmith
             WithShapeEditor(edit, (editor, pad, name) => {
                 Check(((CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeLengthSnapping")).IsChecked == false,
                     "The editor remembers that length snapping was turned off");
+                Check(((CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeGridSnapping")).IsChecked == true,
+                    "The editor remembers that grid snapping was turned on");
                 Click(FindButton(editor, "Clear")); name.Text = "Unsaved"; Click(FindButton(editor, "Cancel"));
             });
             Check(studio.SelectedShape == entry && entry.OpenDrawing().Count == 1, "Canceling an edit discards drawing and name changes");
@@ -515,6 +518,7 @@ namespace Wordsmith
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
                 Check(!saved.ShapeLengthSnapping, "The length snapping preference survives serialization");
+                Check(saved.ShapeGridSnapping, "The grid snapping preference survives serialization");
                 Check(saved.CustomShapes.Single().Valid() && saved.CustomShapes[0].Name == "Elbow" &&
                     saved.ShortcutOverrides.Any(o => o.Command == entry.Command && o.Key == Key.F19), "Custom shape drawing, name and shortcut survive serialization");
             }
@@ -551,6 +555,64 @@ namespace Wordsmith
             EditorMouse(editor, pad, 0x0200, 0, points[0]); EditorMouse(editor, pad, 0x0201, 1, points[0]);
             foreach (var p in points.Skip(1)) EditorMouse(editor, pad, 0x0200, 1, p);
             EditorMouse(editor, pad, 0x0202, 0, points.Last());
+        }
+        private static void VerifyEditorGrid(ShapeEditor editor, InkCanvas pad, TextBox name)
+        {
+            var checkbox = (CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeGridSnapping");
+            var hwnd = new WindowInteropHelper(editor).Handle;
+            Action undo = () => WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
+            Check(checkbox.IsChecked == false, "Snap to grid starts unchecked");
+            Click(FindButton(editor, "Rectangle"));
+            var from = new Point(27, 33);
+            var to = new Point(87, 75);
+            EditorDrag(editor, pad, from, to);
+            Check((pad.Strokes[0].StylusPoints[0].ToPoint() - from).Length < 1.2, "The grid starts as a visual guide");
+            name.Focus(); undo();
+            Check(pad.Strokes.Count == 1, "Ctrl+Z in the name field leaves drawing history alone");
+            pad.Focus(); undo();
+            Check(pad.Strokes.Count == 0, "Ctrl+Z removes the last drawn shape");
+
+            checkbox.IsChecked = true;
+            EditorDrag(editor, pad, from, to);
+            var box = new Rect(new Point(30, 30), new Point(90, 70));
+            Check(PointBounds(pad.Strokes[0].StylusPoints) == box, "Rectangle corners snap to grid intersections");
+            WithModifier(0x11, 0xA2, () => EditorDrag(editor, pad, new Point(55, 50), new Point(72, 75)));
+            var moved = PointBounds(pad.Strokes[0].StylusPoints);
+            Check(moved.Location == new Point(50, 50) && moved.Size == box.Size, "Ctrl-drag snaps a shape to the grid without resizing it");
+            undo();
+            Check(PointBounds(pad.Strokes[0].StylusPoints) == box, "Ctrl+Z restores the original position of a moved shape");
+            undo();
+
+            Click(FindButton(editor, "Ellipse"));
+            WithShift(() => EditorDrag(editor, pad, new Point(125, 122), new Point(179, 155)));
+            box = PointBounds(pad.Strokes.Single().StylusPoints);
+            Check(box == new Rect(130, 130, 40, 40), "Shift still draws a circle while snapping its bounding box to the grid");
+            undo();
+
+            Click(FindButton(editor, "Arrow"));
+            WithShift(() => EditorDrag(editor, pad, new Point(32, 30), new Point(96, 76)));
+            var shaft = pad.Strokes.Single().StylusPoints;
+            Vector direction = shaft[1].ToPoint() - shaft[0].ToPoint();
+            Check(shaft[0].ToPoint() == new Point(30, 30) && Math.Abs(Math.Atan2(direction.Y, direction.X) * 180 / Math.PI - 30) < .01,
+                "Shift keeps the arrow at a 15-degree increment even when its tip falls between grid points");
+            undo();
+
+            Click(FindButton(editor, "Pen"));
+            EditorDrag(editor, pad, new Point(25, 27), new Point(55, 58), new Point(84, 88));
+            var pen = pad.Strokes.Single().StylusPoints;
+            Check(pen[0].ToPoint() == new Point(30, 30) && pen[pen.Count - 1].ToPoint() == new Point(90, 90) &&
+                pen.Skip(1).Take(pen.Count - 2).Any(p => (p.ToPoint() - new Point(55, 58)).Length < 1.2),
+                "Pen endpoints snap while the middle of the stroke stays freehand");
+            undo();
+
+            checkbox.IsChecked = false;
+            Click(FindButton(editor, "Line"));
+            EditorDrag(editor, pad, new Point(60, 58), new Point(83, 58));
+            Point anchor = pad.Strokes[0].StylusPoints[0].ToPoint();
+            checkbox.IsChecked = true;
+            EditorDrag(editor, pad, anchor + new Vector(2, 1), new Point(60, 120));
+            Check(pad.Strokes[1].StylusPoints[0].ToPoint() == anchor, "Shape anchors take priority over grid snapping");
+            Click(FindButton(editor, "Clear"));
         }
         private static void VerifyEditorMoves(ShapeEditor editor, ShapeDrawingPad pad)
         {

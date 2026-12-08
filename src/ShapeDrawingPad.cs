@@ -14,7 +14,6 @@ namespace Wordsmith
     {
         // ISF stores this tag with the stroke. Untagged strokes from older drawings are freehand.
         private static readonly Guid toolTag = new Guid("fc5deee6-3487-462d-a328-8d291638a93a");
-        private static readonly Brush gridBackground = CreateGridBackground();
         internal readonly Canvas Guides = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
         private readonly Polyline preview = new Polyline { Stroke = Brushes.White, StrokeThickness = ShapeSettings.StrokeWidth,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
@@ -29,6 +28,7 @@ namespace Wordsmith
             get { return snappingEnabled; }
             set { snappingEnabled = value; if (move != null || drawing || IsMouseOver) UpdateGuide(); else sizeGuides.ClearFeedback(); }
         }
+        internal bool GridSnapping { get; set; }
         private Tool tool;
         private Point start, pressedAt, rawPointer;
         private bool drawing, snappedStart;
@@ -43,7 +43,7 @@ namespace Wordsmith
         internal ShapeDrawingPad(StrokeCollection strokes)
         {
             Width = Height = ShapeSettings.PadSize;
-            Background = gridBackground; ClipToBounds = true; Strokes = strokes;
+            Background = ShapeGrid.Background; ClipToBounds = true; Strokes = strokes;
             DefaultDrawingAttributes = new DrawingAttributes { Width = ShapeSettings.StrokeWidth, Height = ShapeSettings.StrokeWidth,
                 Color = Colors.White, IgnorePressure = true };
             EditingModeInverted = InkCanvasEditingMode.EraseByStroke;
@@ -58,23 +58,6 @@ namespace Wordsmith
             };
             RebuildAnchors();
             SelectTool(Tool.Pen);
-        }
-        private static Brush CreateGridBackground()
-        {
-            const double spacing = 20;
-            var tile = new Rect(0, 0, spacing, spacing);
-            var drawing = new DrawingGroup();
-            var line = Theme.Brush("#2A3138");
-            using (var dc = drawing.Open()) {
-                dc.DrawRectangle(ThemeColors.Surface, null, tile);
-                dc.DrawRectangle(line, null, new Rect(0, spacing / 2, spacing, 1));
-                dc.DrawRectangle(line, null, new Rect(spacing / 2, 0, 1, spacing));
-            }
-            var brush = new DrawingBrush(drawing) {
-                Viewport = tile, ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile
-            };
-            brush.Freeze();
-            return brush;
         }
         internal void SelectTool(Tool next)
         {
@@ -154,6 +137,7 @@ namespace Wordsmith
             }
             point = new Point(Desktop.Clamp(point.X, 0, Width), Desktop.Clamp(point.Y, 0, Height));
             bool constrain = drawing && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            Point raw = point;
             point = ShapeDrag.Endpoint(tool, start, point, constrain);
             var hit = Nearest(point, constrain);
             bool line = tool == Tool.Line || tool == Tool.Arrow;
@@ -165,13 +149,23 @@ namespace Wordsmith
                 }
             }
             snapped = hit.HasValue;
+            bool gridLocked = false;
+            if (!snapped && GridSnapping && tool != Tool.Pen) {
+                var limits = new Rect(0, 0, Width, Height);
+                var gridPoint = ShapeGrid.Nearest(raw, limits);
+                if (gridPoint.HasValue) {
+                    Point candidate = ShapeDrag.Endpoint(tool, start, gridPoint.Value, constrain);
+                    if (limits.Contains(candidate)) { point = candidate; gridLocked = true; }
+                }
+            }
             ShowTarget(hit);
             if (snapped) point = hit.Value;
             if (SnappingEnabled && (tool == Tool.Rectangle || tool == Tool.Ellipse))
-                return drawing ? sizeGuides.Match(tool, start, point, snappedStart, snapped, constrain) : sizeGuides.AlignStart(tool, point, snapped);
+                return drawing ? sizeGuides.Match(tool, start, point, snappedStart, snapped, constrain, gridLocked) :
+                    sizeGuides.AlignStart(tool, point, snapped || gridLocked);
             sizeGuides.ClearFeedback();
             if (drawing && SnappingEnabled && line)
-                return edgeGuides.Match(start, point, snapped);
+                return edgeGuides.Match(start, point, snapped || gridLocked);
             edgeGuides.ClearFeedback();
             return point;
         }
@@ -237,7 +231,7 @@ namespace Wordsmith
         private void UpdateGuide()
         {
             if (move != null) {
-                ShowTarget(move.Update(rawPointer, anchors, outlines, SnappingEnabled, sizeGuides, edgeGuides));
+                ShowTarget(move.Update(rawPointer, anchors, outlines, SnappingEnabled, GridSnapping, sizeGuides, edgeGuides));
                 return;
             }
             RefreshMoveCursor();
@@ -319,6 +313,7 @@ namespace Wordsmith
             foreach (int i in new[] { 0, points.Count - 1 }) {
                 var point = points[i];
                 var hit = Nearest(point.ToPoint());
+                if (!hit.HasValue && GridSnapping) hit = ShapeGrid.Nearest(point.ToPoint(), new Rect(0, 0, Width, Height));
                 if (hit.HasValue) { point.X = hit.Value.X; point.Y = hit.Value.Y; points[i] = point; }
             }
             RebuildAnchors();

@@ -42,8 +42,14 @@ namespace Wordsmith
             System.Windows.Automation.AutomationProperties.SetName(name, "Shape name");
             nameRow.Children.Add(name); content.Children.Add(nameRow);
             pad = new ShapeDrawingPad(original == null ? new StrokeCollection() : original.OpenDrawing()) {
-                Name = "DrawingArea", SnappingEnabled = studio.Prefs.ShapeLengthSnapping };
+                Name = "DrawingArea", SnappingEnabled = studio.Prefs.ShapeLengthSnapping,
+                GridSnapping = studio.Prefs.ShapeGridSnapping };
             PreviewKeyDown += pad.OnControlChanged; PreviewKeyUp += pad.OnControlChanged;
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || name.IsKeyboardFocusWithin) return;
+                pad.UndoStroke();
+                e.Handled = true;
+            };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = DetailsLayout.ParagraphMargin };
             foreach (var kind in ShapeSettings.EditorTools) {
@@ -71,6 +77,15 @@ namespace Wordsmith
             };
             snap.Checked += toggleSnap; snap.Unchecked += toggleSnap;
             content.Children.Add(snap);
+            var grid = new CheckBox { Name = "ShapeGridSnapping", Content = "Snap to grid",
+                IsChecked = pad.GridSnapping, Foreground = ThemeColors.Ink, FontSize = AppFonts.SettingLabel,
+                Margin = new Thickness(0, 5, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            RoutedEventHandler toggleGrid = delegate {
+                pad.GridSnapping = studio.Prefs.ShapeGridSnapping = grid.IsChecked == true;
+                studio.SavePreferences();
+            };
+            grid.Checked += toggleGrid; grid.Unchecked += toggleGrid;
+            content.Children.Add(grid);
             status = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
             status.Margin = new Thickness(0, 8, 0, 0); status.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(status);
@@ -83,6 +98,7 @@ namespace Wordsmith
             var actions = new DockPanel(); content.Children.Add(actions);
             var tools = new StackPanel { Orientation = Orientation.Horizontal };
             undo = ActionButton("Undo stroke", false); clear = ActionButton("Clear", false);
+            undo.ToolTip = "Ctrl+Z";
             undo.Click += delegate { pad.UndoStroke(); };
             clear.Click += delegate { pad.Strokes.Clear(); };
             tools.Children.Add(undo); tools.Children.Add(clear); actions.Children.Add(tools);
