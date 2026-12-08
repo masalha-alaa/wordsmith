@@ -16,7 +16,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 ## Annotate
 
 - With **Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px.
-- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, and Text. The shape tools include Line, Ellipse, Rectangle, and Arrow.
+- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. The shape tools include Line, Ellipse, Rectangle, and Arrow.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. Change the default shape size of 32 px under **Settings → Ink → Click shape size**.
 - Hold **Shift** during a drag on the desktop or in the custom-shape editor to draw a square or circle, or to angle a line or arrow in 15° steps. Release Shift to resume free sizing and rotation.
 - Choose **… → Create custom shape** to create a new custom shape from scratch. Use **Ellipse**, **Rectangle**, **Line**, **Arrow**, or **Pen** inside the frame, then name the shape and select **Save**. You can keep up to five shapes, each with up to 64 strokes.
@@ -29,6 +29,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Saved shapes appear in the main toolbar below the divider in **Shapes**. Click to center one at the pointer using the configured size, or drag from a corner to scale it proportionally. That corner stays at the point where you pressed. The shape uses the current ink color and stroke width. Right-click its row to edit or delete it.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
 - With **Text** selected, roll the mouse wheel before opening a text box to adjust the shared pen size and set the size of the next annotation. Click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
+- Choose **Number steps** in **Drawing tools**, then click to place numbered badges. The preview shows the next number in the selected ink color, and the mouse wheel changes its size. Reopen the drawing tools to edit **Next number** or choose **Restart at 1**. Undoing a placement in the current sequence makes that number available again.
 - With **Select shapes** active, double-click a text annotation or select it and choose **Edit text** from the right-click menu. Enter or a click elsewhere in Wordsmith saves the edit. Shift+Enter adds a line, and Esc cancels. The text keeps its original anchor, color, size, and rotation.
 - Choose a fading-ink duration before drawing. New marks stay visible for 2, 5, 10, or 20 seconds, then fade out over one second. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.

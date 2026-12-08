@@ -230,7 +230,7 @@ namespace Wordsmith
         internal bool Wheel(int delta)
         {
             if (!Visible || capturing) return false;
-            bool canResize = Tool == Tool.Pen || Tool == Tool.Marker || IsShapeTool(Tool) ||
+            bool canResize = Tool == Tool.Pen || Tool == Tool.Marker || Tool == Tool.NumberSteps || IsShapeTool(Tool) ||
                 (Tool == Tool.Text && !Overlay.HasTextEditor) ||
                 (Tool == Tool.Eraser && Prefs.PartialErase);
             if (!canResize) return false;
@@ -297,7 +297,7 @@ namespace Wordsmith
             if (Visible != wasVisible) RegisterKeys();
             Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
-            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text ||
+            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.NumberSteps ||
                 tool == Tool.Eraser || tool == Tool.Select || IsShapeTool(tool)))
                 Overlay.Activate();
         }

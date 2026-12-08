@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace Wordsmith
 {
     // Custom shape files store these values in stroke metadata. Append new tools.
-    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select }
+    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps }
     internal enum Board { Desktop, White, Black }
 
     internal sealed class Mark
@@ -26,8 +26,10 @@ namespace Wordsmith
         internal Matrix Placement { get { return placement.Value; } }
         internal object GroupId { get { return groups.LastOrDefault(); } }
         public string Caption;
+        internal long StepNumber;
         public double CompletedAt;
         public double Lifetime;
+        private NumberBadge numberBadge;
         private Geometry geometry;
         private Geometry inkArea;
         private Geometry eraseClip;
@@ -82,6 +84,10 @@ namespace Wordsmith
                     FlowDirection.LeftToRight, AppFonts.AnnotationFace, FontSize(Width), Brushes.White, AppFonts.GeometryPixelsPerDip);
                 geometry = text.BuildGeometry(start);
                 filled = true;
+            } else if (Tool == Tool.NumberSteps) {
+                numberBadge = new NumberBadge(StepNumber, Width);
+                geometry = numberBadge.Outline(start);
+                filled = true;
             } else if (points.Count == 1 || (points.Count == 2 && start == end)) {
                 geometry = new EllipseGeometry(start, Width / 2, Width / 2);
                 filled = true;
@@ -126,11 +132,14 @@ namespace Wordsmith
         {
             double alpha = Alpha(time) * (Tool == Tool.Marker ? InkSettings.HighlighterOpacity : 1);
             if (alpha <= 0 || points.Count == 0) return;
-            var brush = new SolidColorBrush(Color) { Opacity = alpha };
             Geometry path = Outline();
             if (!placement.Value.IsIdentity) dc.PushTransform(placement);
             if (eraseClip != null) dc.PushClip(eraseClip);
-            dc.DrawGeometry(filled ? brush : null, filled ? null : Stroke(brush), path);
+            if (numberBadge != null) numberBadge.Draw(dc, path, points[0], Color, alpha);
+            else {
+                var brush = new SolidColorBrush(Color) { Opacity = alpha };
+                dc.DrawGeometry(filled ? brush : null, filled ? null : Stroke(brush), path);
+            }
             if (eraseClip != null) dc.Pop();
             if (!placement.Value.IsIdentity) dc.Pop();
         }
@@ -241,19 +250,43 @@ namespace Wordsmith
 
     internal sealed class InkDocument
     {
+        private sealed class Snapshot
+        {
+            internal readonly List<Mark> Marks;
+            internal readonly object StepSequence;
+            internal readonly long NextStep;
+
+            internal Snapshot(List<Mark> marks, object stepSequence, long nextStep)
+            {
+                Marks = marks; StepSequence = stepSequence; NextStep = nextStep;
+            }
+        }
+
         public readonly List<Mark> Marks = new List<Mark>();
-        private readonly List<List<Mark>> undo = new List<List<Mark>>();
-        private readonly List<List<Mark>> redo = new List<List<Mark>>();
+        private readonly List<Snapshot> undo = new List<Snapshot>();
+        private readonly List<Snapshot> redo = new List<Snapshot>();
         private List<Mark> beforeErase;
-        private void Record(List<Mark> before)
+        private object stepSequence = new object();
+        private long nextStepNumber = 1;
+        internal long NextStepNumber { get { return nextStepNumber; } }
+
+        internal void SetNextStepNumber(int number)
+        {
+            nextStepNumber = number;
+            stepSequence = new object();
+        }
+
+        private void Record(List<Mark> before, object numberSequence = null)
         {
             if (undo.Count >= InkSettings.UndoLimit) undo.RemoveAt(0);
-            undo.Add(before);
+            undo.Add(new Snapshot(before, numberSequence, nextStepNumber));
             redo.Clear();
         }
         public void Add(Mark mark)
         {
-            Record(new List<Mark>(Marks));
+            bool isNumberStep = mark.Tool == Tool.NumberSteps;
+            Record(new List<Mark>(Marks), isNumberStep ? stepSequence : null);
+            if (isNumberStep) mark.StepNumber = nextStepNumber++;
             Marks.Add(mark);
         }
         internal Mark EditText(Mark original, string caption)
@@ -385,13 +418,16 @@ namespace Wordsmith
         {
             Restore(redo, undo, now);
         }
-        private void Restore(List<List<Mark>> from, List<List<Mark>> to, double now)
+        private void Restore(List<Snapshot> from, List<Snapshot> to, double now)
         {
             if (from.Count == 0) return;
-            to.Add(new List<Mark>(Marks));
             int last = from.Count - 1;
+            var previous = from[last];
+            to.Add(new Snapshot(new List<Mark>(Marks), previous.StepSequence, nextStepNumber));
             Marks.Clear();
-            Marks.AddRange(from[last].Where(m => m.Alpha(now) > 0));
+            Marks.AddRange(previous.Marks.Where(m => m.Alpha(now) > 0));
+            // Only a placement in the current sequence can rewind or advance its counter.
+            if (previous.StepSequence == stepSequence) nextStepNumber = previous.NextStep;
             from.RemoveAt(last);
         }
         public void Draw(DrawingContext dc, double now, Mark hidden = null)

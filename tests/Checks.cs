@@ -126,6 +126,7 @@ namespace Wordsmith
             studio.Wheel(120*100); Check(studio.Prefs.Width == 64, "Maximum pen width is 64 px");
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             VerifyClickShapes(studio, hwnd);
+            VerifyNumberSteps(studio, hwnd);
             VerifyShapeSelection(studio, hwnd);
             studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen size"));
@@ -1118,6 +1119,79 @@ namespace Wordsmith
             studio.Prefs.ClickShapeSize = originalSize;
             studio.Document.Clear();
             studio.Run("Line");
+        }
+        private static void VerifyNumberSteps(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            int width = studio.Prefs.Width;
+            studio.Run(CommandIds.Pen);
+            Click(FindButton(studio.Rail, CommandIds.Pen));
+            var option = PopupButton(UiText.NumberSteps);
+            var options = (Panel)option.Parent;
+            Check(options.Children.IndexOf(option) == options.Children.IndexOf(PopupButton(CommandIds.Text)) + 1,
+                "Number steps appears directly below Text in Drawing tools");
+            Click(option);
+            Check(studio.Tool == Tool.NumberSteps && FindButton(studio.Rail, UiText.NumberSteps) != null,
+                "Selecting Number steps updates the active drawing tool");
+
+            // Route synthetic hover messages to the surface on the private, non-input desktop.
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            surface.CaptureMouse();
+            Mouse(hwnd, 0x0200, 0, 65, 60);
+            var preview = new DrawingGroup();
+            using (var dc = preview.Open()) studio.Overlay.Paint(dc, true, false);
+            var capture = new DrawingGroup();
+            using (var dc = capture.Open()) studio.Overlay.Paint(dc, false, false);
+            Check(!preview.Bounds.IsEmpty && preview.Bounds.Contains(new Point(65, 60)) && capture.Bounds.IsEmpty &&
+                doc.Marks.Count == 0 && doc.NextStepNumber == 1, "The first step preview follows the pointer and stays out of captures (preview " +
+                preview.Bounds + ", capture " + capture.Bounds + ", marks " + doc.Marks.Count + ", next " + doc.NextStepNumber + ")");
+            Wheel(hwnd, 120);
+            var larger = new DrawingGroup();
+            using (var dc = larger.Open()) studio.Overlay.Paint(dc, true, false);
+            Check(studio.Prefs.Width == width + 1 && larger.Bounds.Width > preview.Bounds.Width,
+                "The wheel resizes the number preview");
+            surface.ReleaseMouseCapture();
+
+            DragOnOverlay(hwnd, 65, 60, 65, 60);
+            var first = doc.Marks.Single();
+            var justPlaced = new DrawingGroup();
+            using (var dc = justPlaced.Open()) studio.Overlay.Paint(dc, true, false);
+            Check(first.StepNumber == 1 && first.Points[0] == new Point(65, 60) && first.Width == width + 1 &&
+                first.Color == studio.InkColor && justPlaced.Children.Count == 3, "A click centers one badge without a preview on top");
+            studio.Run(CommandIds.Pen); studio.Run(CommandIds.NumberSteps);
+            DragOnOverlay(hwnd, 125, 60, 125, 60);
+            Check(doc.Marks.Select(m => m.StepNumber).SequenceEqual(new long[] { 1, 2 }) && doc.NextStepNumber == 3,
+                "The next click uses the next number after switching tools");
+            studio.Run(CommandIds.Undo);
+            Check(doc.Marks.SequenceEqual(new[] { first }) && doc.NextStepNumber == 2, "Undo makes the last placed number available again");
+            studio.Run(CommandIds.Redo);
+            Check(doc.Marks[1].StepNumber == 2 && doc.NextStepNumber == 3, "Redo restores the badge and advances the counter");
+
+            Click(FindButton(studio.Rail, UiText.NumberSteps));
+            var flyout = (Panel)PopupButton(UiText.NumberSteps).Parent;
+            var input = (TextBox)LogicalTreeHelper.FindLogicalNode(flyout, "NextStepNumber");
+            Check(input != null && input.Text == "3" && input.Focus(), "The drawing tools show a focusable Next number field");
+            input.Text = "0";
+            Check(doc.NextStepNumber == 3, "The number field accepts positive numbers only");
+            input.Text = "123";
+            DragOnOverlay(hwnd, 185, 60, 185, 60);
+            Check(doc.Marks[2].StepNumber == 123 && doc.Marks[2].VisibleBounds.Width > first.VisibleBounds.Width &&
+                doc.NextStepNumber == 124, "An edited next number places a badge wide enough for three digits");
+            Click(FindButton(studio.Rail, UiText.NumberSteps));
+            Click(PopupButton(UiText.RestartSteps));
+            Check(doc.NextStepNumber == 1 && doc.Marks.Count == 3, "Restart at 1 starts a new sequence on the same canvas");
+            studio.Run(CommandIds.Undo); studio.Run(CommandIds.Redo);
+            Check(doc.NextStepNumber == 1 && doc.Marks[2].StepNumber == 123, "History from an older sequence leaves the restarted counter at 1");
+            DragOnOverlay(hwnd, 250, 60, 250, 60);
+            studio.Run(CommandIds.Select);
+            DragOnOverlay(hwnd, 250, 60, 260, 90);
+            Check(doc.Marks[3].Points[0] == new Point(260, 90) && doc.Marks[3].StepNumber == 1 && doc.NextStepNumber == 2,
+                "A restarted badge can be selected and moved like other ink");
+
+            studio.Run(CommandIds.Clear);
+            studio.Run(CommandIds.Size + width);
+            studio.Run(CommandIds.Pen);
+            doc.SetNextStepNumber(1);
         }
         private static void DragOnOverlay(IntPtr hwnd, int x, int y, int endX, int endY)
         {

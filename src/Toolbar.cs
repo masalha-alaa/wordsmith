@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -273,7 +274,7 @@ namespace Wordsmith
             RefreshPenWidth();
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: case Tool.Select: pointer = studio.Tool; break;
-                case Tool.Pen: case Tool.Marker: case Tool.Text: pen = studio.Tool; break;
+                case Tool.Pen: case Tool.Marker: case Tool.Text: case Tool.NumberSteps: pen = studio.Tool; break;
                 case Tool.Line: case Tool.Arrow: case Tool.Rectangle: case Tool.Ellipse: case Tool.Custom: shape = studio.Tool; break;
             }
             if (shape == Tool.Custom && studio.SelectedShape == null) shape = Defaults.ShapeTool;
@@ -410,7 +411,10 @@ namespace Wordsmith
             wrap.Child = stack;
             switch (id) {
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
-                case CommandIds.Draw: Options(stack, ToolPresets.DrawingTools); break;
+                case CommandIds.Draw:
+                    Options(stack, ToolPresets.DrawingTools);
+                    if (pen == Tool.NumberSteps) AddNumberStepControls(stack);
+                    break;
                 case CommandIds.Shape:
                     Options(stack, ToolPresets.Shapes);
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
@@ -509,6 +513,49 @@ namespace Wordsmith
         {
             foreach (string cmd in commands)
                 Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString());
+        }
+        private void AddNumberStepControls(Panel stack)
+        {
+            Divider(stack);
+            var controls = new StackPanel();
+            var row = new DockPanel { Margin = ToolbarLayout.OptionMargin, Height = ToolbarLayout.OptionHeight };
+            var input = new TextBox {
+                Name = "NextStepNumber", Width = 86, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeColors.Ink, Background = ThemeColors.Surface,
+                BorderBrush = ThemeColors.Edge, BorderThickness = ControlLayout.Border, CaretBrush = ThemeColors.Ink,
+                SelectionBrush = ThemeColors.Active, FontSize = AppFonts.MenuLabel, Padding = new Thickness(5, 2, 5, 2)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(input, UiText.NextNumber);
+            Action refreshNumber = delegate { input.Text = studio.Document.NextStepNumber.ToString(CultureInfo.InvariantCulture); };
+            refreshNumber();
+            input.TextChanged += delegate {
+                int value;
+                if (int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value) &&
+                    value > 0 && value != studio.Document.NextStepNumber) {
+                    studio.Document.SetNextStepNumber(value);
+                    studio.Overlay.Redraw();
+                }
+            };
+            input.LostKeyboardFocus += delegate { refreshNumber(); };
+            input.KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key != Key.Enter) return;
+                refreshNumber(); input.SelectAll(); e.Handled = true;
+            };
+            DockPanel.SetDock(input, Dock.Right);
+            row.Children.Add(input);
+            row.Children.Add(Theme.Label(UiText.NextNumber, AppFonts.MenuLabel, ThemeColors.Ink));
+            controls.Children.Add(row);
+
+            var label = Theme.Label(UiText.RestartSteps, AppFonts.MenuLabel, ThemeColors.Ink);
+            label.Margin = ToolbarLayout.OptionMargin;
+            var restart = Theme.Button(label, UiText.RestartSteps, Brushes.Transparent);
+            restart.Height = ToolbarLayout.OptionHeight;
+            restart.Click += delegate {
+                studio.Document.SetNextStepNumber(1);
+                refreshNumber(); studio.Overlay.Redraw();
+            };
+            controls.Children.Add(restart);
+            stack.Children.Add(controls);
         }
         private ContextMenu ShapeMenu(CustomShape shapeToManage, FrameworkElement panel)
         {

@@ -22,7 +22,8 @@ namespace Wordsmith
         };
         private readonly DispatcherTimer animation;
         private Mark preview;
-        private bool erasing, pointerInside;
+        private NumberBadge numberPreview;
+        private bool erasing, pointerInside, numberJustPlaced;
         private Point pointer;
         private TextBox editor;
         private Mark textMark;
@@ -122,6 +123,7 @@ namespace Wordsmith
             (studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight)); } }
         internal void RefreshMode()
         {
+            numberJustPlaced = false;
             Desktop.SetPassThrough(this, Passive);
             Cursor = studio.Tool == Tool.Text ? Cursors.IBeam :
                 studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight || studio.Tool == Tool.Select ? Cursors.Arrow : Cursors.Cross;
@@ -177,6 +179,11 @@ namespace Wordsmith
             FinishText(true);
             pointer = e.GetPosition(surface); pointerInside = true;
             if (studio.Tool == Tool.Text) { StartText(NewMark(pointer), false); e.Handled = true; return; }
+            if (studio.Tool == Tool.NumberSteps) {
+                Commit(NewMark(pointer));
+                numberJustPlaced = true;
+                Redraw(); e.Handled = true; return;
+            }
             if (studio.Tool == Tool.Select) {
                 var hit = e.ClickCount == 2 ? selection.HitAt(pointer) : null;
                 if (hit != null && hit.Tool == Tool.Text) {
@@ -203,6 +210,7 @@ namespace Wordsmith
         private void Move(object sender, MouseEventArgs e)
         {
             Point next = e.GetPosition(surface);
+            if (next != pointer) numberJustPlaced = false;
             if (selection.Active) selection.Update(next, ShiftHeld);
             if (studio.Tool == Tool.Select) Cursor = selection.CursorAt(next);
             if (erasing) EraseTo(next);
@@ -307,6 +315,13 @@ namespace Wordsmith
             if (studio.Tool == Tool.Spotlight)
                 dc.DrawEllipse(ThemeColors.SpotlightFill, new Pen(ThemeColors.SpotlightOutline, InkSettings.SpotlightBorder),
                     pointer, InkSettings.SpotlightRadius, InkSettings.SpotlightRadius);
+            else if (pointerInside && !numberJustPlaced && studio.Tool == Tool.NumberSteps) {
+                long number = studio.Document.NextStepNumber;
+                int width = studio.Prefs.Width;
+                if (numberPreview == null || numberPreview.Number != number || numberPreview.PenWidth != width)
+                    numberPreview = new NumberBadge(number, width);
+                numberPreview.Draw(dc, numberPreview.Outline(pointer), pointer, studio.InkColor, .52);
+            }
             else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen)) {
                 double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(InkSettings.MinimumPointerRadius, studio.Prefs.Width / 2.0);
                 dc.DrawEllipse(null, new Pen(ThemeColors.PointerOutline, InkSettings.PointerOuterStroke), pointer, radius, radius);

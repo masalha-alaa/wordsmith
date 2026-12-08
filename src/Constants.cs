@@ -102,7 +102,7 @@ namespace Wordsmith
         internal static readonly string[] DrawingRows = new[] { CommandIds.Pointer, CommandIds.Fade, CommandIds.Draw, CommandIds.Shape, CommandIds.Eraser, CommandIds.Size };
         internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
         internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight, CommandIds.Select };
-        internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text };
+        internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text, CommandIds.NumberSteps };
         internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Arrow };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
         internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About, CommandIds.Close };
@@ -318,6 +318,7 @@ namespace Wordsmith
         internal const string Pen = "Pen";
         internal const string Marker = "Marker";
         internal const string Text = "Text";
+        internal const string NumberSteps = "NumberSteps";
         internal const string Shape = "Shape";
         internal const string CreateShape = "Create custom shape";
         internal const string Line = "Line";
@@ -398,6 +399,9 @@ namespace Wordsmith
         internal const string InkVisibility = "Ink visibility";
         internal const string HighlightedCursor = "Highlighted cursor";
         internal const string DrawingTools = "Drawing tools";
+        internal const string NumberSteps = "Number steps";
+        internal const string NextNumber = "Next number";
+        internal const string RestartSteps = "Restart at 1";
         internal const string Shapes = "Shapes";
         internal const string Highlighter = "Highlighter";
         internal const string FadingInk = "Fading ink";
@@ -448,6 +452,7 @@ namespace Wordsmith
             { CommandIds.Draw, UiText.DrawingTools },
             { CommandIds.Shape, UiText.Shapes },
             { CommandIds.Marker, UiText.Highlighter },
+            { CommandIds.NumberSteps, UiText.NumberSteps },
             { CommandIds.Fade, UiText.FadingInk },
             { CommandIds.Size, UiText.PenSize },
             { CommandIds.Board, UiText.DrawingSurface },
@@ -512,6 +517,7 @@ namespace Wordsmith
             {CommandIds.Pen,"M4,20 L5.5,14.5 L16,4 Q17.5,2.5 19,4 L20,5 Q21.5,6.5 20,8 L9.5,18.5 Z M14,6 L18,10 M5.5,14.5 L9.5,18.5"},
             {CommandIds.Marker,"M4,20 L5,15 L9,11 L8,10 L15,3 L21,9 L14,16 L13,15 L9,19 Z M9,11 L13,15 M3,22 L12,22"},
             {CommandIds.Text,"M3,6 L3,4 L21,4 L21,6 M12,4 L12,20 M8,20 L16,20"},
+            {CommandIds.NumberSteps,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 Z M9.5,9 L12,7.5 V16.5 M9.5,16.5 H14.5"},
             {CommandIds.Line,"M4,20 L20,4"},
             {CommandIds.Ellipse,"M21,12 A9,7.5 0 1 1 3,12 A9,7.5 0 1 1 21,12"},
             {CommandIds.Rectangle,"M3,5 L21,5 L21,19 L3,19 Z"},
