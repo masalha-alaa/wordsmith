@@ -1205,6 +1205,7 @@ namespace Wordsmith
             VerifyTextEditing(studio, hwnd);
             VerifySelectionLayerAndDelete(studio, hwnd);
             VerifySelectionMenu(studio, hwnd);
+            VerifySelectionGrouping(studio, hwnd);
             VerifySelectionHandles(studio, hwnd);
             VerifySelectionColors(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
@@ -1600,6 +1601,67 @@ namespace Wordsmith
                 menu.Items[menu.Items.Count - 1] == SelectionAction(menu, "Paste"),
                 "Edit text stays second to last when Paste is available");
             menu.IsOpen = false;
+        }
+        private static void VerifySelectionGrouping(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Clear");
+            var doc = studio.Document;
+            var first = Draw(Tool.Rectangle, new Point(30, 40), new Point(70, 70), 2);
+            var outside = Draw(Tool.Rectangle, new Point(235, 40), new Point(275, 70), 2);
+            var second = Draw(Tool.Ellipse, new Point(130, 40), new Point(170, 70), 2);
+            foreach (var mark in new[] { first, outside, second }) doc.Add(mark);
+
+            DragOnOverlay(hwnd, 50, 55, 50, 55);
+            var menu = RightClickOverlay(studio, hwnd, 50, 55);
+            Check(menu.IsOpen && !menu.Items.OfType<MenuItem>().Any(item => (string)item.Header == "Group" ||
+                (string)item.Header == "Ungroup"), "One ungrouped drawing has no grouping command");
+            menu.IsOpen = false;
+            DragOnOverlay(hwnd, 10, 20, 200, 95);
+            menu = RightClickOverlay(studio, hwnd, 95, 55);
+            Check(menu.Items.IndexOf(SelectionAction(menu, "Group")) + 1 == menu.Items.IndexOf(SelectionAction(menu, "Delete")),
+                "Group appears directly above Delete even when Paste is available");
+            Choose(menu, "Group");
+            var grouped = doc.Marks.ToArray();
+            var group = grouped[0].GroupId;
+            Check(group != null && grouped[2].GroupId == group && grouped[1] == outside &&
+                grouped[0].Points.SequenceEqual(first.Points) && grouped[2].Points.SequenceEqual(second.Points),
+                "Grouping retains drawing positions and stacking order");
+            studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(new[] { first, outside, second }), "One undo removes the group");
+            studio.Run("Redo");
+            Check(doc.Marks.SequenceEqual(grouped), "Redo restores the group");
+
+            DragOnOverlay(hwnd, 10, 20, 95, 95);
+            menu = RightClickOverlay(studio, hwnd, 100, 55);
+            Check(menu.Items.IndexOf(SelectionAction(menu, "Ungroup")) + 1 == menu.Items.IndexOf(SelectionAction(menu, "Delete")),
+                "A marquee around one member selects the group and shows Ungroup directly above Delete");
+            menu.IsOpen = false;
+            DragOnOverlay(hwnd, 190, 120, 190, 120);
+            DragOnOverlay(hwnd, 50, 55, 50, 85);
+            Check(doc.Marks[0].Points[0] == new Point(30, 70) && doc.Marks[2].Points[0] == new Point(130, 70) &&
+                doc.Marks[1] == outside, "Dragging one member moves the whole group after deselection");
+
+            Choose(RightClickOverlay(studio, hwnd, 100, 85), "Copy");
+            Choose(RightClickOverlay(studio, hwnd, 35, 160), "Paste");
+            Choose(RightClickOverlay(studio, hwnd, 100, 175), "Duplicate");
+            var pastedGroup = doc.Marks[3].GroupId;
+            var duplicateGroup = doc.Marks[5].GroupId;
+            Check(pastedGroup != null && pastedGroup != group && doc.Marks[4].GroupId == pastedGroup &&
+                duplicateGroup != null && duplicateGroup != group && duplicateGroup != pastedGroup &&
+                doc.Marks[6].GroupId == duplicateGroup, "Paste and Duplicate each create an independent group");
+
+            DragOnOverlay(hwnd, 15, 20, 300, 115);
+            Choose(RightClickOverlay(studio, hwnd, 190, 70), "Group");
+            Choose(RightClickOverlay(studio, hwnd, 190, 70), "Ungroup");
+            Check(doc.Marks[0].GroupId == group && doc.Marks[2].GroupId == group && doc.Marks[1].GroupId == null,
+                "Ungroup restores the inner group and the independent drawing");
+            DragOnOverlay(hwnd, 50, 85, 50, 85);
+            Choose(RightClickOverlay(studio, hwnd, 100, 85), "Ungroup");
+            DragOnOverlay(hwnd, 50, 85, 50, 110);
+            Check(doc.Marks[0].Points[0] == new Point(30, 95) && doc.Marks[2].Points[0] == new Point(130, 70),
+                "Immediately after ungrouping, dragging a member leaves the other member in place");
+            studio.Run("Undo"); studio.Run("Undo");
+            Check(doc.Marks[0].GroupId == group && doc.Marks[2].GroupId == group, "Undo restores the ungrouped membership");
         }
         private static void VerifyIdleFade(Studio studio, IntPtr hwnd)
         {

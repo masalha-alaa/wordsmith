@@ -25,14 +25,17 @@ namespace Wordsmith
         internal InkSelection(InkDocument document) { this.document = document; }
         internal bool Active { get { return gesture != Gesture.None; } }
         internal bool HasSelection { get { return selected.Count != 0; } }
+        internal bool HasMultipleMarks { get { return selected.Count > 1; } }
         internal void Clear() { selected.Clear(); frame = null; CancelGesture(); }
         internal void CancelGesture() { gesture = Gesture.None; clickTarget = null; preview = null; }
         internal bool Prune()
         {
             int previousCount = selected.Count;
             selected.IntersectWith(document.Marks);
+            bool removed = selected.Count != previousCount;
+            ExpandGroups();
             if (clickTarget != null && !document.Marks.Contains(clickTarget)) clickTarget = null;
-            if (selected.Count == previousCount) return false;
+            if (!removed && selected.Count == previousCount) return false;
             CancelGesture();
             Reframe(); return true;
         }
@@ -65,11 +68,17 @@ namespace Wordsmith
                 return mark.Tool == Tool.Text ? mark : null;
             }
         }
-        internal void SelectSingle(Mark mark)
+        internal void SelectMark(Mark mark)
         {
             selected.Clear();
             if (mark != null) selected.Add(mark);
+            ExpandGroups();
             Reframe();
+        }
+        private void ExpandGroups()
+        {
+            var groups = new HashSet<object>(selected.Select(mark => mark.GroupId).Where(group => group != null));
+            if (groups.Count != 0) selected.UnionWith(document.Marks.Where(mark => groups.Contains(mark.GroupId)));
         }
         internal Mark HitAt(Point point)
         {
@@ -77,6 +86,20 @@ namespace Wordsmith
             return document.Marks.FindLast(mark => mark.HitTest(point, probe));
         }
         internal bool CanPaste { get { return copied.Length != 0; } }
+        internal bool CanUngroup
+        {
+            get {
+                if (!HasMultipleMarks) return false;
+                var group = selected.First().GroupId;
+                return group != null && selected.All(mark => mark.GroupId == group);
+            }
+        }
+        internal void Group() { selected = document.GroupSelected(selected); }
+        internal void Ungroup()
+        {
+            document.UngroupSelected(selected);
+            Clear();
+        }
         internal bool CanMoveLayer(bool forward) { return document.CanMoveLayer(selected, forward); }
         internal void MoveLayer(bool forward) { document.MoveLayer(selected, forward); }
         internal void Recolor(Color color) { selected = document.RecolorSelected(selected, color); }
@@ -122,7 +145,7 @@ namespace Wordsmith
                 clickTarget = hit;
                 gesture = Gesture.Move;
             } else if (hit != null) {
-                SelectSingle(hit);
+                SelectMark(hit);
                 gesture = Gesture.Move;
             } else {
                 selected.Clear(); frame = null; gesture = Gesture.Marquee;
@@ -136,6 +159,7 @@ namespace Wordsmith
                 selected.Clear();
                 foreach (var mark in document.Marks)
                     if (region.Contains(mark.VisibleBounds)) selected.Add(mark);
+                ExpandGroups();
                 Reframe();
             } else if (point == start) preview = null;
             else if (gesture == Gesture.Move) preview = frame.Moved(point - start);
@@ -150,7 +174,7 @@ namespace Wordsmith
                 if (!change.IsIdentity) selected = document.TransformSelected(selected, change);
                 frame = preview;
             } else if (gesture == Gesture.Move && clickTarget != null && !selected.Contains(clickTarget)) {
-                SelectSingle(clickTarget);
+                SelectMark(clickTarget);
             }
             CancelGesture();
         }

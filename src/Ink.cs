@@ -19,9 +19,12 @@ namespace Wordsmith
         // Drawing and erasing use the original ink coordinates. Finished marks can be placed as a unit.
         private readonly List<Point> points = new List<Point>();
         private Transform placement = Transform.Identity;
+        // Membership runs from the innermost group to the outermost and is shared by undo snapshots.
+        private object[] groups = Array.Empty<object>();
         public IReadOnlyList<Point> Points { get { return placement.Value.IsIdentity ? points : points.ConvertAll(placement.Transform); } }
         internal Point TextOrigin { get { return points[0]; } }
         internal Matrix Placement { get { return placement.Value; } }
+        internal object GroupId { get { return groups.LastOrDefault(); } }
         public string Caption;
         public double CompletedAt;
         public double Lifetime;
@@ -190,6 +193,19 @@ namespace Wordsmith
             copy.visibleBounds = null;
             return copy;
         }
+        internal Mark WithGroup(object group)
+        {
+            var copy = (Mark)MemberwiseClone();
+            copy.groups = group == null ? groups.Take(groups.Length - 1).ToArray() : groups.Concat(new[] { group }).ToArray();
+            return copy;
+        }
+        internal Mark Copy(Matrix change, double now, Func<object, object> copyGroup)
+        {
+            var copy = Transformed(change);
+            copy.CompletedAt = now;
+            copy.groups = groups.Select(copyGroup).ToArray();
+            return copy;
+        }
         internal Mark WithColor(Color color)
         {
             var copy = (Mark)MemberwiseClone();
@@ -255,11 +271,13 @@ namespace Wordsmith
             var copies = new List<Mark>();
             var translation = Matrix.Identity;
             translation.Translate(offset.X, offset.Y);
-            foreach (var original in originals) {
-                var copy = original.Transformed(translation);
-                copy.CompletedAt = now;
-                copies.Add(copy);
-            }
+            var groupCopies = new Dictionary<object, object>();
+            Func<object, object> copyGroup = group => {
+                object copy;
+                if (!groupCopies.TryGetValue(group, out copy)) groupCopies.Add(group, copy = new object());
+                return copy;
+            };
+            foreach (var original in originals) copies.Add(original.Copy(translation, now, copyGroup));
             if (copies.Count > 0) {
                 Record(new List<Mark>(Marks));
                 Marks.AddRange(copies);
@@ -329,6 +347,15 @@ namespace Wordsmith
         internal HashSet<Mark> RecolorSelected(HashSet<Mark> selected, Color color)
         {
             return ReplaceSelected(selected, mark => mark.Color == color ? mark : mark.WithColor(color));
+        }
+        internal HashSet<Mark> GroupSelected(HashSet<Mark> selected)
+        {
+            var group = new object();
+            return ReplaceSelected(selected, mark => mark.WithGroup(group));
+        }
+        internal void UngroupSelected(HashSet<Mark> selected)
+        {
+            ReplaceSelected(selected, mark => mark.WithGroup(null));
         }
         private HashSet<Mark> ReplaceSelected(HashSet<Mark> selected, Func<Mark, Mark> replace)
         {

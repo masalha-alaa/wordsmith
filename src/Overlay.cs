@@ -148,6 +148,8 @@ namespace Wordsmith
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
                 AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
+                if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
+                else if (selection.HasMultipleMarks) AddSelectionAction("Group", selection.Group);
                 AddSelectionAction("Delete", selection.Delete, gesture: "Del");
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
@@ -249,7 +251,7 @@ namespace Wordsmith
         {
             if (!studio.Document.Marks.Contains(mark)) return;
             selectionMenu.IsOpen = false;
-            selection.SelectSingle(mark);
+            selection.SelectMark(mark);
             StartText(mark, true);
             Redraw();
         }
@@ -284,7 +286,7 @@ namespace Wordsmith
             string caption = editor.Text;
             bool restoreFocus = editor.IsKeyboardFocusWithin;
             layer.Children.Remove(editor); editor = null;
-            if (commit && editingExistingText) selection.SelectSingle(studio.Document.EditText(textMark, caption));
+            if (commit && editingExistingText) selection.SelectMark(studio.Document.EditText(textMark, caption));
             else if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
             editingExistingText = false;
             if (restoreFocus && IsActive) Focus();
