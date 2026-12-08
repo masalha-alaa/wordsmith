@@ -50,6 +50,13 @@ namespace Wordsmith
         }
         internal bool Contains(Point point) { return frame != null && frame.Contains(point); }
         internal bool CanPaste { get { return copied.Length != 0; } }
+        internal bool CanMoveLayer(bool forward) { return document.CanMoveLayer(selected, forward); }
+        internal void MoveLayer(bool forward) { document.MoveLayer(selected, forward); }
+        internal void Delete()
+        {
+            document.DeleteSelected(selected);
+            Clear();
+        }
         internal void Copy()
         {
             // Completed marks are replaced on edit, so these references keep the copied drawing intact.

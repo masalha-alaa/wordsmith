@@ -111,14 +111,17 @@ namespace Wordsmith
             if (selection.Contains(point)) {
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
+                AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
+                AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
+                AddSelectionAction("Delete", selection.Delete);
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
             if (selectionMenu.Items.Count == 0) e.Handled = true;
             else studio.Rail.HideFlyout();
         }
-        private void AddSelectionAction(string label, Action action)
+        private void AddSelectionAction(string label, Action action, bool enabled = true)
         {
-            var item = new MenuItem { Header = label };
+            var item = new MenuItem { Header = label, IsEnabled = enabled };
             item.Click += delegate { action(); Redraw(); };
             selectionMenu.Items.Add(item);
         }

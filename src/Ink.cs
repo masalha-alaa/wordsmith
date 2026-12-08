@@ -237,6 +237,37 @@ namespace Wordsmith
             }
             return new HashSet<Mark>(copies);
         }
+        private bool CanMoveLayerAt(HashSet<Mark> selected, int index, int neighbor)
+        {
+            return selected.Contains(Marks[index]) && !selected.Contains(Marks[neighbor]);
+        }
+        public bool CanMoveLayer(HashSet<Mark> selected, bool forward)
+        {
+            for (int i = 1; i < Marks.Count; i++)
+                if (CanMoveLayerAt(selected, forward ? i - 1 : i, forward ? i : i - 1)) return true;
+            return false;
+        }
+        public void MoveLayer(HashSet<Mark> selected, bool forward)
+        {
+            List<Mark> before = null;
+            int step = forward ? 1 : -1;
+            // Visit the leading mark first so each selected mark advances only once.
+            for (int i = forward ? Marks.Count - 2 : 1; i >= 0 && i < Marks.Count; i -= step) {
+                int neighbor = i + step;
+                if (neighbor < 0 || neighbor >= Marks.Count || !CanMoveLayerAt(selected, i, neighbor)) continue;
+                if (before == null) before = new List<Mark>(Marks);
+                var mark = Marks[i];
+                Marks[i] = Marks[neighbor];
+                Marks[neighbor] = mark;
+            }
+            if (before != null) Record(before);
+        }
+        public void DeleteSelected(HashSet<Mark> selected)
+        {
+            if (selected.Count == 0) return;
+            var before = new List<Mark>(Marks);
+            if (Marks.RemoveAll(selected.Contains) != 0) Record(before);
+        }
         public void Erase(Point from, Point to, double radius, bool partial = false)
         {
             Geometry sweep = from == to ? (Geometry)new EllipseGeometry(to, radius, radius) :

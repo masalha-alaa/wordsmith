@@ -1119,6 +1119,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 60,65, 65,70);
             Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1].Points[0] == new Point(55,70),
                 "A click without dragging can still select the overlapping drawing");
+            VerifySelectionLayerAndDelete(studio, hwnd);
             VerifySelectionMenu(studio, hwnd);
             VerifySelectionHandles(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
@@ -1210,9 +1211,52 @@ namespace Wordsmith
         private static void Choose(ContextMenu menu, string label)
         {
             Check(menu != null && menu.IsOpen, "The selection menu is open for " + label);
-            var item = menu.Items.Cast<MenuItem>().Single(i => (string)i.Header == label);
+            var item = SelectionAction(menu, label);
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false; Pump();
+        }
+        private static MenuItem SelectionAction(ContextMenu menu, string label)
+        {
+            return menu.Items.Cast<MenuItem>().Single(i => (string)i.Header == label);
+        }
+        private static void VerifySelectionLayerAndDelete(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Clear");
+            var doc = studio.Document;
+            var back = Draw(Tool.Line, new Point(10, 35), new Point(95, 35), 3);
+            var first = Draw(Tool.Rectangle, new Point(40, 25), new Point(80, 45), 3);
+            var middle = Draw(Tool.Line, new Point(10, 55), new Point(95, 55), 3);
+            var second = Draw(Tool.Rectangle, new Point(40, 65), new Point(80, 85), 3);
+            var front = Draw(Tool.Line, new Point(10, 75), new Point(95, 75), 3);
+            var original = new[] { back, first, middle, second, front };
+            foreach (var mark in original) doc.Add(mark);
+
+            DragOnOverlay(hwnd, 60, 28, 60, 28);
+            Choose(RightClickOverlay(studio, hwnd, 60, 28), "Bring backward");
+            Check(doc.Marks.SequenceEqual(new[] { first, back, middle, second, front }),
+                "Bring backward moves the selected shape one layer");
+            var menu = RightClickOverlay(studio, hwnd, 60, 28);
+            Check(!SelectionAction(menu, "Bring backward").IsEnabled && SelectionAction(menu, "Bring forward").IsEnabled,
+                "The backmost selection can only move forward");
+            menu.IsOpen = false;
+            studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(original), "Undo restores the drawing order");
+            studio.Run("Redo");
+            Check(doc.Marks[0] == first, "Redo restores the reordered layers");
+            Choose(RightClickOverlay(studio, hwnd, 60, 28), "Bring forward");
+            Check(doc.Marks.SequenceEqual(original), "Bring forward moves the same selection one layer");
+
+            DragOnOverlay(hwnd, 25, 10, 90, 95);
+            Choose(RightClickOverlay(studio, hwnd, 60, 55), "Bring forward");
+            var reordered = new[] { back, middle, first, front, second };
+            Check(doc.Marks.SequenceEqual(reordered), "Reordering a group preserves the order of selected drawings");
+            Choose(RightClickOverlay(studio, hwnd, 60, 55), "Delete");
+            Check(doc.Marks.SequenceEqual(new[] { back, middle, front }) && !RightClickOverlay(studio, hwnd, 60, 55).IsOpen,
+                "Delete removes the selected group and clears its selection");
+            studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(reordered), "Undo restores all deleted drawings on their original layers");
+            studio.Run("Redo");
+            Check(doc.Marks.SequenceEqual(new[] { back, middle, front }), "Redo deletes the group again");
         }
         private static void VerifySelectionMenu(Studio studio, IntPtr hwnd)
         {
@@ -1228,7 +1272,9 @@ namespace Wordsmith
             Check(!RightClickOverlay(studio, hwnd, 50, 45).IsOpen, "Empty selection and clipboard leave the canvas menu closed");
             DragOnOverlay(hwnd, 5, 5, 95, 90);
             var menu = RightClickOverlay(studio, hwnd, 50, 45);
-            Check(menu.Items.Count == 2, "Right-clicking the gap in a group offers Copy and Duplicate");
+            Check(menu.IsOpen && SelectionAction(menu, "Copy").IsEnabled && SelectionAction(menu, "Duplicate").IsEnabled &&
+                !SelectionAction(menu, "Bring forward").IsEnabled && !SelectionAction(menu, "Bring backward").IsEnabled &&
+                SelectionAction(menu, "Delete").IsEnabled, "A full-board selection offers Copy, Duplicate, and Delete with reordering disabled");
             Choose(menu, "Copy");
             Check(doc.Marks.SequenceEqual(new[] { original, ellipse }), "Copy leaves the drawings in place");
             Choose(RightClickOverlay(studio, hwnd, 50, 45), "Duplicate");
