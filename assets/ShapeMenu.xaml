@@ -6,7 +6,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Separator">
-            <Border Height="1" Margin="10,3" Background="{TemplateBinding Background}" SnapsToDevicePixels="True"/>
+            <Border Height="1" Margin="10,0" Background="{TemplateBinding Background}" SnapsToDevicePixels="True"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
