@@ -187,7 +187,9 @@ namespace Wordsmith
         {
             if (source == null || source.IsDisposed) return;
             registrationErrors.Clear();
-            for (int i = 0; i < Bindings.Length; i++) {
+            // Existing user assignments take priority when a new default uses the same chord.
+            var overrides = new HashSet<string>(Prefs.ShortcutOverrides.Where(o => o != null).Select(o => o.Command));
+            foreach (int i in Enumerable.Range(0, Bindings.Length).OrderByDescending(index => overrides.Contains(Bindings[index].Command))) {
                 var b = Bindings[i];
                 int id = i + 1;
                 bool wanted = Rail.IsVisible && b.Key != Key.None && Prefs.Shortcuts && !editingShortcut && !shapeDialogOpen && !Prefs.DisabledShortcuts.Contains(b.Command)

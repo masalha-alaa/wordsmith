@@ -365,6 +365,7 @@ namespace Wordsmith
             new Binding(CommandIds.Clear, UiText.ClearScreen, Key.C),
             new Binding(CommandIds.Fade, UiText.FadingInk, Key.F),
             new Binding(CommandIds.Text, CommandIds.Text, Key.T),
+            new Binding(CommandIds.NumberSteps, UiText.NumberSteps, Key.N),
             new Binding(CommandIds.Line, CommandIds.Line, Key.L),
             new Binding(CommandIds.Ellipse, CommandIds.Ellipse, Key.E),
             new Binding(CommandIds.Rectangle, CommandIds.Rectangle, Key.R),

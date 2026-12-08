@@ -63,6 +63,7 @@ Click the block icon beside a shortcut to disable it. Click it again to enable t
 | Ctrl+Shift+7 / 8         | Undo / Redo                        |
 | Ctrl+Shift+C             | Clear screen                       |
 | Ctrl+Shift+F / T         | Fading ink / Text                  |
+| Ctrl+Shift+N             | Number steps                       |
 | Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |
 | Ctrl+Shift+W / B         | Whiteboard / Blackboard            |
 | Ctrl+Shift+Print Screen  | Take screenshot in last-used mode  |

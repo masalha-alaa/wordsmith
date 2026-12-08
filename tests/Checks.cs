@@ -1130,6 +1130,7 @@ namespace Wordsmith
             var options = (Panel)option.Parent;
             Check(options.Children.IndexOf(option) == options.Children.IndexOf(PopupButton(CommandIds.Text)) + 1,
                 "Number steps appears directly below Text in Drawing tools");
+            Check(FindText(option, "Ctrl+Shift+N"), "Number steps shows Ctrl+Shift+N in Drawing tools");
             Click(option);
             Check(studio.Tool == Tool.NumberSteps && FindButton(studio.Rail, UiText.NumberSteps) != null,
                 "Selecting Number steps updates the active drawing tool");
@@ -1251,6 +1252,14 @@ namespace Wordsmith
             studio.Run(CommandIds.Size + width);
             studio.Run(CommandIds.Pen);
             doc.SetNextStepNumber(1);
+            Check(studio.ChangeShortcut(CommandIds.NumberSteps, Key.F21, ModifierKeys.None) == null,
+                "The Number steps shortcut can be reassigned");
+            studio.Prefs.Shortcuts = true; studio.RegisterKeys();
+            int id = Array.FindIndex(studio.Bindings, b => b.Command == CommandIds.NumberSteps) + 1;
+            SendMessage(new WindowInteropHelper(studio.Rail).Handle, WindowsApi.HotkeyMessage, new IntPtr(id),
+                new IntPtr(KeyInterop.VirtualKeyFromKey(Key.F21) << 16));
+            Check(studio.Tool == Tool.NumberSteps, "The registered shortcut selects Number steps");
+            studio.Prefs.Shortcuts = false; studio.ResetShortcuts();
         }
         private static void DragOnOverlay(IntPtr hwnd, int x, int y, int endX, int endY)
         {
@@ -1922,6 +1931,8 @@ namespace Wordsmith
         }
         private static void VerifyShortcutEditor(Studio studio, Details dialog)
         {
+            var numberSteps = FindButton(dialog, UiText.EditShortcutFor + UiText.NumberSteps);
+            Check(numberSteps != null && FindText(numberSteps, "Ctrl+Shift+N"), "Shortcuts lists the editable Number steps shortcut");
             Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Undo") == "Ctrl+Shift+7" &&
                 studio.ShortcutHint("Redo") == "Ctrl+Shift+8", "Clear, Undo and Redo show their default shortcuts");
             var button = FindButton(dialog, "Edit shortcut for Pen");
