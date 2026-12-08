@@ -20,6 +20,8 @@ namespace Wordsmith
         private readonly List<Point> points = new List<Point>();
         private Transform placement = Transform.Identity;
         public IReadOnlyList<Point> Points { get { return placement.Value.IsIdentity ? points : points.ConvertAll(placement.Transform); } }
+        internal Point TextOrigin { get { return points[0]; } }
+        internal Matrix Placement { get { return placement.Value; } }
         public string Caption;
         public double CompletedAt;
         public double Lifetime;
@@ -188,6 +190,17 @@ namespace Wordsmith
             copy.visibleBounds = null;
             return copy;
         }
+        internal Mark WithCaption(string caption)
+        {
+            var copy = (Mark)MemberwiseClone();
+            copy.Caption = caption;
+            copy.geometry = null;
+            copy.inkArea = null;
+            copy.visibleBounds = null;
+            // Erasures on the old letters do not apply to the replacement text.
+            copy.eraseClip = null;
+            return copy;
+        }
         public Mark Without(Geometry sweep)
         {
             Geometry ink = InkArea();
@@ -220,6 +233,16 @@ namespace Wordsmith
         {
             Record(new List<Mark>(Marks));
             Marks.Add(mark);
+        }
+        internal Mark EditText(Mark original, string caption)
+        {
+            int index = Marks.IndexOf(original);
+            if (index < 0) return null;
+            if (caption == original.Caption || string.IsNullOrWhiteSpace(caption)) return original;
+            var edited = original.WithCaption(caption);
+            Record(new List<Mark>(Marks));
+            Marks[index] = edited;
+            return edited;
         }
         public HashSet<Mark> AddCopies(IEnumerable<Mark> originals, Vector offset, double now)
         {
@@ -325,9 +348,10 @@ namespace Wordsmith
             Marks.AddRange(from[last].Where(m => m.Alpha(now) > 0));
             from.RemoveAt(last);
         }
-        public void Draw(DrawingContext dc, double now)
+        public void Draw(DrawingContext dc, double now, Mark hidden = null)
         {
-            foreach (var mark in Marks) mark.Draw(dc, now);
+            foreach (var mark in Marks)
+                if (mark != hidden) mark.Draw(dc, now);
         }
     }
 }

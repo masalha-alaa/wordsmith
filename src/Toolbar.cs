@@ -88,6 +88,8 @@ namespace Wordsmith
             Content = view;
             flyout.Child = flyoutSurface;
             flyout.PlacementTarget = view;
+            PreviewMouseDown += delegate { studio.Overlay.CommitTextEdit(); };
+            flyoutSurface.PreviewMouseDown += delegate { studio.Overlay.CommitTextEdit(); };
             hintDelay.Tick += delegate { ShowHoverHint(); };
             hintDuration.Tick += delegate { CloseHoverHint(); };
             hover.Tick += delegate { hover.Stop(); if (pending != null) ShowFlyout(pending); };

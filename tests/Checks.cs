@@ -1119,6 +1119,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 60,65, 65,70);
             Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1].Points[0] == new Point(55,70),
                 "A click without dragging can still select the overlapping drawing");
+            VerifyTextEditing(studio, hwnd);
             VerifySelectionLayerAndDelete(studio, hwnd);
             VerifySelectionMenu(studio, hwnd);
             VerifySelectionHandles(studio, hwnd);
@@ -1219,6 +1220,91 @@ namespace Wordsmith
         {
             return menu.Items.Cast<MenuItem>().Single(i => (string)i.Header == label);
         }
+        private static void VerifyTextEditing(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Clear");
+            var doc = studio.Document;
+            var back = Draw(Tool.Line, new Point(25, 220), new Point(95, 220), 3);
+            var front = Draw(Tool.Rectangle, new Point(25, 255), new Point(95, 290), 3);
+            var note = new Mark { Tool = Tool.Text, Caption = "Live note", Color = Colors.Gold, Width = 7 };
+            note.Move(new Point(90, 45));
+            var transform = Matrix.Identity;
+            transform.Scale(1.4, .8); transform.Rotate(22); transform.Translate(150, 40);
+            note = note.Transformed(transform);
+            doc.Add(back); doc.Add(note); doc.Add(front);
+            Rect bounds = note.VisibleBounds;
+            DragOnOverlay(hwnd, (int)bounds.Left - 16, (int)bounds.Top - 16, (int)bounds.Right + 16, (int)bounds.Bottom + 16);
+            var center = bounds.TopLeft + new Vector(bounds.Width / 2, bounds.Height / 2);
+            Choose(RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y), "Edit text");
+            var editor = Keyboard.FocusedElement as TextBox;
+            var layer = (Canvas)studio.Overlay.Content;
+            var inset = new Point(EditorLayout.TextInset, EditorLayout.TextInset);
+            var position = editor == null ? null : editor.TransformToAncestor(layer);
+            Check(editor != null && editor.Text == note.Caption && editor.FontSize == Mark.FontSize(note.Width) &&
+                ((SolidColorBrush)editor.Foreground).Color == note.Color &&
+                (position.Transform(inset) - note.Points[0]).Length < .01 &&
+                (position.Transform(inset + new Vector(10, 0)) - position.Transform(inset) - transform.Transform(new Vector(10, 0))).Length < .01 &&
+                (position.Transform(inset + new Vector(0, 10)) - position.Transform(inset) - transform.Transform(new Vector(0, 10))).Length < .01,
+                "Edit text matches the original anchor, color, font size, rotation, and scale");
+
+            editor.Text = "Draft";
+            editor.CaretIndex = 0;
+            PressDelete(hwnd);
+            Check(editor.Text == "raft" && doc.Marks[1] == note, "Delete in the text editor edits characters");
+            var other = new Window { Width = 150, Height = 80, ShowInTaskbar = false };
+            other.Show();
+            try {
+                other.Activate(); Pump();
+                Check(layer.Children.Contains(editor) && doc.Marks[1] == note,
+                    "Switching windows leaves the text draft open");
+            } finally { other.Close(); }
+            studio.Overlay.Activate(); editor.Focus();
+            editor.Text = "A longer note";
+            editor.CaretIndex = editor.Text.Length;
+            WithShift(() => PressKey(hwnd, 0x0D, 0x001C0001));
+            Check(layer.Children.Contains(editor) && editor.Text.Contains("\n"), "Shift+Enter inserts a line break without saving");
+            editor.AppendText("Second line");
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            var edited = doc.Marks[1];
+            Check(!layer.Children.Contains(editor) && edited != note && edited.Color == note.Color && edited.Width == note.Width &&
+                edited.Placement == note.Placement && edited.Points[0] == note.Points[0] &&
+                edited.Caption.Replace("\r", "") == "A longer note\nSecond line" && doc.Marks.SequenceEqual(new[] { back, edited, front }),
+                "Enter saves edited text in its original layer with the same styling and transform");
+            studio.Run("Undo");
+            Check(doc.Marks.SequenceEqual(new[] { back, note, front }), "One Undo restores the original text and layer");
+            studio.Run("Redo");
+            Check(doc.Marks.SequenceEqual(new[] { back, edited, front }), "Redo restores the edited annotation");
+
+            Point ink = PointOnText(edited);
+            DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
+            editor = Keyboard.FocusedElement as TextBox;
+            Check(editor != null && editor.Text == edited.Caption, "Double-clicking a text annotation opens it for editing");
+            editor.Text = "Discard";
+            PressKey(hwnd, 0x1B, 0x00010001);
+            Check(!layer.Children.Contains(editor) && doc.Marks[1] == edited, "Escape cancels the text edit");
+
+            center = edited.VisibleBounds.TopLeft + new Vector(edited.VisibleBounds.Width / 2, edited.VisibleBounds.Height / 2);
+            Choose(RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y), "Edit text");
+            ((TextBox)Keyboard.FocusedElement).Text = "Click to save";
+            DragOnOverlay(hwnd, 55, 275, 55, 275);
+            var menu = RightClickOverlay(studio, hwnd, 55, 275);
+            Check(doc.Marks[1].Caption == "Click to save" && menu.IsOpen &&
+                menu.Items.Cast<MenuItem>().All(i => (string)i.Header != "Edit text"),
+                "Clicking another shape saves the draft and selects that shape");
+            menu.IsOpen = false;
+        }
+        private static Point PointOnText(Mark mark)
+        {
+            Rect box = mark.VisibleBounds;
+            for (int y = (int)Math.Ceiling(box.Top); y < box.Bottom; y++)
+                for (int x = (int)Math.Ceiling(box.Left); x < box.Right; x++) {
+                    var hit = new Point(x, y);
+                    if (mark.Intersects(new EllipseGeometry(hit, .5, .5))) return hit;
+                }
+            throw new InvalidOperationException("Expected visible text ink");
+        }
         private static void VerifySelectionLayerAndDelete(Studio studio, IntPtr hwnd)
         {
             studio.Run("Clear");
@@ -1279,8 +1365,12 @@ namespace Wordsmith
         }
         private static void PressDelete(IntPtr hwnd)
         {
-            SendMessage(hwnd, 0x0100, new IntPtr(0x2E), new IntPtr(0x01530001));
-            SendMessage(hwnd, 0x0101, new IntPtr(0x2E), new IntPtr(unchecked((int)0xC1530001)));
+            PressKey(hwnd, 0x2E, 0x01530001);
+        }
+        private static void PressKey(IntPtr hwnd, int key, int scanCode)
+        {
+            SendMessage(hwnd, 0x0100, new IntPtr(key), new IntPtr(scanCode));
+            SendMessage(hwnd, 0x0101, new IntPtr(key), new IntPtr(scanCode | unchecked((int)0xC0000000)));
             Pump();
         }
         private static void VerifySelectionMenu(Studio studio, IntPtr hwnd)

@@ -49,6 +49,25 @@ namespace Wordsmith
             return frame.CursorFor(frame.HitHandle(point, Viewport));
         }
         internal bool Contains(Point point) { return frame != null && frame.Contains(point); }
+        internal Mark SelectedText
+        {
+            get {
+                if (selected.Count != 1) return null;
+                var mark = selected.First();
+                return mark.Tool == Tool.Text ? mark : null;
+            }
+        }
+        internal void SelectSingle(Mark mark)
+        {
+            selected.Clear();
+            if (mark != null) selected.Add(mark);
+            Reframe();
+        }
+        internal Mark HitAt(Point point)
+        {
+            var probe = new EllipseGeometry(point, InkSettings.SelectionHitRadius, InkSettings.SelectionHitRadius);
+            return document.Marks.FindLast(mark => mark.HitTest(point, probe));
+        }
         internal bool CanPaste { get { return copied.Length != 0; } }
         internal bool CanMoveLayer(bool forward) { return document.CanMoveLayer(selected, forward); }
         internal void MoveLayer(bool forward) { document.MoveLayer(selected, forward); }
@@ -88,14 +107,13 @@ namespace Wordsmith
                 rotationBelow = frame.RotationBelow(Viewport);
                 return;
             }
-            var probe = new EllipseGeometry(point, InkSettings.SelectionHitRadius, InkSettings.SelectionHitRadius);
-            var hit = document.Marks.FindLast(mark => mark.HitTest(point, probe));
+            var hit = HitAt(point);
             if (Contains(point)) {
                 // A drag moves the selection. A plain click can still pick another overlapping mark.
                 clickTarget = hit;
                 gesture = Gesture.Move;
             } else if (hit != null) {
-                selected.Clear(); selected.Add(hit); Reframe();
+                SelectSingle(hit);
                 gesture = Gesture.Move;
             } else {
                 selected.Clear(); frame = null; gesture = Gesture.Marquee;
@@ -123,7 +141,7 @@ namespace Wordsmith
                 if (!change.IsIdentity) selected = document.TransformSelected(selected, change);
                 frame = preview;
             } else if (gesture == Gesture.Move && clickTarget != null && !selected.Contains(clickTarget)) {
-                selected.Clear(); selected.Add(clickTarget); Reframe();
+                SelectSingle(clickTarget);
             }
             CancelGesture();
         }

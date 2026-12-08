@@ -21,6 +21,7 @@ namespace Wordsmith
         private Point pointer;
         private TextBox editor;
         private Mark textMark;
+        private bool editingExistingText;
         internal Overlay(Studio studio)
         {
             this.studio = studio;
@@ -41,6 +42,7 @@ namespace Wordsmith
                 RefreshMode();
             };
             surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
+            surface.MouseRightButtonDown += delegate { CommitTextEdit(); };
             surface.ContextMenuOpening += OpenSelectionMenu;
             surface.LostMouseCapture += delegate { if (preview != null || erasing || selection.Active) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; Redraw(); };
@@ -53,7 +55,7 @@ namespace Wordsmith
                     else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
                     e.Handled = true;
-                } else if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None &&
+                } else if (editor == null && e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None &&
                     IsKeyboardFocusWithin && studio.Visible && studio.Tool == Tool.Select &&
                     selection.HasSelection && !selection.Active) {
                     selection.Delete();
@@ -70,6 +72,7 @@ namespace Wordsmith
                     if (position != pointer) { pointer = position; update = true; }
                 }
                 double now = studio.Now;
+                if (editingExistingText && textMark.Alpha(now) <= 0) FinishText(false);
                 if (studio.Document.Marks.Any(m => m.Alpha(now) < 1)) {
                     if (studio.Document.Marks.RemoveAll(m => m.Alpha(now) <= 0) > 0 && selection.Prune()) {
                         selectionMenu.IsOpen = false;
@@ -115,6 +118,8 @@ namespace Wordsmith
             var point = e.CursorLeft < 0 ? Mouse.GetPosition(surface) : new Point(e.CursorLeft, e.CursorTop);
             selectionMenu.Items.Clear();
             if (selection.Contains(point)) {
+                var mark = selection.SelectedText;
+                if (mark != null) AddSelectionAction("Edit text", delegate { EditText(mark); });
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
@@ -137,8 +142,14 @@ namespace Wordsmith
             if (!studio.Visible || studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight) return;
             FinishText(true);
             pointer = e.GetPosition(surface); pointerInside = true;
-            if (studio.Tool == Tool.Text) { StartText(pointer); e.Handled = true; return; }
-            if (studio.Tool == Tool.Select) { Focus(); selection.Begin(pointer); }
+            if (studio.Tool == Tool.Text) { StartText(NewMark(pointer), false); e.Handled = true; return; }
+            if (studio.Tool == Tool.Select) {
+                var hit = e.ClickCount == 2 ? selection.HitAt(pointer) : null;
+                if (hit != null && hit.Tool == Tool.Text) {
+                    EditText(hit); e.Handled = true; return;
+                }
+                Focus(); selection.Begin(pointer);
+            }
             else if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
             else { preview = NewMark(pointer); }
             if (preview != null && ToolPresets.Shapes.Contains(preview.Tool.ToString())) Focus();
@@ -202,27 +213,49 @@ namespace Wordsmith
             mark.Lifetime = studio.Prefs.FadeEnabled ? ToolPresets.Lifetimes[studio.Prefs.FadeIndex] : 0;
             studio.Document.Add(mark);
         }
-        private void StartText(Point location)
+        private void EditText(Mark mark)
         {
-            textMark = NewMark(location);
+            if (!studio.Document.Marks.Contains(mark)) return;
+            selectionMenu.IsOpen = false;
+            selection.SelectSingle(mark);
+            StartText(mark, true);
+            Redraw();
+        }
+        private void StartText(Mark mark, bool existing)
+        {
+            textMark = mark;
+            editingExistingText = existing;
+            Point origin = mark.TextOrigin;
+            var boxOrigin = origin - new Vector(EditorLayout.TextInset, EditorLayout.TextInset);
+            var transform = mark.Placement;
+            Vector offset = transform.Transform(boxOrigin) - boxOrigin;
+            transform.OffsetX = offset.X; transform.OffsetY = offset.Y;
             editor = new TextBox { AcceptsReturn = true, FontFamily = AppFonts.Family, FontSize = Mark.FontSize(textMark.Width),
+                Text = mark.Caption ?? "", RenderTransform = new MatrixTransform(transform), Cursor = Cursors.IBeam,
                 MinWidth = EditorLayout.MinimumWidth, MinHeight = EditorLayout.MinimumHeight, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = ThemeColors.Mint,
                 Background = ThemeColors.Surface, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
                 Padding = new Thickness(EditorLayout.Padding), SelectionBrush = ThemeColors.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width-location.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height-location.Y) };
-            Canvas.SetLeft(editor, location.X-EditorLayout.TextInset); Canvas.SetTop(editor, location.Y-EditorLayout.TextInset);
+                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width-origin.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height-origin.Y) };
+            if (existing) editor.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+            Canvas.SetLeft(editor, boxOrigin.X); Canvas.SetTop(editor, boxOrigin.Y);
             editor.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; FinishText(true); }
             };
             layer.Children.Add(editor);
             Activate(); editor.Focus(); Keyboard.Focus(editor);
+            editor.CaretIndex = editor.Text.Length;
         }
+        internal void CommitTextEdit() { if (editingExistingText) FinishText(true); }
         internal void FinishText(bool commit)
         {
             if (editor == null) return;
             string caption = editor.Text;
+            bool restoreFocus = editor.IsKeyboardFocusWithin;
             layer.Children.Remove(editor); editor = null;
-            if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
+            if (commit && editingExistingText) selection.SelectSingle(studio.Document.EditText(textMark, caption));
+            else if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
+            editingExistingText = false;
+            if (restoreFocus && IsActive) Focus();
             textMark = null; Redraw();
         }
         internal void Paint(DrawingContext dc, bool includePointer, bool includeBackground = true)
@@ -233,8 +266,8 @@ namespace Wordsmith
                     includePointer && !Passive ? ThemeColors.InputSurface : null;
                 if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
             }
-            if (includePointer && studio.Tool == Tool.Select) selection.Draw(dc, studio.Now);
-            else studio.Document.Draw(dc, studio.Now);
+            if (includePointer && studio.Tool == Tool.Select && !editingExistingText) selection.Draw(dc, studio.Now);
+            else studio.Document.Draw(dc, studio.Now, includePointer && editingExistingText ? textMark : null);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
             if (studio.Tool == Tool.Spotlight)

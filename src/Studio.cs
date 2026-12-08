@@ -341,6 +341,7 @@ namespace Wordsmith
             Rail.HideFlyout();
             if (details != null) { details.Select(page); details.Activate(); return; }
             details = new Details(this, page) { Owner = Rail };
+            details.PreviewMouseDown += delegate { Overlay.CommitTextEdit(); };
             details.Closed += delegate { details = null; SavePreferences(); };
             details.Show();
         }
