@@ -519,39 +519,44 @@ namespace Wordsmith
             Divider(stack);
             var controls = new StackPanel();
             var row = new DockPanel { Margin = ToolbarLayout.OptionMargin, Height = ToolbarLayout.OptionHeight };
-            var numberLabel = Theme.Label(UiText.NextNumber, AppFonts.MenuLabel, ThemeColors.Ink);
             var input = new TextBox {
                 Name = "NextStepNumber", Width = 86, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center,
+                MaxLength = 4, AllowDrop = false,
                 VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeColors.Ink, Background = ThemeColors.Surface,
                 BorderBrush = ThemeColors.Edge, BorderThickness = ControlLayout.Border, CaretBrush = ThemeColors.Ink,
                 SelectionBrush = ThemeColors.Active, FontSize = AppFonts.MenuLabel, Padding = new Thickness(5, 2, 5, 2),
                 ToolTip = "Enter a number from 1 to " + InkDocument.MaximumStepNumber
             };
             System.Windows.Automation.AutomationProperties.SetName(input, UiText.NextNumber);
-            Action refreshNumber = delegate {
-                int? next = studio.Document.NextStepNumber;
-                input.Text = next.HasValue ? next.Value.ToString(CultureInfo.InvariantCulture) : "";
-                numberLabel.Text = next.HasValue ? UiText.NextNumber : "Limit reached";
-            };
+            Action refreshNumber = delegate { input.Text = studio.Document.NextStepNumber.ToString(CultureInfo.InvariantCulture); };
             refreshNumber();
+            Func<string, bool> acceptsDigits = text => text != null &&
+                input.Text.Length - input.SelectionLength + text.Length <= input.MaxLength &&
+                text.All(character => character >= '0' && character <= '9');
+            input.PreviewTextInput += delegate(object sender, TextCompositionEventArgs e) {
+                e.Handled = !acceptsDigits(e.Text);
+            };
+            DataObject.AddPastingHandler(input, delegate(object sender, DataObjectPastingEventArgs e) {
+                if (!acceptsDigits(e.DataObject.GetData(DataFormats.UnicodeText) as string)) e.CancelCommand();
+            });
             input.TextChanged += delegate {
                 int value;
                 if (!int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value) || value < 1) return;
                 int next = Math.Min(value, InkDocument.MaximumStepNumber);
                 if (next == studio.Document.NextStepNumber) return;
                 studio.Document.SetNextStepNumber(next);
-                numberLabel.Text = UiText.NextNumber;
                 studio.Overlay.Redraw();
             };
             input.LostKeyboardFocus += delegate { refreshNumber(); };
             input.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Space) { e.Handled = true; return; }
                 if (e.Key != Key.Enter) return;
                 e.Handled = true;
                 HideFlyout();
             };
             DockPanel.SetDock(input, Dock.Right);
             row.Children.Add(input);
-            row.Children.Add(numberLabel);
+            row.Children.Add(Theme.Label(UiText.NextNumber, AppFonts.MenuLabel, ThemeColors.Ink));
             controls.Children.Add(row);
 
             var label = Theme.Label(UiText.RestartSteps, AppFonts.MenuLabel, ThemeColors.Ink);

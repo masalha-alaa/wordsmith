@@ -256,9 +256,9 @@ namespace Wordsmith
         {
             internal readonly List<Mark> Marks;
             internal readonly object StepSequence;
-            internal readonly int? NextStep;
+            internal readonly int NextStep;
 
-            internal Snapshot(List<Mark> marks, object stepSequence, int? nextStep)
+            internal Snapshot(List<Mark> marks, object stepSequence, int nextStep)
             {
                 Marks = marks; StepSequence = stepSequence; NextStep = nextStep;
             }
@@ -269,8 +269,8 @@ namespace Wordsmith
         private readonly List<Snapshot> redo = new List<Snapshot>();
         private List<Mark> beforeErase;
         private object stepSequence = new object();
-        private int? nextStepNumber = 1;
-        internal int? NextStepNumber { get { return nextStepNumber; } }
+        private int nextStepNumber = 1;
+        internal int NextStepNumber { get { return nextStepNumber; } }
 
         internal void SetNextStepNumber(int number)
         {
@@ -288,11 +288,10 @@ namespace Wordsmith
         public void Add(Mark mark)
         {
             bool isNumberStep = mark.Tool == Tool.NumberSteps;
-            if (isNumberStep && !nextStepNumber.HasValue) return;
             Record(new List<Mark>(Marks), isNumberStep ? stepSequence : null);
             if (isNumberStep) {
-                mark.StepNumber = nextStepNumber.Value;
-                nextStepNumber = mark.StepNumber < MaximumStepNumber ? mark.StepNumber + 1 : (int?)null;
+                mark.StepNumber = nextStepNumber;
+                nextStepNumber = Math.Min(nextStepNumber + 1, MaximumStepNumber);
             }
             Marks.Add(mark);
         }

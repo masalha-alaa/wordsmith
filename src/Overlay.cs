@@ -191,10 +191,8 @@ namespace Wordsmith
             pointer = e.GetPosition(surface); pointerInside = true;
             if (studio.Tool == Tool.Text) { StartText(NewMark(pointer), false); e.Handled = true; return; }
             if (studio.Tool == Tool.NumberSteps) {
-                if (studio.Document.NextStepNumber.HasValue) {
-                    Commit(NewMark(pointer));
-                    numberJustPlaced = true;
-                }
+                Commit(NewMark(pointer));
+                numberJustPlaced = true;
                 Redraw(); e.Handled = true; return;
             }
             if (studio.Tool == Tool.Select) {
@@ -328,8 +326,8 @@ namespace Wordsmith
             if (studio.Tool == Tool.Spotlight)
                 dc.DrawEllipse(ThemeColors.SpotlightFill, new Pen(ThemeColors.SpotlightOutline, InkSettings.SpotlightBorder),
                     pointer, InkSettings.SpotlightRadius, InkSettings.SpotlightRadius);
-            else if (pointerInside && !numberJustPlaced && studio.Tool == Tool.NumberSteps && studio.Document.NextStepNumber.HasValue) {
-                int number = studio.Document.NextStepNumber.Value;
+            else if (pointerInside && !numberJustPlaced && studio.Tool == Tool.NumberSteps) {
+                int number = studio.Document.NextStepNumber;
                 int width = studio.Prefs.Width;
                 if (numberPreview == null || numberPreview.Number != number || numberPreview.PenWidth != width)
                     numberPreview = new NumberBadge(number, width);
