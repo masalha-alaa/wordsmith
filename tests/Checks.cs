@@ -183,9 +183,23 @@ namespace Wordsmith
             studio.ResetShortcuts();
             studio.Run("Undo");
             studio.Run("Undo");
-            studio.Run("Text"); Mouse(hwnd,0x0200,0,25,25); Mouse(hwnd,0x0201,1,25,25); Mouse(hwnd,0x0202,0,25,25);
+            studio.Run("Size8"); studio.Run("Text");
+            var railHandle = new WindowInteropHelper(studio.Rail).Handle;
+            Wheel(hwnd, 120);
+            Check(studio.Prefs.Width == 9 && AutomationProperties.GetItemStatus(FindButton(studio.Rail, "Pen size")) == "9 px",
+                "The Text tool adjusts the shared pen size with the wheel while idle");
+            DragOnOverlay(hwnd, 25, 25, 25, 25);
             var edit = Keyboard.FocusedElement as TextBox;
-            Check(edit != null, "Text tool opens the inline editor on click");
+            Check(edit != null && edit.FontSize == Mark.FontSize(9), "Text tool opens the inline editor at the wheel-adjusted size");
+            Wheel(hwnd, 120); Wheel(railHandle, 120);
+            Check(studio.Prefs.Width == 9 && edit.FontSize == Mark.FontSize(9) && !studio.Wheel(120),
+                "Wheel input is available to the editor and leaves the shared size alone while a text box is open");
+            PressKey(hwnd, 0x1B, 0x00010001);
+            Wheel(railHandle, -120);
+            Check(studio.Tool == Tool.Text && studio.Prefs.Width == 8,
+                "Wheel sizing resumes on the toolbar after closing the text box");
+            DragOnOverlay(hwnd, 25, 25, 25, 25);
+            edit = (TextBox)Keyboard.FocusedElement;
             edit.Text = "Live note"; studio.Run("Pen");
             Check(studio.Document.Marks.Last().Caption == "Live note", "Changing tools commits the text in place");
             studio.Run("Undo");

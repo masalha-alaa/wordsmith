@@ -98,6 +98,7 @@ namespace Wordsmith
             selection.Viewport = new Size(bounds.Width, bounds.Height);
         }
         internal void Redraw() { surface.InvalidateVisual(); }
+        internal bool HasTextEditor { get { return editor != null; } }
         internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop &&
             (studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight)); } }
         internal void RefreshMode()

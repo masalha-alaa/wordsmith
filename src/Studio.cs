@@ -231,6 +231,7 @@ namespace Wordsmith
         {
             if (!Visible || capturing) return false;
             bool canResize = Tool == Tool.Pen || Tool == Tool.Marker || IsShapeTool(Tool) ||
+                (Tool == Tool.Text && !Overlay.HasTextEditor) ||
                 (Tool == Tool.Eraser && Prefs.PartialErase);
             if (!canResize) return false;
             int width = wheel.Apply(Prefs.Width, delta);

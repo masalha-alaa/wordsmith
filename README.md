@@ -27,7 +27,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - **Ctrl-drag** also snaps to nearby anchors. With alignment guides enabled, you can align rectangle and ellipse edges, level line and arrow tips, or join a line end to an outline by dragging either shape. Each move preserves the shape’s size and angle.
 - Saved shapes appear below the divider in **Shapes**. Click to center one at the pointer using the configured size, or drag from a corner to scale it proportionally. That corner stays at the point where you pressed. The shape uses the current ink color and stroke width. Right-click its row to edit or delete it.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
-- With Text selected, click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
+- With **Text** selected, roll the mouse wheel before opening a text box to adjust the shared pen size and set the size of the next annotation. Click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
 - With **Select shapes** active, double-click a text annotation or select it and choose **Edit text** from the right-click menu. Enter or a click elsewhere in Wordsmith saves the edit. Shift+Enter adds a line, and Esc cancels. The text keeps its original anchor, color, size, and rotation.
 - Choose a fading-ink duration before drawing. New marks stay visible for 2, 5, 10, or 20 seconds, then fade out over one second. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
