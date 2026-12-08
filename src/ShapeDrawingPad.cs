@@ -14,6 +14,7 @@ namespace Wordsmith
     {
         // ISF stores this tag with the stroke. Untagged strokes from older drawings are freehand.
         private static readonly Guid toolTag = new Guid("fc5deee6-3487-462d-a328-8d291638a93a");
+        private static readonly Brush gridBackground = CreateGridBackground();
         internal readonly Canvas Guides = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
         private readonly Polyline preview = new Polyline { Stroke = Brushes.White, StrokeThickness = ShapeSettings.StrokeWidth,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
@@ -42,7 +43,7 @@ namespace Wordsmith
         internal ShapeDrawingPad(StrokeCollection strokes)
         {
             Width = Height = ShapeSettings.PadSize;
-            Background = ThemeColors.Surface; ClipToBounds = true; Strokes = strokes;
+            Background = gridBackground; ClipToBounds = true; Strokes = strokes;
             DefaultDrawingAttributes = new DrawingAttributes { Width = ShapeSettings.StrokeWidth, Height = ShapeSettings.StrokeWidth,
                 Color = Colors.White, IgnorePressure = true };
             EditingModeInverted = InkCanvasEditingMode.EraseByStroke;
@@ -57,6 +58,23 @@ namespace Wordsmith
             };
             RebuildAnchors();
             SelectTool(Tool.Pen);
+        }
+        private static Brush CreateGridBackground()
+        {
+            const double spacing = 20;
+            var tile = new Rect(0, 0, spacing, spacing);
+            var drawing = new DrawingGroup();
+            var line = Theme.Brush("#2A3138");
+            using (var dc = drawing.Open()) {
+                dc.DrawRectangle(ThemeColors.Surface, null, tile);
+                dc.DrawRectangle(line, null, new Rect(0, spacing / 2, spacing, 1));
+                dc.DrawRectangle(line, null, new Rect(spacing / 2, 0, 1, spacing));
+            }
+            var brush = new DrawingBrush(drawing) {
+                Viewport = tile, ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile
+            };
+            brush.Freeze();
+            return brush;
         }
         internal void SelectTool(Tool next)
         {

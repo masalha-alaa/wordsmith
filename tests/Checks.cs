@@ -398,6 +398,11 @@ namespace Wordsmith
             WithShapeEditor(() => Click(PopupButton(CommandIds.CreateShape)), (editor, pad, name) => {
                 var save = FindButton(editor, "Save");
                 Check(!save.IsEnabled && editor.Background == ThemeColors.Blackboard, "New shapes open on a blank blackboard");
+                var grid = Render(pad);
+                var line = Pixel(grid, 10, 15);
+                Check(!line.SequenceEqual(Pixel(grid, 15, 15)) && line.SequenceEqual(Pixel(grid, 30, 15)) &&
+                    line.SequenceEqual(Pixel(grid, 15, 10)) && line.SequenceEqual(Pixel(grid, 15, 30)),
+                    "The empty custom shape pad shows a repeating horizontal and vertical grid");
                 Check(FindText(editor, "Hold Shift to draw circles and squares, or snap lines and arrows to 15\u00B0 steps."),
                     "The shape editor displays its Shift drawing hint");
                 var workArea = Desktop.WorkArea(studio.Rail.PointToScreen(new Point()));
