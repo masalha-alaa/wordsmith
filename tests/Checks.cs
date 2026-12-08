@@ -1136,6 +1136,7 @@ namespace Wordsmith
             Point railOrigin = studio.Rail.PointToScreen(new Point());
             var area = Desktop.WorkArea(railOrigin);
             Desktop.Place(studio.Rail, area.Right - 100, area.Top + 20); Pump();
+            VerifySelectionMenuDpi(studio, hwnd);
             VerifySelectionTolerance(studio, hwnd);
             var rect = Draw(Tool.Rectangle, new Point(20,20), new Point(50,60), 2);
             var ellipse = Draw(Tool.Ellipse, new Point(30,30), new Point(70,65), 2);
@@ -1208,6 +1209,30 @@ namespace Wordsmith
             VerifyIdleFade(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifySelectionMenuDpi(Studio studio, IntPtr hwnd)
+        {
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var windowOrigin = studio.Overlay.PointToScreen(new Point());
+            foreach (var screen in Forms.Screen.AllScreens) {
+                var area = screen.WorkingArea;
+                var click = new Point(area.Left + area.Width / 3, area.Top + area.Height / 3);
+                Point center = surface.PointFromScreen(click);
+                studio.Document.Add(Draw(Tool.Rectangle, center - new Vector(30, 25), center + new Vector(30, 25), 3));
+                Vector client = click - windowOrigin;
+                int x = (int)Math.Round(client.X), y = (int)Math.Round(client.Y);
+                DragOnOverlay(hwnd, x, y, x, y);
+                var menu = RightClickOverlay(studio, hwnd, x, y);
+                double scale = Desktop.MonitorScale(click);
+                Check(menu.IsOpen && (menu.PlacementTarget.PointToScreen(new Point()) - click).Length <= 2,
+                    "The selection menu anchors at the click on " + screen.DeviceName);
+                Point menuPosition = menu.PointToScreen(new Point());
+                double menuScale = (menu.PointToScreen(new Point(0, 100)) - menuPosition).Length / 100;
+                Check(screen.Bounds.Contains((int)menuPosition.X, (int)menuPosition.Y) && Math.Abs(menuScale - scale) < .01,
+                    "The selection menu uses " + scale * 100 + "% scaling on " + screen.DeviceName);
+                menu.IsOpen = false;
+                studio.Run("Clear");
+            }
         }
         private static void VerifySelectionTolerance(Studio studio, IntPtr hwnd)
         {

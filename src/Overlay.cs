@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -15,6 +16,7 @@ namespace Wordsmith
         private readonly Surface surface;
         private readonly InkSelection selection;
         private readonly ContextMenu selectionMenu = Theme.ContextMenu();
+        private readonly Border selectionMenuAnchor = new Border { Width = 1, Height = 1, IsHitTestVisible = false };
         private readonly MenuItem layerLabel = new MenuItem {
             IsEnabled = false, FontSize = AppFonts.MenuHint, Foreground = ThemeColors.Muted
         };
@@ -36,6 +38,9 @@ namespace Wordsmith
             Width = Height = 1;
             surface = new Surface(this);
             layer.Children.Add(surface);
+            layer.Children.Add(selectionMenuAnchor);
+            ContextMenuService.SetPlacementTarget(surface, selectionMenuAnchor);
+            ContextMenuService.SetPlacement(surface, PlacementMode.RelativePoint);
             layer.HorizontalAlignment = HorizontalAlignment.Left;
             layer.VerticalAlignment = VerticalAlignment.Top;
             Content = layer;
@@ -142,8 +147,12 @@ namespace Wordsmith
             var mark = inside ? selection.SelectedText : null;
             if (mark != null)
                 AddSelectionAction("Edit text", delegate { EditText(mark); }, index: selectionMenu.Items.Count - 1);
-            if (selectionMenu.Items.Count == 0) e.Handled = true;
-            else studio.Rail.HideFlyout();
+            if (selectionMenu.Items.Count == 0) { e.Handled = true; return; }
+            studio.Rail.HideFlyout();
+            // WPF initializes popup DPI from its placement target's monitor.
+            Canvas.SetLeft(selectionMenuAnchor, point.X);
+            Canvas.SetTop(selectionMenuAnchor, point.Y);
+            layer.UpdateLayout();
         }
         private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "", int? index = null)
         {
