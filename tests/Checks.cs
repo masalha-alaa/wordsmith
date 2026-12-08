@@ -1924,9 +1924,22 @@ namespace Wordsmith
                 var alignmentShape = new CustomShape { Id = Guid.NewGuid().ToString("N"), Name = "Custom shape for alignment" };
                 studio.Prefs.CustomShapes.Add(alignmentShape);
                 Click(FindButton(rail, "Line"));
-                var shapePanel = (Border)((Panel)PopupButton(alignmentShape.Name).Parent).Parent;
-                var panelRight = shapePanel.PointToScreen(new Point(shapePanel.ActualWidth, 0)).X;
-                Check(panelRight < origin.X, "The complete Shapes panel clears the toolbar at " + scale * 100 + "% (right edge " + panelRight + ", rail " + origin.X + ")");
+                var shapeRow = PopupButton(alignmentShape.Name);
+                var shapePanel = (Border)((Panel)shapeRow.Parent).Parent;
+                Point shapeCorner = shapePanel.PointToScreen(new Point(shapePanel.ActualWidth, 0));
+                Check(shapeCorner.X < origin.X, "The complete Shapes panel clears the toolbar at " + scale * 100 + "% (right edge " + shapeCorner.X + ", rail " + origin.X + ")");
+                shapeRow.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                    { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+                Pump();
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var prompt = Application.Current.Windows.OfType<DeleteShapeDialog>().Single();
+                    try {
+                        Point promptCorner = prompt.PointToScreen(new Point(prompt.ActualWidth, 0));
+                        Check((promptCorner - shapeCorner).Length <= 1.5 && VisualTreeHelper.GetDpi(prompt).DpiScaleX == scale,
+                            "The delete confirmation aligns with the Shapes panel at " + scale * 100 + "%");
+                    } finally { Click(FindButton(prompt, "Cancel")); }
+                }), DispatcherPriority.ApplicationIdle);
+                Choose(shapeRow.ContextMenu, "Delete");
                 studio.Prefs.CustomShapes.Remove(alignmentShape);
                 rail.HideFlyout();
                 VerifyHoverSwitch(rail, scale);

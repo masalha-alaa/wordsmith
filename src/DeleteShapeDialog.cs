@@ -6,7 +6,7 @@ namespace Wordsmith
 {
     internal sealed class DeleteShapeDialog : Window
     {
-        internal DeleteShapeDialog(Toolbar rail, string shapeName)
+        internal DeleteShapeDialog(Toolbar rail, string shapeName, Point topRight)
         {
             Owner = rail; Title = "Delete custom shape"; Icon = Theme.Logo;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
@@ -28,7 +28,20 @@ namespace Wordsmith
             cancel.Click += delegate { DialogResult = false; };
             delete.Click += delegate { DialogResult = true; };
             actions.Children.Add(cancel); actions.Children.Add(delete); body.Children.Add(actions);
-            Loaded += delegate { Desktop.PlaceAtSettingsPosition(this, rail); cancel.Focus(); };
+            // The right edge can lie on the next monitor, so use a point just inside the panel.
+            Point panelPixel = topRight - new Vector(1, 0);
+            Rect work = Desktop.WorkArea(panelPixel);
+            double scale = Desktop.MonitorScale(panelPixel);
+            MaxWidth = work.Width / scale; MaxHeight = work.Height / scale;
+            System.Action<double, double> place = (width, height) => Desktop.Place(this,
+                Desktop.Clamp(topRight.X - width, work.Left, work.Right - width),
+                Desktop.Clamp(topRight.Y, work.Top, work.Bottom - height));
+            SourceInitialized += delegate { place(System.Math.Min(Width, MaxWidth) * scale, 0); };
+            Loaded += delegate {
+                Vector size = PointToScreen(new Point(ActualWidth, ActualHeight)) - PointToScreen(new Point());
+                place(size.X, size.Y);
+                cancel.Focus();
+            };
         }
     }
 }

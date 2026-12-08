@@ -313,13 +313,13 @@ namespace Wordsmith
                 }
             } finally { shapeDialogOpen = false; RegisterKeys(); }
         }
-        internal void DeleteShape(CustomShape shape)
+        internal void DeleteShape(CustomShape shape, Point topRight)
         {
             Rail.HideFlyout();
             shapeDialogOpen = true;
             RegisterKeys();
             try {
-                if (new DeleteShapeDialog(Rail, shape.Name).ShowDialog() != true) return;
+                if (new DeleteShapeDialog(Rail, shape.Name, topRight).ShowDialog() != true) return;
                 Prefs.CustomShapes.Remove(shape);
                 Prefs.ShortcutOverrides.RemoveAll(o => o.Command == shape.Command);
                 Prefs.DisabledShortcuts.Remove(shape.Command);

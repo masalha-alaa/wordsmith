@@ -404,6 +404,10 @@ namespace Wordsmith
             var stack = new StackPanel();
             var header = Theme.Label(Studio.TitleOf(id), AppFonts.MenuHeading, ThemeColors.Muted, true);
             header.Margin = ToolbarLayout.FlyoutHeadingMargin; stack.Children.Add(header);
+            var wrap = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, ToolbarLayout.FlyoutPadding);
+            wrap.BorderBrush = ThemeColors.Edge;
+            wrap.BorderThickness = ControlLayout.Border;
+            wrap.Child = stack;
             switch (id) {
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
                 case CommandIds.Draw: Options(stack, ToolPresets.DrawingTools); break;
@@ -412,7 +416,7 @@ namespace Wordsmith
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
                     foreach (var entry in studio.Prefs.CustomShapes) {
                         var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
-                        AttachContextMenu(row, ShapeMenu(entry));
+                        AttachContextMenu(row, ShapeMenu(entry, wrap));
                     }
                     break;
                 case CommandIds.Eraser:
@@ -480,10 +484,6 @@ namespace Wordsmith
                     custom.Click += delegate { PickCustomColor(); };
                     stack.Children.Add(custom); break;
             }
-            var wrap = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, ToolbarLayout.FlyoutPadding);
-            wrap.BorderBrush = ThemeColors.Edge;
-            wrap.BorderThickness = ControlLayout.Border;
-            wrap.Child = stack;
             wrap.MouseEnter += delegate { dismiss.Stop(); };
             wrap.MouseLeave += delegate { if (opened == id && pending == null) dismiss.Start(); };
             wrap.PreviewMouseWheel += RailWheel;
@@ -510,13 +510,16 @@ namespace Wordsmith
             foreach (string cmd in commands)
                 Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString());
         }
-        private ContextMenu ShapeMenu(CustomShape shapeToManage)
+        private ContextMenu ShapeMenu(CustomShape shapeToManage, FrameworkElement panel)
         {
             var menu = Theme.ContextMenu();
             var edit = new MenuItem { Header = "Edit" };
             var delete = new MenuItem { Header = "Delete" };
             edit.Click += delegate { studio.EditShape(shapeToManage); };
-            delete.Click += delegate { studio.DeleteShape(shapeToManage); };
+            delete.Click += delegate {
+                var topRight = panel.PointToScreen(new Point(panel.ActualWidth, 0));
+                studio.DeleteShape(shapeToManage, topRight);
+            };
             menu.Items.Add(edit); menu.Items.Add(delete);
             menu.Opened += delegate { shapeMenuOpen = true; hover.Stop(); dismiss.Stop(); };
             menu.Closed += delegate { shapeMenuOpen = false; if (opened != null) dismiss.Start(); };
