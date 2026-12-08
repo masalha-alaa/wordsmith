@@ -1069,6 +1069,7 @@ namespace Wordsmith
             Point railOrigin = studio.Rail.PointToScreen(new Point());
             var area = Desktop.WorkArea(railOrigin);
             Desktop.Place(studio.Rail, area.Right - 100, area.Top + 20); Pump();
+            VerifySelectionTolerance(studio, hwnd);
             var rect = Draw(Tool.Rectangle, new Point(20,20), new Point(50,60), 2);
             var ellipse = Draw(Tool.Ellipse, new Point(30,30), new Point(70,65), 2);
             var crossing = Draw(Tool.Line, new Point(75,45), new Point(110,45), 2);
@@ -1140,6 +1141,23 @@ namespace Wordsmith
             VerifyIdleFade(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifySelectionTolerance(Studio studio, IntPtr hwnd)
+        {
+            foreach (var kind in new[] { Tool.Line, Tool.Arrow, Tool.Custom }) {
+                studio.Run("Clear");
+                var mark = Draw(kind, new Point(30, 40), new Point(110, 80), 3);
+                if (kind == Tool.Custom) mark.CustomOutline = Geometry.Parse("M 0,0 L 80,40");
+                // At the middle of the 2:1 shaft, these clicks are about 5.7 and 6.5 px from its visible edge.
+                studio.Document.Add(mark);
+                DragOnOverlay(hwnd, 70, 69, 70, 69);
+                Check(!RightClickOverlay(studio, hwnd, 70, 60).IsOpen, kind + " stays unselected beyond six pixels from the stroke");
+                DragOnOverlay(hwnd, 70, 68, 70, 68);
+                var menu = RightClickOverlay(studio, hwnd, 70, 60);
+                Check(menu.IsOpen, kind + " can be selected within six pixels of the stroke");
+                menu.IsOpen = false;
+            }
+            studio.Run("Clear");
         }
         private static void VerifySelectionHandles(Studio studio, IntPtr hwnd)
         {

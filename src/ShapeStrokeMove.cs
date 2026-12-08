@@ -39,7 +39,7 @@ namespace Wordsmith
         private static bool IsLine(Tool tool) { return tool == Tool.Line || tool == Tool.Arrow; }
         internal static bool CanGrab(Stroke stroke, Point point)
         {
-            if (stroke.HitTest(point, 2 * InkSettings.SelectionHitRadius)) return true;
+            if (stroke.HitTest(point, 2 * ShapeSettings.MoveHitRadius)) return true;
             if (!stroke.GetBounds().Contains(point)) return false;
             var kind = ShapeDrawingPad.StrokeTool(stroke);
             var points = stroke.StylusPoints;

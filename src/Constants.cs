@@ -48,6 +48,7 @@ namespace Wordsmith
         internal const double SnapDistance = 8;
         internal const int AngleStepDegrees = 15;
         internal const int EllipseSegments = 96;
+        internal const double MoveHitRadius = 4;
         internal const double StrokeWidth = 3;
         internal static readonly Tool[] EditorTools = { Tool.Ellipse, Tool.Rectangle, Tool.Line, Tool.Arrow, Tool.Pen };
     }
@@ -146,7 +147,7 @@ namespace Wordsmith
         internal const double MinimumMoveSquared = .20;
         internal const double SpotlightBorder = 1.5;
         internal const double SpotlightRadius = 24;
-        internal const double SelectionHitRadius = 4;
+        internal const double SelectionHitRadius = 6;
         internal const double SelectionPadding = 7;
         internal static readonly Vector DuplicateOffset = new Vector(8, 8);
         internal const double MinimumPointerRadius = 1;
