@@ -1160,7 +1160,7 @@ namespace Wordsmith
                 first.Color == studio.InkColor && justPlaced.Children.Count == 3, "A click centers one badge without a preview on top");
             studio.Run(CommandIds.Pen); studio.Run(CommandIds.NumberSteps);
             DragOnOverlay(hwnd, 125, 60, 125, 60);
-            Check(doc.Marks.Select(m => m.StepNumber).SequenceEqual(new long[] { 1, 2 }) && doc.NextStepNumber == 3,
+            Check(doc.Marks.Select(m => m.StepNumber).SequenceEqual(new[] { 1, 2 }) && doc.NextStepNumber == 3,
                 "The next click uses the next number after switching tools");
             studio.Run(CommandIds.Undo);
             Check(doc.Marks.SequenceEqual(new[] { first }) && doc.NextStepNumber == 2, "Undo makes the last placed number available again");
@@ -1202,6 +1202,31 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 250, 60, 260, 90);
             Check(doc.Marks[3].Points[0] == new Point(260, 90) && doc.Marks[3].StepNumber == 1 && doc.NextStepNumber == 2,
                 "A restarted badge can be selected and moved like other ink");
+
+            studio.Run(CommandIds.NumberSteps);
+            Click(FindButton(studio.Rail, UiText.NumberSteps));
+            flyout = (Panel)PopupButton(UiText.NumberSteps).Parent;
+            input = (TextBox)LogicalTreeHelper.FindLogicalNode(flyout, "NextStepNumber");
+            input.Text = "1001";
+            Check(doc.NextStepNumber == 1000, "Next number caps entries above 1000");
+            input.Text = "999";
+            DragOnOverlay(hwnd, 370, 60, 370, 60);
+            DragOnOverlay(hwnd, 440, 60, 440, 60);
+            DragOnOverlay(hwnd, 520, 60, 520, 60);
+            var finished = new DrawingGroup();
+            using (var dc = finished.Open()) studio.Overlay.Paint(dc, true, false);
+            Check(doc.Marks.Count == 7 && doc.Marks[5].StepNumber == 999 && doc.Marks[6].StepNumber == 1000 &&
+                !doc.NextStepNumber.HasValue && !finished.Bounds.Contains(new Point(520, 60)),
+                "After placing badge 1000, the tool stops placing and previewing badges");
+            studio.Run(CommandIds.Undo);
+            Check(doc.Marks.Count == 6 && doc.NextStepNumber == 1000, "Undo makes badge 1000 available again");
+            studio.Run(CommandIds.Redo);
+            Check(doc.Marks.Count == 7 && !doc.NextStepNumber.HasValue, "Redo restores badge 1000 and the sequence limit");
+            Click(FindButton(studio.Rail, UiText.NumberSteps));
+            flyout = (Panel)PopupButton(UiText.NumberSteps).Parent;
+            Check(FindText(flyout, "Limit reached"), "The flyout shows when the sequence has reached 1000");
+            Click(PopupButton(UiText.RestartSteps));
+            Check(doc.NextStepNumber == 1 && doc.Marks.Count == 7, "Restart re-enables placement after the limit");
 
             studio.Run(CommandIds.Clear);
             studio.Run(CommandIds.Size + width);

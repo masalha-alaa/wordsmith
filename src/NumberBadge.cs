@@ -8,12 +8,12 @@ namespace Wordsmith
     internal sealed class NumberBadge
     {
         private static readonly Typeface Face = new Typeface(AppFonts.Family, FontStyles.Normal, AppFonts.Emphasis, FontStretches.Normal);
-        internal readonly long Number;
+        internal readonly int Number;
         internal readonly double PenWidth;
         private readonly double radius;
         private readonly Geometry digits;
 
-        internal NumberBadge(long number, double penWidth)
+        internal NumberBadge(int number, double penWidth)
         {
             Number = number;
             PenWidth = penWidth;

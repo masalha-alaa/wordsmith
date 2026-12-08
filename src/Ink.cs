@@ -26,7 +26,7 @@ namespace Wordsmith
         internal Matrix Placement { get { return placement.Value; } }
         internal object GroupId { get { return groups.LastOrDefault(); } }
         public string Caption;
-        internal long StepNumber;
+        internal int StepNumber;
         public double CompletedAt;
         public double Lifetime;
         private NumberBadge numberBadge;
@@ -250,13 +250,15 @@ namespace Wordsmith
 
     internal sealed class InkDocument
     {
+        internal const int MaximumStepNumber = 1000;
+
         private sealed class Snapshot
         {
             internal readonly List<Mark> Marks;
             internal readonly object StepSequence;
-            internal readonly long NextStep;
+            internal readonly int? NextStep;
 
-            internal Snapshot(List<Mark> marks, object stepSequence, long nextStep)
+            internal Snapshot(List<Mark> marks, object stepSequence, int? nextStep)
             {
                 Marks = marks; StepSequence = stepSequence; NextStep = nextStep;
             }
@@ -267,11 +269,12 @@ namespace Wordsmith
         private readonly List<Snapshot> redo = new List<Snapshot>();
         private List<Mark> beforeErase;
         private object stepSequence = new object();
-        private long nextStepNumber = 1;
-        internal long NextStepNumber { get { return nextStepNumber; } }
+        private int? nextStepNumber = 1;
+        internal int? NextStepNumber { get { return nextStepNumber; } }
 
         internal void SetNextStepNumber(int number)
         {
+            if (number < 1 || number > MaximumStepNumber) throw new ArgumentOutOfRangeException("number");
             nextStepNumber = number;
             stepSequence = new object();
         }
@@ -285,8 +288,12 @@ namespace Wordsmith
         public void Add(Mark mark)
         {
             bool isNumberStep = mark.Tool == Tool.NumberSteps;
+            if (isNumberStep && !nextStepNumber.HasValue) return;
             Record(new List<Mark>(Marks), isNumberStep ? stepSequence : null);
-            if (isNumberStep) mark.StepNumber = nextStepNumber++;
+            if (isNumberStep) {
+                mark.StepNumber = nextStepNumber.Value;
+                nextStepNumber = mark.StepNumber < MaximumStepNumber ? mark.StepNumber + 1 : (int?)null;
+            }
             Marks.Add(mark);
         }
         internal Mark EditText(Mark original, string caption)
