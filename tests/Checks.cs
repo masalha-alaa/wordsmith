@@ -295,6 +295,22 @@ namespace Wordsmith
                     value + " is centered across the full click shape size box");
             }
             shapeSize.Text = "32";
+            Check(shapeSize.Focus(), "Click shape size accepts keyboard focus");
+            var settingsHandle = new WindowInteropHelper(dialog).Handle;
+            shapeSize.SelectAll();
+            foreach (char character in "-a ") SendMessage(settingsHandle, 0x0102, new IntPtr(character), new IntPtr(1));
+            Pump();
+            Check(shapeSize.Text == "32", "Click shape size blocks non-digits while typing");
+            foreach (char character in "1234") SendMessage(settingsHandle, 0x0102, new IntPtr(character), new IntPtr(1));
+            Pump();
+            Check(shapeSize.Text == "123", "Click shape size limits typing to three digits");
+            shapeSize.SelectAll();
+            foreach (string text in new[] { "1a2", "1234", "123" }) {
+                var paste = new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, text), false, DataFormats.UnicodeText);
+                shapeSize.RaiseEvent(paste);
+                Check(paste.CommandCancelled == (text != "123"), "Click shape size validates pasted text: " + text);
+            }
+            shapeSize.Text = "32";
             Click(FindButton(dialog, "Increase click shape size"));
             Check(shapeSize.Text == "33" && studio.Prefs.ClickShapeSize == 33, "Size up arrow increases by one pixel");
             Click(FindButton(dialog, "Decrease click shape size"));
@@ -1264,7 +1280,15 @@ namespace Wordsmith
 
             studio.Run(CommandIds.Settings);
             var settings = Application.Current.Windows.OfType<Details>().Single();
-            Click(FindButton(settings, UiText.RestartNumberStepsAtZero + UiText.OffSuffix));
+            var settingsLayout = (DockPanel)((Border)settings.Content).Child;
+            var viewer = settingsLayout.Children.OfType<ScrollViewer>().Single();
+            viewer.ScrollToBottom(); Pump();
+            double offset = viewer.VerticalOffset;
+            var restartToggle = FindButton(settings, UiText.RestartNumberStepsAtZero + UiText.OffSuffix);
+            Click(restartToggle);
+            Check(offset > 0 && viewer.VerticalOffset == offset, "Clicking a Settings toggle preserves the scroll position");
+            Check(FindButton(settings, UiText.RestartNumberStepsAtZero + UiText.OnSuffix) == restartToggle,
+                "The Settings toggle updates in place");
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
                 Check(saved.RestartNumberStepsAtZero && doc.NextStepNumber == 2,

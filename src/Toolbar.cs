@@ -521,24 +521,15 @@ namespace Wordsmith
             var row = new DockPanel { Margin = ToolbarLayout.OptionMargin, Height = ToolbarLayout.OptionHeight };
             var input = new TextBox {
                 Name = "NextStepNumber", Width = 86, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center,
-                MaxLength = 4, AllowDrop = false,
                 VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeColors.Ink, Background = ThemeColors.Surface,
                 BorderBrush = ThemeColors.Edge, BorderThickness = ControlLayout.Border, CaretBrush = ThemeColors.Ink,
                 SelectionBrush = ThemeColors.Active, FontSize = AppFonts.MenuLabel, Padding = new Thickness(5, 2, 5, 2),
                 ToolTip = "Enter a number from 0 to " + InkDocument.MaximumStepNumber
             };
             System.Windows.Automation.AutomationProperties.SetName(input, UiText.NextNumber);
+            NumericInput.DigitsOnly(input, 4);
             Action refreshNumber = delegate { input.Text = studio.Document.NextStepNumber.ToString(CultureInfo.InvariantCulture); };
             refreshNumber();
-            Func<string, bool> acceptsDigits = text => text != null &&
-                input.Text.Length - input.SelectionLength + text.Length <= input.MaxLength &&
-                text.All(character => character >= '0' && character <= '9');
-            input.PreviewTextInput += delegate(object sender, TextCompositionEventArgs e) {
-                e.Handled = !acceptsDigits(e.Text);
-            };
-            DataObject.AddPastingHandler(input, delegate(object sender, DataObjectPastingEventArgs e) {
-                if (!acceptsDigits(e.DataObject.GetData(DataFormats.UnicodeText) as string)) e.CancelCommand();
-            });
             input.TextChanged += delegate {
                 int value;
                 if (!int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value)) return;
@@ -549,7 +540,6 @@ namespace Wordsmith
             };
             input.LostKeyboardFocus += delegate { refreshNumber(); };
             input.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
-                if (e.Key == Key.Space) { e.Handled = true; return; }
                 if (e.Key != Key.Enter) return;
                 e.Handled = true;
                 HideFlyout();

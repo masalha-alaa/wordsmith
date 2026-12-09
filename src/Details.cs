@@ -251,18 +251,29 @@ namespace Wordsmith
         {
             var row = new DockPanel { Margin = DetailsLayout.ToggleRowMargin };
             var thumb = new Border { Width = DetailsLayout.ThumbSize, Height = DetailsLayout.ThumbSize,
-                CornerRadius = new CornerRadius(DetailsLayout.ThumbRadius), Background = value ? ThemeColors.Mint : ThemeColors.Muted,
-                HorizontalAlignment = value ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-            var track = Theme.Box(value ? ThemeColors.Active : ThemeColors.Hover, DetailsLayout.TrackRadius, DetailsLayout.TrackPadding);
+                CornerRadius = new CornerRadius(DetailsLayout.ThumbRadius) };
+            var track = Theme.Box(ThemeColors.Hover, DetailsLayout.TrackRadius, DetailsLayout.TrackPadding);
             track.Width = DetailsLayout.TrackWidth;
             track.Height = DetailsLayout.TrackHeight;
             track.Child = thumb;
-            var button = Theme.Button(track, name + (value ? UiText.OnSuffix : UiText.OffSuffix), Brushes.Transparent);
+            var button = Theme.Button(track, name, Brushes.Transparent);
             button.Width = DetailsLayout.SwitchWidth;
             button.Height = DetailsLayout.SwitchHeight;
             button.VerticalAlignment = VerticalAlignment.Top;
             button.Margin = DetailsLayout.SwitchMargin;
-            button.Click += delegate { update(!value); studio.SavePreferences(); Select(CommandIds.Settings); };
+            Action refresh = delegate {
+                thumb.Background = value ? ThemeColors.Mint : ThemeColors.Muted;
+                thumb.HorizontalAlignment = value ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                track.Background = value ? ThemeColors.Active : ThemeColors.Hover;
+                System.Windows.Automation.AutomationProperties.SetName(button, name + (value ? UiText.OnSuffix : UiText.OffSuffix));
+            };
+            refresh();
+            button.Click += delegate {
+                value = !value;
+                update(value);
+                studio.SavePreferences();
+                refresh();
+            };
             DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
             var labels = new StackPanel(); labels.Children.Add(Theme.Label(name, AppFonts.SettingLabel, ThemeColors.Ink, true));
             var desc = Theme.Label(description, AppFonts.SettingDescription, ThemeColors.Muted);
@@ -284,6 +295,7 @@ namespace Wordsmith
                 CaretBrush = ThemeColors.Ink, SelectionBrush = ThemeColors.Active
             };
             System.Windows.Automation.AutomationProperties.SetName(input, UiText.ClickShapeSize);
+            NumericInput.DigitsOnly(input, 3);
             Action apply = delegate {
                 int value;
                 if (int.TryParse(input.Text, out value) && value != studio.Prefs.ClickShapeSize) {
