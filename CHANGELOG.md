@@ -1,0 +1,35 @@
+# Wordsmith Pen changelog
+
+## 1.0.0 – Initial release
+
+- Draw over the Windows desktop with a floating toolbar, or switch to a whiteboard or blackboard. Use **Cursor** to interact with the app underneath while keeping your annotations visible.
+- Draw with **Pen** or **Highlighter**, add text, or place lines, arrows, rectangles, and ellipses. Hold **Shift** for squares, circles, or 15° angles.
+- Create, edit, and reuse up to five custom shapes. Select and move drawings together, erase whole marks or parts of strokes, and undo or redo edits.
+- Choose quick colors or a custom ink color, adjust the stroke width, and use fading ink for temporary marks.
+- Save annotated screenshots as PNG files or copy them to the clipboard. Customize keyboard shortcuts and hide the toolbar in the Windows notification area.
+
+## 1.1.0
+
+- Resize and rotate selected drawings with on-canvas handles. Hold **Shift** to preserve proportions while resizing or rotate in 15° steps.
+- Duplicate selected drawings nearby, or copy and paste them at a different spot.
+- Hold **Ctrl** and drag to move shapes in the custom-shape editor. Use snapping and guides to match dimensions and lengths, align shapes and tips, or connect lines and arrows to outlines. Ellipses now have diagonal snap points.
+- Drag a saved custom shape from a corner to scale it proportionally while keeping that corner anchored at the starting point.
+- Fading ink now fades smoothly over one second after its timer ends.
+
+## 1.1.1
+
+- Capture the current monitor, all monitors, or a selected area. Turn off **Include background** to export just the ink as a transparent PNG. The screenshot button and shortcut repeat the last capture mode.
+- Edit existing text in place. Recolor selected drawings, move them forward or backward in the stacking order, or remove them with **Delete**.
+- Adjust the shared pen size with the mouse wheel while using shapes or **Partial erase**, or before opening a text box.
+- Use the grid in the custom-shape editor to line up drawings. Enable **Snap to grid** and press **Ctrl+Z** to undo a stroke or move.
+- Improved hit detection in **Select shapes** and fixed the selection menu’s scaling on mixed-DPI displays.
+
+## 1.1.2
+
+- Use **Number steps** to place numbered badges. Restart the sequence from the canvas or the drawing tools menu, and choose whether it starts at 0 or 1.
+- Draw triangles on the desktop or in the custom-shape editor. Hold **Shift** for equilateral triangles. The editor now shows all snap points on the target shape and highlights the nearest one.
+- Group and ungroup drawings, or hold **Ctrl** while drawing to temporarily switch to **Select shapes**. Enable **Snap and attach lines and arrows** to join endpoints or attach them to shapes so they stay connected when moved.
+- Undo with **Ctrl+Z** and redo with **Ctrl+Y** or **Ctrl+Shift+Z** while drawing. Search for actions in **Shortcuts** and see warnings about conflicting bindings. The default shortcut for **Text** is now **Ctrl+Shift+X**.
+- Save four **Quick colors** from the ink palette. The **Highlighter** cursor now shows the current stroke width.
+- Open **Tips** for drawing guidance, or enable **Launch on Windows startup** to open Wordsmith when you sign in.
+- Fixed Settings jumping back to the top when toggling an option and restricted **Click shape size** to numeric input.
