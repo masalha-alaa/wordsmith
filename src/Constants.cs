@@ -473,6 +473,7 @@ namespace Wordsmith
         internal const string EditShortcutFor = "Edit shortcut for ";
         internal const string KeyboardShortcuts = "Keyboard shortcuts";
         internal const string SearchShortcuts = "Search shortcuts";
+        internal const string ClearShortcutSearch = "Clear shortcut search";
         internal const string NoMatchingShortcuts = "No matching shortcuts.";
         internal const string CustomShapes = "Custom shapes";
         internal const string OnSuffix = " on";

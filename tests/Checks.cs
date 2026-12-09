@@ -2333,6 +2333,8 @@ namespace Wordsmith
         {
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
             Check(search.MaxLength == 32, "Shortcut search limits user input to 32 characters");
+            var clearSearch = FindButton(dialog, UiText.ClearShortcutSearch);
+            Check(clearSearch != null && !clearSearch.IsVisible, "Empty shortcut search hides its clear button");
             var reset = FindButton(dialog, UiText.ResetShortcuts);
             double searchWidth = search.ActualWidth;
             double resetLeft = reset.PointToScreen(new Point()).X;
@@ -2367,8 +2369,11 @@ namespace Wordsmith
             dialog.UpdateLayout();
             Check(FindText(dialog, UiText.NoMatchingShortcuts) && results.Children.Count == 1,
                 "Searching for a key combination alone shows an empty state");
-            search.Clear();
+            Check(clearSearch.IsVisible, "Typing in shortcut search shows its clear button");
+            Click(clearSearch);
             dialog.UpdateLayout();
+            Check(search.Text.Length == 0 && search.IsKeyboardFocused && !clearSearch.IsVisible,
+                "The clear button empties shortcut search and returns focus to the field");
             Check(scrollbarTrack.IsVisible && search.ActualWidth == searchWidth && reset.PointToScreen(new Point()).X == resetLeft,
                 "Clearing the filter restores the scrollbar without shifting Shortcuts content");
             Check(results.Children.OfType<Grid>().Count() == Shortcuts.All.Length && results.Children.OfType<Border>().Count() > 1,

@@ -156,22 +156,36 @@ namespace Wordsmith
         }
         private void AddShortcutSearch()
         {
+            var clear = ShortcutIcon(CommandIds.Close, UiText.ClearShortcutSearch);
+            clear.HorizontalAlignment = HorizontalAlignment.Right;
+            clear.VerticalAlignment = VerticalAlignment.Center;
+            clear.Margin = new Thickness(0, 0, ControlLayout.BorderWidth, 0);
+            clear.Visibility = Visibility.Collapsed;
+            var padding = DetailsLayout.TabPadding;
+            padding.Right += clear.Width;
             shortcutSearch = new TextBox {
                 Name = "ShortcutSearch", MaxLength = 32, FontSize = AppFonts.Shortcut,
                 Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge, Foreground = ThemeColors.Ink,
                 CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
-                BorderThickness = ControlLayout.Border, Padding = DetailsLayout.TabPadding
+                BorderThickness = ControlLayout.Border, Padding = padding
             };
             System.Windows.Automation.AutomationProperties.SetName(shortcutSearch, UiText.SearchShortcuts);
             var placeholder = Theme.Label(UiText.SearchShortcuts, AppFonts.Shortcut, ThemeColors.Muted);
             placeholder.IsHitTestVisible = false;
-            placeholder.Margin = new Thickness(DetailsLayout.TabPadding.Left + ControlLayout.BorderWidth, 0, 0, 0);
+            placeholder.Margin = new Thickness(padding.Left + ControlLayout.BorderWidth, 0, 0, 0);
             var field = new Grid { Margin = DetailsLayout.ShortcutSearchMargin };
             field.Children.Add(shortcutSearch);
             field.Children.Add(placeholder);
+            field.Children.Add(clear);
             body.Children.Add(field);
+            clear.Click += delegate {
+                shortcutSearch.Focus();
+                shortcutSearch.Clear();
+            };
             shortcutSearch.TextChanged += delegate {
-                placeholder.Visibility = shortcutSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                bool empty = shortcutSearch.Text.Length == 0;
+                placeholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+                clear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
                 RefreshShortcutRows();
             };
         }
