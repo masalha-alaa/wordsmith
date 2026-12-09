@@ -296,7 +296,7 @@ namespace Wordsmith
                 command = ToolPresets.PointerModes[(current + 1) % ToolPresets.PointerModes.Length];
             }
             if (Enum.TryParse<Tool>(command, out tool)) { Tool = tool; Visible = true; wheel.Reset(); }
-            else if (command.StartsWith(CommandIds.Quick, StringComparison.Ordinal)) { SetColor(ToolPresets.Quick[int.Parse(command.Substring(CommandIds.Quick.Length))]); }
+            else if (command.StartsWith(CommandIds.Quick, StringComparison.Ordinal)) { SetColor(Prefs.QuickColors[int.Parse(command.Substring(CommandIds.Quick.Length))]); }
             else if (command.StartsWith(CommandIds.Size, StringComparison.Ordinal) && command.Length > CommandIds.Size.Length) {
                 Prefs.Width = int.Parse(command.Substring(CommandIds.Size.Length)); wheel.Reset();
             } else if (command == CommandIds.FadeOff) Prefs.FadeEnabled = false;

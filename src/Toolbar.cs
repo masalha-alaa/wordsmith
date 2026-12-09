@@ -20,6 +20,8 @@ namespace Wordsmith
         private readonly PenSizeBadge penSizeBadge = new PenSizeBadge { IsHitTestVisible = false };
         private readonly Border folding = new Border { ClipToBounds = true };
         private bool expanded = true;
+        private string recentCustomColor;
+        private readonly Ellipse[] quickDots = new Ellipse[ToolPresets.Quick.Length];
         private readonly StackPanel rail = new StackPanel(), tools = new StackPanel(), colors = new StackPanel();
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
         private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative };
@@ -68,7 +70,7 @@ namespace Wordsmith
                 Height = ToolbarLayout.QuickColorHeight, Margin = ToolbarLayout.QuickColorMargin };
             for (int i = 0; i < ToolPresets.Quick.Length; i++) {
                 int slot = i;
-                var chip = ColorDot(ToolPresets.Quick[i], ToolbarLayout.QuickDotSize);
+                var chip = quickDots[i] = ColorDot(studio.Prefs.QuickColors[i], ToolbarLayout.QuickDotSize);
                 string cmd = CommandIds.Quick + i;
                 var button = Theme.Button(chip, UiText.QuickColorPrefix + (i+1), Brushes.Transparent);
                 Tip(button, UiText.QuickColorPrefix + (i+1), studio.ShortcutHint(cmd));
@@ -104,9 +106,10 @@ namespace Wordsmith
             Closed += delegate { CloseHoverHint(); HideFlyout(); };
             Refresh();
         }
-        private static FrameworkElement ColorDot(string color, double size)
+        internal static Ellipse ColorDot(string color, double size)
         {
-            return new Ellipse { Width = size, Height = size, Fill = Theme.Brush(color), Stroke = ThemeColors.SwatchOutline, StrokeThickness = ToolbarLayout.DotOutlineWidth,
+            return new Ellipse { Width = size, Height = size, Fill = color == null ? Brushes.Transparent : Theme.Brush(color),
+                Stroke = ThemeColors.SwatchOutline, StrokeThickness = ToolbarLayout.DotOutlineWidth,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         }
         private void RailWheel(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; }
@@ -342,11 +345,25 @@ namespace Wordsmith
             };
             folding.BeginAnimation(HeightProperty, slide);
         }
-        private void PickCustomColor()
+        private void PickCustomColor(Border panel, InkPalette palette)
         {
             HideFlyout();
-            var picker = new InkColorPicker(this, studio.InkColor);
-            if (picker.ShowDialog() == true) studio.SetColor(picker.SelectedHex);
+            var initial = palette.CustomColor == null ? studio.InkColor : Theme.ColorOf(palette.CustomColor);
+            var picker = new InkColorPicker(this, initial);
+            if (picker.ShowDialog() == true) {
+                studio.SetColor(picker.SelectedHex);
+                palette.SetCustomColor(picker.SelectedHex);
+                recentCustomColor = palette.CustomColor;
+            }
+            flyoutPanels[CommandIds.Palette] = panel;
+            ShowFlyout(CommandIds.Palette);
+        }
+        private void ApplyQuickColors(string[] colors)
+        {
+            studio.Prefs.QuickColors = colors;
+            for (int i = 0; i < quickDots.Length; i++) quickDots[i].Fill = Theme.Brush(colors[i]);
+            studio.SavePreferences();
+            HideFlyout();
         }
         internal void HideFlyout()
         {
@@ -358,6 +375,7 @@ namespace Wordsmith
             CloseHoverHint();
             hover.Stop(); dismiss.Stop(); pending = null;
             if (opened == id && flyout.IsOpen) return;
+            if (opened == CommandIds.Palette) flyoutPanels.Remove(CommandIds.Palette);
             var panel = MeasuredFlyout(id);
             Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
             Rect work = new Rect(view.PointFromScreen(pixels.TopLeft), view.PointFromScreen(pixels.BottomRight));
@@ -474,21 +492,11 @@ namespace Wordsmith
                     }
                     break;
                 case CommandIds.Palette:
-                    var palette = new UniformGrid { Columns = ToolbarLayout.PaletteColumns };
-                    foreach (string color in ToolPresets.Palette) {
-                        string selected = color;
-                        var b = Theme.Button(ColorDot(color, ToolbarLayout.PaletteDotSize), color,
-                            studio.InkColor == Theme.ColorOf(color) ? ThemeColors.Active : Brushes.Transparent);
-                        b.Width = ToolbarLayout.PaletteButtonWidth;
-                        b.Height = ToolbarLayout.PaletteButtonHeight;
-                        b.Click += delegate { HideFlyout(); studio.SetColor(selected); };
-                        palette.Children.Add(b);
-                    }
-                    stack.Children.Add(palette);
-                    var custom = Theme.Button(Theme.Label(UiText.CustomColor, AppFonts.MenuLabel, ThemeColors.Ink), UiText.CustomColor, Brushes.Transparent);
-                    custom.Height = ToolbarLayout.OptionHeight;
-                    custom.Click += delegate { PickCustomColor(); };
-                    stack.Children.Add(custom); break;
+                    var palette = new InkPalette(studio.Prefs.QuickColors, recentCustomColor, studio.InkColor);
+                    palette.ColorChosen += color => { HideFlyout(); studio.SetColor(color); };
+                    palette.CustomColorRequested += delegate { PickCustomColor(wrap, palette); };
+                    palette.QuickColorsApplied += ApplyQuickColors;
+                    stack.Children.Add(palette); break;
             }
             wrap.MouseEnter += delegate { dismiss.Stop(); };
             wrap.MouseLeave += delegate { if (opened == id && pending == null) dismiss.Start(); };

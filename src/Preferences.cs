@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Windows.Input;
 using System.Xml.Serialization;
 using System.Windows.Media;
@@ -25,6 +27,7 @@ namespace Wordsmith
             set { clickShapeSize = Math.Max(InkSettings.MinimumClickShapeSize, Math.Min(InkSettings.MaximumClickShapeSize, value)); }
         }
         public string Color = Defaults.InkColor;
+        public string[] QuickColors = (string[])ToolPresets.Quick.Clone();
         public int FadeIndex = Defaults.FadeIndex;
         public bool FadeEnabled = Defaults.FadeEnabled;
         public bool RestartNumberStepsAtZero;
@@ -50,6 +53,7 @@ namespace Wordsmith
                     p.Width = Math.Max(InkSettings.MinimumWidth, Math.Min(InkSettings.MaximumWidth, p.Width));
                     p.FadeIndex = Math.Max(0, Math.Min(ToolPresets.Lifetimes.Length - 1, p.FadeIndex));
                     if (string.IsNullOrEmpty(p.Color) || !(ColorConverter.ConvertFromString(p.Color) is Color)) p.Color = Defaults.InkColor;
+                    p.ValidateQuickColors();
                     // The original Eraser shortcut now selects whole-mark erase.
                     foreach (var binding in p.ShortcutOverrides)
                         if (binding != null && binding.Command == CommandIds.Eraser) binding.Command = CommandIds.EraseWhole;
@@ -62,6 +66,23 @@ namespace Wordsmith
                 if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException || e is FormatException)) throw;
                 return new Preferences();
             }
+        }
+        private void ValidateQuickColors()
+        {
+            if (QuickColors != null && QuickColors.Length == ToolPresets.Quick.Length && QuickColors.All(IsHexColor)) {
+                var colors = QuickColors.Select(color => color.ToUpperInvariant()).ToArray();
+                if (colors.Distinct().Count() == colors.Length && colors.Count(color => !ToolPresets.Palette.Contains(color)) <= 1) {
+                    QuickColors = colors;
+                    return;
+                }
+            }
+            QuickColors = (string[])ToolPresets.Quick.Clone();
+        }
+        private static bool IsHexColor(string color)
+        {
+            uint value;
+            return color != null && color.Length == 7 && color[0] == '#' &&
+                uint.TryParse(color.Substring(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
         }
         internal void Save()
         {

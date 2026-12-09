@@ -45,6 +45,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Undo restores one eraser action at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker.
+- Right-click a palette swatch to toggle its pin. Use **Custom color…** to put a custom swatch beside the picker. Click **Apply** when four swatches are pinned to save your Quick colors.
 - Click **Take screenshot** to capture the monitor containing the toolbar by default. Hover over the camera to choose **Current monitor**, **All monitors**, or **Select an area**. The menu highlights the last-used mode, and clicking the camera or pressing **Ctrl+Shift+Print Screen** repeats it. For an area capture, drag to select a region or press **Esc** to cancel. Clear **Include background** in the camera menu to save just the visible ink on a transparent background. Wordsmith remembers this setting for all screenshot modes. You can also enable copying captures to the clipboard in `Settings`.
 - Use the menu for Settings, Shortcuts, About, or Exit.
 - Ink is session-only. Wordsmith remembers toolbar position, color, width, fade settings, and preferences in `%LOCALAPPDATA%\Wordsmith\preferences.xml`.

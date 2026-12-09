@@ -2316,6 +2316,7 @@ namespace Wordsmith
             Check(palette.IsVisible && Math.Abs(studio.Rail.ActualHeight-fullHeight) < 2, "Rapid toggles finish fully expanded");
             VerifyCustomColor(studio, false);
             VerifyCustomColor(studio, true);
+            VerifyQuickColors(studio);
             studio.Document.Clear();
             studio.Document.Add(Draw(Tool.Pen, new Point(10,10), new Point(30,30), 4));
             Click(FindButton(studio.Rail, "Undo")); Click(FindButton(studio.Rail, "Redo"));
@@ -2369,6 +2370,80 @@ namespace Wordsmith
             if (failure != null) throw new InvalidOperationException("Color picker check failed",failure);
             Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
                 cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
+            var custom = PopupButton(UiText.CustomColorSwatch);
+            Check(custom != null && custom.IsVisible && custom.Parent == PopupButton(UiText.CustomColor).Parent,
+                "The custom swatch stays beside the picker button after confirming or canceling the picker");
+            studio.Rail.HideFlyout();
+        }
+        private static void VerifyQuickColors(Studio studio)
+        {
+            var inkColors = FindButton(studio.Rail, UiText.InkColors);
+            string oldInk = studio.Prefs.Color;
+            Click(inkColors);
+            var cyan = PopupButton(InkColors.Cyan);
+            var orange = PopupButton("#E28223");
+            var apply = PopupButton(UiText.ApplyQuickColors);
+            Check(AutomationProperties.GetItemStatus(cyan) == "Quick color 1" && !apply.IsEnabled,
+                "Opening the palette marks the saved pin and leaves Apply disabled");
+            RightClickSwatch(orange);
+            Check(AutomationProperties.GetItemStatus(orange) == "Unpinned" && !apply.IsEnabled,
+                "A fifth right-click leaves all four saved pins in place");
+            RightClickSwatch(cyan);
+            Check(!apply.IsEnabled, "Three pins cannot be applied");
+            RightClickSwatch(orange);
+            Check(apply.IsEnabled && studio.Prefs.QuickColors.SequenceEqual(ToolPresets.Quick) && studio.Prefs.Color == oldInk,
+                "A four-pin draft preserves the saved slots and the active ink until applied");
+            Click(inkColors);
+            Click(inkColors);
+            Check(AutomationProperties.GetItemStatus(PopupButton(InkColors.Cyan)) == "Quick color 1",
+                "Dismissing the palette discards the pin draft");
+
+            RightClickSwatch(PopupButton(InkColors.Cyan));
+            var custom = PopupButton(UiText.CustomColorSwatch);
+            RightClickSwatch(custom);
+            Click(PopupButton(UiText.ApplyQuickColors));
+            Check(studio.Prefs.QuickColors.SequenceEqual(new[] { "#112233", InkColors.Yellow, InkColors.Magenta, InkColors.Gray }),
+                "Applying a custom pin replaces the freed slot and preserves the other shortcut slots");
+            var quick = FindButton(studio.Rail, "Quick color 1");
+            Check(((SolidColorBrush)((System.Windows.Shapes.Ellipse)quick.Content).Fill).Color == Theme.ColorOf("#112233"),
+                "Applying a pin updates the matching toolbar dot immediately");
+            studio.Run("Quick0");
+            Check(studio.Prefs.Color == "#112233", "The quick-color shortcut selects the custom pin");
+
+            Click(inkColors);
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                ((TextBox)((Border)picker.Content).FindName("Hex")).Text = "#707526";
+                Click(FindButton(picker, "Apply"));
+            }), DispatcherPriority.ApplicationIdle);
+            Click(PopupButton(UiText.CustomColor));
+            custom = PopupButton(UiText.CustomColorSwatch);
+            apply = PopupButton(UiText.ApplyQuickColors);
+            Check(studio.Prefs.QuickColors[0] == "#112233" && apply.IsEnabled &&
+                AutomationProperties.GetItemStatus(custom) == "Quick color 1",
+                "Editing a pinned custom color stages its replacement in the same slot");
+            var palette = (FrameworkElement)((DockPanel)custom.Parent).Parent;
+            Save(RenderPopup((Border)((FrameworkElement)palette.Parent).Parent), "ink-palette-check.png");
+            Click(apply);
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(saved.QuickColors.SequenceEqual(new[] { "#707526", InkColors.Yellow, InkColors.Magenta, InkColors.Gray }),
+                    "Preferences persist all four quick colors and their slot order");
+            }
+
+            Click(inkColors);
+            custom = PopupButton(UiText.CustomColorSwatch);
+            Check(AutomationProperties.GetItemStatus(custom) == "Quick color 1", "Reopening the palette marks the saved custom color");
+            RightClickSwatch(custom);
+            RightClickSwatch(PopupButton(InkColors.Cyan));
+            Click(PopupButton(UiText.ApplyQuickColors));
+            studio.SetColor(oldInk);
+        }
+        private static void RightClickSwatch(Button button)
+        {
+            button.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+            Pump();
         }
         private static void VerifyShortcutSearch(Details dialog, Track scrollbarTrack)
         {
@@ -3035,11 +3110,7 @@ namespace Wordsmith
                 mark.Stroke == ThemeColors.Mint && mark.Visibility == (isChecked ? Visibility.Visible : Visibility.Hidden),
                 "The screenshot checkbox uses Wordsmith colors when " + (isChecked ? "checked" : "unchecked"));
             var menu = (FrameworkElement)((Panel)checkbox.Parent).Parent;
-            var snapshot = new System.Windows.Shapes.Rectangle { Fill = new VisualBrush(menu) };
-            var size = new Size(menu.ActualWidth, menu.ActualHeight);
-            snapshot.Measure(size);
-            snapshot.Arrange(new Rect(size));
-            var image = Render(snapshot);
+            var image = RenderPopup(menu);
             Check(Pixel(image, image.PixelWidth / 2, 5)[3] == 255, "The screenshot menu renders in the preview");
             Save(image, isChecked ? "screenshot-menu-checked.png" : "screenshot-menu-unchecked.png");
         }
@@ -3119,6 +3190,14 @@ namespace Wordsmith
         {
             var bmp = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth),(int)Math.Ceiling(element.ActualHeight),96,96,PixelFormats.Pbgra32);
             bmp.Render(element); return bmp;
+        }
+        private static BitmapSource RenderPopup(FrameworkElement panel)
+        {
+            var snapshot = new System.Windows.Shapes.Rectangle { Fill = new VisualBrush(panel) };
+            var size = new Size(panel.ActualWidth, panel.ActualHeight);
+            snapshot.Measure(size);
+            snapshot.Arrange(new Rect(size));
+            return Render(snapshot);
         }
         private static void Save(BitmapSource image, string name)
         {

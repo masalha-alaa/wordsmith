@@ -205,6 +205,8 @@ namespace Wordsmith
         internal const double PaletteDotSize = 24;
         internal const double PaletteButtonWidth = 37;
         internal const double PaletteButtonHeight = 34;
+        internal const double PalettePinSize = 14;
+        internal const double PalettePinGlyphSize = 9;
         internal const double FlyoutRadius = 9;
         internal const double FlyoutPadding = 5;
         internal const double FlyoutGap = 3;
@@ -449,6 +451,8 @@ namespace Wordsmith
         internal const string SelectArea = "Select an area";
         internal const string CloseToolbar = "Exit";
         internal const string CustomColor = "Custom color\u2026";
+        internal const string CustomColorSwatch = "Custom color swatch";
+        internal const string ApplyQuickColors = "Apply quick colors";
         internal const string InkColors = "Ink colors";
         internal const string ShowHideInk = "Show / hide ink";
         internal const string CursorModes = "Cycle pointer modes";
