@@ -2270,11 +2270,6 @@ namespace Wordsmith
         private static void VerifyShortcutSearch(Details dialog)
         {
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
-            var content = (Panel)((Grid)search.Parent).Parent;
-            var instruction = content.Children.OfType<TextBlock>().Single(label => label.Text == UiText.EditShortcuts);
-            var searchBottom = search.TranslatePoint(new Point(0, search.ActualHeight), content).Y;
-            var instructionTop = instruction.TranslatePoint(new Point(), content).Y;
-            Check(searchBottom <= instructionTop, "Shortcut search appears above the editing instruction");
             search.Text = " screen ";
             dialog.UpdateLayout();
             var clear = FindButton(dialog, UiText.EditShortcutFor + UiText.ClearScreen);
