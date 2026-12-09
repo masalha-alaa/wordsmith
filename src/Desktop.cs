@@ -14,8 +14,11 @@ namespace Wordsmith
         [DllImport(WindowsApi.User32, SetLastError = true)] internal static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
         [DllImport(WindowsApi.User32)] internal static extern bool UnregisterHotKey(IntPtr hwnd, int id);
         [DllImport(WindowsApi.User32)] private static extern bool GetCursorPos(out NativePoint point);
+        [DllImport(WindowsApi.User32)] private static extern short GetAsyncKeyState(int key);
         [DllImport(WindowsApi.DwmApi)] internal static extern int DwmFlush();
         [StructLayout(LayoutKind.Sequential)] private struct NativePoint { internal int X, Y; }
+        internal static bool ControlHeld { get { return GetAsyncKeyState(KeyInterop.VirtualKeyFromKey(Key.LeftCtrl)) < 0 ||
+            GetAsyncKeyState(KeyInterop.VirtualKeyFromKey(Key.RightCtrl)) < 0; } }
         internal static Point Pointer()
         {
             NativePoint p;

@@ -231,7 +231,7 @@ namespace Wordsmith
         }
         internal bool Wheel(int delta)
         {
-            if (!Visible || capturing) return false;
+            if (!Visible || capturing || Overlay.Selecting) return false;
             bool canResize = Tool == Tool.Pen || Tool == Tool.Marker || Tool == Tool.NumberSteps || IsShapeTool(Tool) ||
                 (Tool == Tool.Text && !Overlay.HasTextEditor) ||
                 (Tool == Tool.Eraser && Prefs.PartialErase);
@@ -249,7 +249,7 @@ namespace Wordsmith
         internal void SetColor(string hex)
         {
             Prefs.Color = hex;
-            if (Visible && Tool == Tool.Select) Overlay.RecolorSelection(InkColor);
+            if (Overlay.Selecting) Overlay.RecolorSelection(InkColor);
             Rail.Refresh(); Overlay.Redraw();
         }
         internal int NumberStepsRestartNumber { get { return Prefs.RestartNumberStepsAtZero ? 0 : 1; } }

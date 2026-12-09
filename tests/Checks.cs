@@ -1633,8 +1633,58 @@ namespace Wordsmith
             VerifySelectionHandles(studio, hwnd);
             VerifySelectionColors(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
+            VerifyTemporaryShapeSelection(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifyTemporaryShapeSelection(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            var overlay = studio.Overlay;
+            var surface = (FrameworkElement)((Canvas)overlay.Content).Children[0];
+            doc.Clear();
+            doc.Add(Draw(Tool.Rectangle, new Point(20, 20), new Point(60, 60), 2));
+            studio.Run(CommandIds.Pen);
+            var pen = FindButton(studio.Rail, "Pen");
+            var pointer = FindButton(studio.Rail, "Select shapes");
+            Mouse(hwnd, 0x0200, 0, 40, 40);
+            WithModifier(0x11, 0xA2, delegate {
+                WaitForUi(Timing.AnimationInterval);
+                Check(overlay.Cursor == Cursors.Arrow && studio.Tool == Tool.Pen &&
+                    pen.Background == ThemeColors.Active && pointer.Background == Brushes.Transparent,
+                    "Holding Ctrl shows the selection cursor without changing the active toolbar button");
+                int width = studio.Prefs.Width;
+                Wheel(hwnd, 120);
+                Check(studio.Prefs.Width == width, "The wheel leaves pen size unchanged during temporary selection");
+                DragOnOverlay(hwnd, 40, 40, 50, 65);
+                Check(doc.Marks.Single().Points[0] == new Point(30, 45), "Ctrl-drag with Pen moves existing ink");
+                var menu = RightClickOverlay(studio, hwnd, 50, 65);
+                Check(menu.IsOpen && SelectionAction(menu, "Copy") != null, "Temporary selection opens the shape context menu");
+                menu.IsOpen = false;
+            });
+            WaitForUi(Timing.AnimationInterval);
+            Check(overlay.Cursor == Cursors.Cross && surface.ContextMenu == null,
+                "Releasing Ctrl restores the drawing cursor and dismisses the selection tools");
+            DragOnOverlay(hwnd, 100, 80, 140, 80);
+            Check(doc.Marks.Count == 2 && doc.Marks[1].Tool == Tool.Pen, "The next drag draws with Pen after releasing Ctrl");
+
+            studio.Run(CommandIds.Line);
+            WithModifier(0x11, 0xA3, delegate {
+                Mouse(hwnd, 0x0200, 0, 50, 65);
+                Mouse(hwnd, 0x0201, 1, 50, 65);
+                Mouse(hwnd, 0x0200, 1, 70, 65);
+            });
+            Mouse(hwnd, 0x0202, 0, 70, 65);
+            Check(doc.Marks.Count == 2 && doc.Marks[0].Points[0] == new Point(50, 45) && overlay.Cursor == Cursors.Cross,
+                "Releasing right Ctrl during a move finishes the drag and restores the shape tool");
+            Mouse(hwnd, 0x0200, 0, 110, 120);
+            Mouse(hwnd, 0x0201, 1, 110, 120);
+            WithModifier(0x11, 0xA2, delegate {
+                Mouse(hwnd, 0x0200, 1, 140, 150);
+                Mouse(hwnd, 0x0202, 0, 140, 150);
+                Check(doc.Marks.Count == 3 && doc.Marks[2].Tool == Tool.Line && overlay.Cursor == Cursors.Arrow,
+                    "Holding Ctrl during a shape drag switches to selection after the shape is finished");
+            });
         }
         private static void VerifySelectionColors(Studio studio, IntPtr hwnd)
         {

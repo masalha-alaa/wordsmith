@@ -23,7 +23,7 @@ namespace Wordsmith
         private readonly DispatcherTimer animation;
         private Mark preview;
         private NumberBadge numberPreview;
-        private bool erasing, pointerInside, numberJustPlaced;
+        private bool erasing, selecting, pointerInside, numberJustPlaced;
         private Point pointer, drawingStart;
         private ShapeAttachments.Anchor? drawingAnchor, drawingStartAnchor, drawingEndAnchor;
         private TextBox editor;
@@ -52,13 +52,13 @@ namespace Wordsmith
                 RefreshMode();
             };
             surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
-            surface.MouseRightButtonDown += delegate { CommitTextEdit(); };
+            surface.MouseRightButtonDown += delegate { CommitTextEdit(); UpdateSelectionMode(); };
             surface.MouseRightButtonUp += RestartSteps;
             surface.ContextMenuOpening += OpenSelectionMenu;
             surface.LostMouseCapture += delegate { if (preview != null || erasing || selection.Active) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; drawingAnchor = null; Redraw(); };
             PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; };
-            PreviewKeyDown += ShiftChanged; PreviewKeyUp += ShiftChanged;
+            PreviewKeyDown += ModifierChanged; PreviewKeyUp += ModifierChanged;
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) {
                     if (editor != null) FinishText(false);
@@ -66,8 +66,8 @@ namespace Wordsmith
                     else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
                     e.Handled = true;
-                } else if (editor == null && e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None &&
-                    IsKeyboardFocusWithin && studio.Visible && studio.Tool == Tool.Select &&
+                } else if (editor == null && e.Key == Key.Delete && IsKeyboardFocusWithin && Selecting &&
+                    Keyboard.Modifiers == (studio.Tool == Tool.Select ? ModifierKeys.None : ModifierKeys.Control) &&
                     selection.HasSelection && !selection.Active) {
                     selection.Delete();
                     Redraw();
@@ -77,6 +77,8 @@ namespace Wordsmith
             animation = new DispatcherTimer { Interval = Timing.AnimationInterval };
             animation.Tick += delegate {
                 if (!IsVisible) return;
+                // The overlay can be under the pointer while another window has keyboard focus.
+                UpdateSelectionMode();
                 bool update = false;
                 if (studio.Visible && studio.Tool == Tool.Spotlight) {
                     Point position = surface.PointFromScreen(Desktop.Pointer());
@@ -88,7 +90,7 @@ namespace Wordsmith
                     if (studio.Document.RemoveExpired(now)) {
                         if (selection.Prune()) {
                             selectionMenu.IsOpen = false;
-                            if (studio.Tool == Tool.Select && surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+                            if (selecting && surface.IsMouseCaptured) surface.ReleaseMouseCapture();
                         } else if (selectionMenu.IsOpen && selectionMenu.Items.Contains(layerLabel)) {
                             layerLabel.Header = selection.LayerLabel;
                         }
@@ -123,20 +125,39 @@ namespace Wordsmith
         internal bool HasTextEditor { get { return editor != null; } }
         internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop &&
             (studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight)); } }
+        private bool ControlHeld { get { return IsActive ? (Keyboard.Modifiers & ModifierKeys.Control) != 0 : Desktop.ControlHeld; } }
+        internal bool Selecting { get { return studio.Visible && (studio.Tool == Tool.Select || selection.Active ||
+            (preview == null && ControlHeld &&
+            (ToolPresets.DrawingTools.Contains(studio.Tool.ToString()) || Studio.IsShapeTool(studio.Tool)))); } }
         internal void RefreshMode()
         {
             numberJustPlaced = false;
             drawingAnchor = null;
             selection.SnapAttachments = studio.Prefs.SnapShapeAttachments;
             Desktop.SetPassThrough(this, Passive);
-            Cursor = studio.Tool == Tool.Text ? Cursors.IBeam :
-                studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight || studio.Tool == Tool.Select ? Cursors.Arrow : Cursors.Cross;
             selectionMenu.IsOpen = false;
-            surface.ContextMenu = studio.Visible && studio.Tool == Tool.Select ? selectionMenu : null;
-            if (surface.ContextMenu == null) selection.Clear();
-            else selection.Prune();
+            UpdateSelectionMode();
+            if (selecting) selection.Prune();
+            UpdateCursor();
             if (studio.Tool == Tool.Spotlight && IsLoaded) pointer = surface.PointFromScreen(Desktop.Pointer());
             Redraw();
+        }
+        private void UpdateSelectionMode()
+        {
+            bool next = Selecting;
+            if (selecting == next) return;
+            selecting = next;
+            selectionMenu.IsOpen = false;
+            surface.ContextMenu = selecting ? selectionMenu : null;
+            if (!selecting) selection.Clear();
+            drawingAnchor = pointerInside && ConnectorSnapping ? ShapeAttachments.FindAnchor(studio.Document.Marks, pointer, studio.Now) : null;
+            UpdateCursor();
+            Redraw();
+        }
+        private void UpdateCursor()
+        {
+            Cursor = selecting ? selection.CursorAt(pointer) : studio.Tool == Tool.Text ? Cursors.IBeam :
+                studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight || studio.Tool == Tool.Select ? Cursors.Arrow : Cursors.Cross;
         }
         private void OpenSelectionMenu(object sender, ContextMenuEventArgs e)
         {
@@ -178,7 +199,8 @@ namespace Wordsmith
         }
         private void RestartSteps(object sender, MouseButtonEventArgs e)
         {
-            if (!studio.Visible || studio.Tool != Tool.NumberSteps) return;
+            UpdateSelectionMode();
+            if (!studio.Visible || selecting || studio.Tool != Tool.NumberSteps) return;
             Point next = e.GetPosition(surface);
             if (next != pointer) numberJustPlaced = false;
             pointer = next; pointerInside = true;
@@ -191,20 +213,20 @@ namespace Wordsmith
             if (!studio.Visible || studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight) return;
             FinishText(true);
             pointer = e.GetPosition(surface); pointerInside = true;
-            if (studio.Tool == Tool.Text) { StartText(NewMark(pointer), false); e.Handled = true; return; }
-            if (studio.Tool == Tool.NumberSteps) {
-                Commit(NewMark(pointer));
-                numberJustPlaced = true;
-                Redraw(); e.Handled = true; return;
-            }
-            if (studio.Tool == Tool.Select) {
+            UpdateSelectionMode();
+            if (selecting) {
                 var hit = e.ClickCount == 2 ? selection.HitAt(pointer) : null;
                 if (hit != null && hit.Tool == Tool.Text) {
                     EditText(hit); e.Handled = true; return;
                 }
                 Focus(); selection.Begin(pointer);
             }
-            else if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
+            else if (studio.Tool == Tool.Text) { StartText(NewMark(pointer), false); e.Handled = true; return; }
+            else if (studio.Tool == Tool.NumberSteps) {
+                Commit(NewMark(pointer));
+                numberJustPlaced = true;
+                Redraw(); e.Handled = true; return;
+            } else if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
             else {
                 drawingStart = pointer;
                 drawingStartAnchor = drawingAnchor = ConnectorSnapping
@@ -217,7 +239,7 @@ namespace Wordsmith
             Redraw(); e.Handled = true;
         }
         private double EraseRadius { get { return Math.Max(InkSettings.MinimumEraserRadius, studio.Prefs.Width); } }
-        private bool ConnectorSnapping { get { return studio.Prefs.SnapShapeAttachments && (studio.Tool == Tool.Line || studio.Tool == Tool.Arrow); } }
+        private bool ConnectorSnapping { get { return !selecting && studio.Prefs.SnapShapeAttachments && (studio.Tool == Tool.Line || studio.Tool == Tool.Arrow); } }
         private void EraseTo(Point next) { studio.Document.Erase(pointer, next, EraseRadius, studio.Prefs.PartialErase); }
         private Mark NewMark(Point p)
         {
@@ -230,15 +252,16 @@ namespace Wordsmith
         }
         private void Move(object sender, MouseEventArgs e)
         {
+            UpdateSelectionMode();
             Point next = e.GetPosition(surface);
             if (next != pointer) numberJustPlaced = false;
             if (selection.Active) selection.Update(next, ShiftHeld, studio.Now);
-            if (studio.Tool == Tool.Select) Cursor = selection.CursorAt(next);
             if (erasing) EraseTo(next);
             if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(DragEndpoint(next));
             else if (preview == null && ConnectorSnapping)
                 drawingAnchor = ShapeAttachments.FindAnchor(studio.Document.Marks, next, studio.Now);
             pointer = next; pointerInside = true;
+            if (selecting) UpdateCursor();
             Redraw();
         }
         private void Up(object sender, MouseButtonEventArgs e)
@@ -266,8 +289,9 @@ namespace Wordsmith
             drawingEndAnchor = drawingAnchor = ShapeAttachments.FindAnchor(studio.Document.Marks, end, studio.Now, start, shift);
             return drawingAnchor.HasValue ? drawingAnchor.Value.Position : end;
         }
-        private void ShiftChanged(object sender, KeyEventArgs e)
+        private void ModifierChanged(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl) UpdateSelectionMode();
             if (e.Key != Key.LeftShift && e.Key != Key.RightShift) return;
             if (selection.Active) { selection.Update(pointer, ShiftHeld, studio.Now); Redraw(); }
             if (preview != null && preview.Points.Count > 1 && ToolPresets.Shapes.Contains(preview.Tool.ToString())) {
@@ -283,6 +307,7 @@ namespace Wordsmith
             drawingStartAnchor = drawingEndAnchor = null;
             if (erasing) { studio.Document.EndErase(); erasing = false; }
             if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+            UpdateSelectionMode();
             Redraw();
         }
         private void Commit(Mark mark, ShapeAttachments.Anchor? start = null, ShapeAttachments.Anchor? end = null)
@@ -330,8 +355,10 @@ namespace Wordsmith
             string caption = editor.Text;
             bool restoreFocus = editor.IsKeyboardFocusWithin;
             layer.Children.Remove(editor); editor = null;
-            if (commit && editingExistingText) selection.SelectMark(studio.Document.EditText(textMark, caption));
-            else if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
+            if (commit && editingExistingText) {
+                var edited = studio.Document.EditText(textMark, caption);
+                if (Selecting) selection.SelectMark(edited);
+            } else if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
             editingExistingText = false;
             if (restoreFocus && IsActive) Focus();
             textMark = null; Redraw();
@@ -344,12 +371,13 @@ namespace Wordsmith
                     includePointer && !Passive ? ThemeColors.InputSurface : null;
                 if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
             }
-            if (includePointer && studio.Tool == Tool.Select && !editingExistingText) selection.Draw(dc, studio.Now);
+            if (includePointer && selecting && !editingExistingText) selection.Draw(dc, studio.Now);
             else studio.Document.Draw(dc, studio.Now, includePointer && editingExistingText ? textMark : null);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
             if (drawingAnchor.HasValue && drawingAnchor.Value.Mark.Alpha(studio.Now) > 0)
                 ShapeAttachments.DrawAnchor(dc, drawingAnchor.Value.Position);
+            if (selecting) return;
             if (studio.Tool == Tool.Spotlight)
                 dc.DrawEllipse(ThemeColors.SpotlightFill, new Pen(ThemeColors.SpotlightOutline, InkSettings.SpotlightBorder),
                     pointer, InkSettings.SpotlightRadius, InkSettings.SpotlightRadius);
