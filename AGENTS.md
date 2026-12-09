@@ -1,5 +1,7 @@
 - Always work on a new branch when starting a new task, and commit your changes at the end of the task with a meaningful commit message. Do not leave uncommitted changes.
 
+- Add appropriate prefixes to branches such as `fix/` `feature/` etc. 
+
 - Do not create new branches while working on the same task, even if the task takes multiple user-assistant iterations.
 
 - Always be consistent, and follow the existing app's theme, structure, coding, implementation, prefer using existing modules and paths if applicable rather than re-inventing the wheel. At the end verify that the added features match the app's style.
