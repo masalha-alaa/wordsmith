@@ -2283,6 +2283,7 @@ namespace Wordsmith
         private static void VerifyShortcutSearch(Details dialog)
         {
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
+            Check(search.MaxLength == 32, "Shortcut search limits user input to 32 characters");
             search.Text = " screen ";
             dialog.UpdateLayout();
             var clear = FindButton(dialog, UiText.EditShortcutFor + UiText.ClearScreen);

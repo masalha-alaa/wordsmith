@@ -141,7 +141,7 @@ namespace Wordsmith
         private void AddShortcutSearch()
         {
             shortcutSearch = new TextBox {
-                Name = "ShortcutSearch", FontSize = AppFonts.Shortcut,
+                Name = "ShortcutSearch", MaxLength = 32, FontSize = AppFonts.Shortcut,
                 Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge, Foreground = ThemeColors.Ink,
                 CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
                 BorderThickness = ControlLayout.Border, Padding = DetailsLayout.TabPadding
