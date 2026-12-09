@@ -342,7 +342,7 @@ namespace Wordsmith
                 "Shortcuts uses the dark scrollbar when its contents overflow");
             viewer.PageDown(); Pump();
             Check(viewer.VerticalOffset > 0, "Dark scrollbar supports paging");
-            VerifyShortcutSearch(dialog);
+            VerifyShortcutSearch(dialog, track);
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
@@ -2280,12 +2280,17 @@ namespace Wordsmith
             Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
                 cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
         }
-        private static void VerifyShortcutSearch(Details dialog)
+        private static void VerifyShortcutSearch(Details dialog, Track scrollbarTrack)
         {
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
             Check(search.MaxLength == 32, "Shortcut search limits user input to 32 characters");
+            var reset = FindButton(dialog, UiText.ResetShortcuts);
+            double searchWidth = search.ActualWidth;
+            double resetLeft = reset.PointToScreen(new Point()).X;
             search.Text = " screen ";
             dialog.UpdateLayout();
+            Check(!scrollbarTrack.IsVisible && search.ActualWidth == searchWidth && reset.PointToScreen(new Point()).X == resetLeft,
+                "Short filter results hide the scrollbar without widening the Shortcuts content");
             var clear = FindButton(dialog, UiText.EditShortcutFor + UiText.ClearScreen);
             var screenshot = FindButton(dialog, UiText.EditShortcutFor + UiText.TakeScreenshot);
             Check(clear != null && screenshot != null && FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen) == null,
@@ -2315,6 +2320,8 @@ namespace Wordsmith
                 "Searching for a key combination alone shows an empty state");
             search.Clear();
             dialog.UpdateLayout();
+            Check(scrollbarTrack.IsVisible && search.ActualWidth == searchWidth && reset.PointToScreen(new Point()).X == resetLeft,
+                "Clearing the filter restores the scrollbar without shifting Shortcuts content");
             Check(results.Children.OfType<Grid>().Count() == Shortcuts.All.Length && results.Children.OfType<Border>().Count() > 1,
                 "Clearing search restores all shortcuts and group separators");
         }

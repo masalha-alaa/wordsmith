@@ -85,7 +85,10 @@ namespace Wordsmith
             CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
-            UseLayoutRounding = page == CommandIds.Shortcuts;
+            bool showShortcuts = page == CommandIds.Shortcuts;
+            UseLayoutRounding = showShortcuts;
+            // Keep the gutter reserved when filtered results fit and the scrollbar track hides.
+            scroll.VerticalScrollBarVisibility = showShortcuts ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto;
             shortcutButtons.Clear();
             shortcutSearch = null;
             shortcutRows = null;
@@ -116,7 +119,7 @@ namespace Wordsmith
                         studio.Prefs.RestartNumberStepsAtZero = restartAtZero;
                         studio.Rail.HideFlyout();
                     });
-            } else if (page == CommandIds.Shortcuts) {
+            } else if (showShortcuts) {
                 var reset = ShortcutIcon(IconPaths.Reset, UiText.ResetShortcuts);
                 reset.Click += delegate {
                     StopRecording();
