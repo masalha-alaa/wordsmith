@@ -217,9 +217,22 @@ namespace Wordsmith
             var stroke = Draw(Tool.Pen, new Point(10,10), new Point(50,10), 8);
             studio.Document.Add(stroke);
             studio.Run("Marker");
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            surface.CaptureMouse();
+            Mouse(hwnd, 0x0200, 0, 20, 50);
+            var firstRing = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                .Select(d => d.Geometry).OfType<EllipseGeometry>().LastOrDefault();
+            Check(firstRing != null && firstRing.Center == new Point(20, 50) && firstRing.RadiusX == 8 * InkSettings.MarkerWidthFactor / 2,
+                "Highlighter shows a stroke-width circle centered on the pointer");
             Wheel(hwnd, 120);
             Check(studio.Prefs.Width == 9 && AutomationProperties.GetItemStatus(FindButton(studio.Rail, "Pen size")) == "9 px",
                 "Highlighter wheel input updates the shared size and toolbar badge");
+            Mouse(hwnd, 0x0200, 0, 60, 50);
+            var nextRing = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                .Select(d => d.Geometry).OfType<EllipseGeometry>().LastOrDefault();
+            Check(nextRing != null && nextRing.Center == new Point(60, 50) && nextRing.RadiusX == 9 * InkSettings.MarkerWidthFactor / 2,
+                "The highlighter circle follows the pointer and reflects the wheel-adjusted width");
+            surface.ReleaseMouseCapture();
             Mouse(hwnd,0x0201,1,20,50); Mouse(hwnd,0x0202,0,60,50);
             var highlight = studio.Document.Marks.Last();
             Check(highlight.Tool == Tool.Marker && highlight.Width == 9 * InkSettings.MarkerWidthFactor,

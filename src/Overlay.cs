@@ -241,6 +241,8 @@ namespace Wordsmith
             Redraw(); e.Handled = true;
         }
         private double EraseRadius { get { return Math.Max(InkSettings.MinimumEraserRadius, studio.Prefs.Width); } }
+        private double StrokeWidth { get { return studio.Tool == Tool.Marker
+            ? Math.Max(InkSettings.MinimumMarkerWidth, studio.Prefs.Width * InkSettings.MarkerWidthFactor) : studio.Prefs.Width; } }
         private bool ConnectorSnapping { get { return !selecting && studio.Prefs.SnapShapeAttachments && (studio.Tool == Tool.Line || studio.Tool == Tool.Arrow); } }
         private void EraseTo(Point next) { studio.Document.Erase(pointer, next, EraseRadius, studio.Prefs.PartialErase); }
         private Mark NewMark(Point p)
@@ -248,7 +250,7 @@ namespace Wordsmith
             var mark = new Mark { Tool = studio.Tool, Color = studio.InkColor,
                 CustomOutline = studio.Tool == Tool.Custom ? studio.SelectedShape.Outline : null,
                 ShapeTemplate = studio.Tool == Tool.Custom ? studio.SelectedShape : null,
-                Width = studio.Tool == Tool.Marker ? Math.Max(InkSettings.MinimumMarkerWidth, studio.Prefs.Width * InkSettings.MarkerWidthFactor) : studio.Prefs.Width };
+                Width = StrokeWidth };
             mark.Move(p);
             return mark;
         }
@@ -390,8 +392,8 @@ namespace Wordsmith
                     numberPreview = new NumberBadge(number, width);
                 numberPreview.Draw(dc, numberPreview.Outline(pointer), pointer, studio.InkColor, .52);
             }
-            else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen)) {
-                double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(InkSettings.MinimumPointerRadius, studio.Prefs.Width / 2.0);
+            else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen || studio.Tool == Tool.Marker)) {
+                double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(InkSettings.MinimumPointerRadius, StrokeWidth / 2.0);
                 dc.DrawEllipse(null, new Pen(ThemeColors.PointerOutline, InkSettings.PointerOuterStroke), pointer, radius, radius);
                 dc.DrawEllipse(null, new Pen(ThemeColors.PointerInner, InkSettings.PointerInnerStroke), pointer, radius, radius);
             }
