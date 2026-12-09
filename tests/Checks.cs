@@ -2270,22 +2270,23 @@ namespace Wordsmith
         private static void VerifyShortcutSearch(Details dialog)
         {
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
-            search.Text = " shift+1 ";
+            search.Text = " screen ";
             dialog.UpdateLayout();
-            var visibility = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
-            var quickColor = FindButton(dialog, UiText.EditShortcutFor + UiText.QuickColorPrefix + "1");
-            Check(visibility != null && quickColor != null && FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen) == null,
-                "Shortcut search matches key combinations across tool groups");
-            var results = (Panel)((Grid)visibility.Parent).Parent;
+            var clear = FindButton(dialog, UiText.EditShortcutFor + UiText.ClearScreen);
+            var screenshot = FindButton(dialog, UiText.EditShortcutFor + UiText.TakeScreenshot);
+            Check(clear != null && screenshot != null && FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen) == null,
+                "Shortcut search trims surrounding spaces and matches action names across tool groups");
+            var results = (Panel)((Grid)clear.Parent).Parent;
             Check(results.Children.OfType<Border>().Count() == 1 && results.Children[0] is Grid &&
                 results.Children[results.Children.Count - 1] is TextBlock, "Only the two matching groups have a separator between them");
             search.Text = "hiGHlighT";
             dialog.UpdateLayout();
             Check(FindButton(dialog, UiText.EditShortcutFor + UiText.Highlighter) != null &&
                 results.Children.OfType<Border>().Count() == 0, "Name search ignores case and leaves no separator for one group");
-            search.Text = "no such shortcut";
+            search.Text = "shift+1";
             dialog.UpdateLayout();
-            Check(FindText(dialog, UiText.NoMatchingShortcuts) && results.Children.Count == 1, "Shortcut search shows an empty state");
+            Check(FindText(dialog, UiText.NoMatchingShortcuts) && results.Children.Count == 1,
+                "Searching for a key combination alone shows an empty state");
             search.Clear();
             dialog.UpdateLayout();
             Check(results.Children.OfType<Grid>().Count() == Shortcuts.All.Length && results.Children.OfType<Border>().Count() > 1,
@@ -2298,7 +2299,7 @@ namespace Wordsmith
             Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Undo") == "Ctrl+Shift+7" &&
                 studio.ShortcutHint("Redo") == "Ctrl+Shift+8", "Clear, Undo and Redo show their default shortcuts");
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
-            search.Text = "Ctrl+Shift+3";
+            search.Text = "pen";
             dialog.UpdateLayout();
             var button = FindButton(dialog, "Edit shortcut for Pen");
             Click(button);
@@ -2306,12 +2307,6 @@ namespace Wordsmith
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent };
             button.RaiseEvent(input);
             Check(studio.ShortcutHint("Pen") == "F9" && ((TextBlock)button.Content).Text == "F9", "Shortcut editor updates the binding and label");
-            dialog.UpdateLayout();
-            Check(FindText(dialog, UiText.NoMatchingShortcuts), "Reassigning a shortcut updates the active gesture search");
-            search.Text = "F9";
-            dialog.UpdateLayout();
-            button = FindButton(dialog, "Edit shortcut for Pen");
-            Check(FindText(button, "F9"), "Shortcut search finds the new key assignment");
             var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)serializer.Deserialize(file);

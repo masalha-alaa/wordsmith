@@ -164,11 +164,6 @@ namespace Wordsmith
             scroll.ScrollToTop();
             RefreshShortcutStatus();
         }
-        private static bool MatchesShortcut(Binding binding, string query)
-        {
-            return binding.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                binding.Gesture.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
         private static string ShortcutGroup(Binding binding)
         {
             string command = binding.Command;
@@ -185,7 +180,7 @@ namespace Wordsmith
         }
         private void AddShortcutGroup(IEnumerable<Binding> bindings, string query, string heading = null)
         {
-            var matches = bindings.Where(b => MatchesShortcut(b, query)).ToArray();
+            var matches = bindings.Where(b => b.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
             if (matches.Length == 0) return;
             if (shortcutRows.Children.Count > 0)
                 shortcutRows.Children.Add(new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge,
@@ -291,15 +286,8 @@ namespace Wordsmith
                 key == Key.RightShift || key == Key.LeftAlt || key == Key.RightAlt || key == Key.LWin || key == Key.RWin) return;
             if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && studio.Prefs.CustomShapes.Exists(s => s.Command == editingCommand))
                 key = Key.None;
-            string command = editingCommand;
-            string error = studio.ChangeShortcut(command, key, Keyboard.Modifiers);
-            if (error == null) {
-                StopRecording();
-                if (!MatchesShortcut(studio.Bindings.First(b => b.Command == command), shortcutSearch.Text.Trim())) {
-                    shortcutSearch.Focus();
-                    RefreshShortcutRows();
-                }
-            }
+            string error = studio.ChangeShortcut(editingCommand, key, Keyboard.Modifiers);
+            if (error == null) StopRecording();
             else {
                 editFeedback.Text = error;
                 editFeedback.Visibility = Visibility.Visible;
