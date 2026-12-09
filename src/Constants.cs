@@ -234,6 +234,7 @@ namespace Wordsmith
         internal static readonly Thickness TabPadding = new Thickness(10, 5, 10, 6);
         internal static readonly Thickness TabMargin = new Thickness(0, 0, 3, 0);
         internal static readonly Thickness ShortcutRowMargin = new Thickness(0, 3, 0, 3);
+        internal static readonly Thickness ShortcutSearchMargin = new Thickness(0, 8, 0, 8);
         internal const double AboutLogoSize = 70;
         internal static readonly Thickness AboutLogoMargin = new Thickness(0, 4, 0, 10);
         internal static readonly Thickness HeadingMargin = new Thickness(0, 4, 0, 8);
@@ -446,6 +447,9 @@ namespace Wordsmith
         internal const string ResetShortcuts = "Restore default shortcuts";
         internal const string EditShortcutFor = "Edit shortcut for ";
         internal const string KeyboardShortcuts = "Keyboard shortcuts";
+        internal const string SearchShortcuts = "Search shortcuts";
+        internal const string NoMatchingShortcuts = "No matching shortcuts.";
+        internal const string CustomShapes = "Custom shapes";
         internal const string OnSuffix = " on";
         internal const string OffSuffix = " off";
 

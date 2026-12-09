@@ -342,6 +342,7 @@ namespace Wordsmith
                 "Shortcuts uses the dark scrollbar when its contents overflow");
             viewer.PageDown(); Pump();
             Check(viewer.VerticalOffset > 0, "Dark scrollbar supports paging");
+            VerifyShortcutSearch(dialog);
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
@@ -463,8 +464,13 @@ namespace Wordsmith
                 "Saving a custom shape preserves board ink and starts without a shortcut");
             studio.Run(CommandIds.Shortcuts);
             var shortcuts = Application.Current.Windows.OfType<Details>().Single();
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(shortcuts, "ShortcutSearch");
+            search.Text = "corner";
+            shortcuts.UpdateLayout();
             var assign = FindButton(shortcuts, UiText.EditShortcutFor + "Corner");
-            Check(FindText(shortcuts, "Custom shapes") && FindText(assign, "Assign"), "Shortcuts lists the unassigned custom shape");
+            Check(FindText(shortcuts, UiText.CustomShapes) && FindText(assign, "Assign") &&
+                FindButton(shortcuts, UiText.EditShortcutFor + CommandIds.Line) == null,
+                "Shortcut search finds the unassigned custom shape by name");
             Click(assign);
             assign.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(shortcuts), 0, Key.F19)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
@@ -2261,18 +2267,51 @@ namespace Wordsmith
             Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
                 cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
         }
+        private static void VerifyShortcutSearch(Details dialog)
+        {
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
+            search.Text = " shift+1 ";
+            dialog.UpdateLayout();
+            var visibility = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
+            var quickColor = FindButton(dialog, UiText.EditShortcutFor + UiText.QuickColorPrefix + "1");
+            Check(visibility != null && quickColor != null && FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen) == null,
+                "Shortcut search matches key combinations across tool groups");
+            var results = (Panel)((Grid)visibility.Parent).Parent;
+            Check(results.Children.OfType<Border>().Count() == 1 && results.Children[0] is Grid &&
+                results.Children[results.Children.Count - 1] is TextBlock, "Only the two matching groups have a separator between them");
+            search.Text = "hiGHlighT";
+            dialog.UpdateLayout();
+            Check(FindButton(dialog, UiText.EditShortcutFor + UiText.Highlighter) != null &&
+                results.Children.OfType<Border>().Count() == 0, "Name search ignores case and leaves no separator for one group");
+            search.Text = "no such shortcut";
+            dialog.UpdateLayout();
+            Check(FindText(dialog, UiText.NoMatchingShortcuts) && results.Children.Count == 1, "Shortcut search shows an empty state");
+            search.Clear();
+            dialog.UpdateLayout();
+            Check(results.Children.OfType<Grid>().Count() == Shortcuts.All.Length && results.Children.OfType<Border>().Count() > 1,
+                "Clearing search restores all shortcuts and group separators");
+        }
         private static void VerifyShortcutEditor(Studio studio, Details dialog)
         {
             var numberSteps = FindButton(dialog, UiText.EditShortcutFor + UiText.NumberSteps);
             Check(numberSteps != null && FindText(numberSteps, "Ctrl+Shift+N"), "Shortcuts lists the editable Number steps shortcut");
             Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Undo") == "Ctrl+Shift+7" &&
                 studio.ShortcutHint("Redo") == "Ctrl+Shift+8", "Clear, Undo and Redo show their default shortcuts");
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
+            search.Text = "Ctrl+Shift+3";
+            dialog.UpdateLayout();
             var button = FindButton(dialog, "Edit shortcut for Pen");
             Click(button);
             var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F9)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent };
             button.RaiseEvent(input);
             Check(studio.ShortcutHint("Pen") == "F9" && ((TextBlock)button.Content).Text == "F9", "Shortcut editor updates the binding and label");
+            dialog.UpdateLayout();
+            Check(FindText(dialog, UiText.NoMatchingShortcuts), "Reassigning a shortcut updates the active gesture search");
+            search.Text = "F9";
+            dialog.UpdateLayout();
+            button = FindButton(dialog, "Edit shortcut for Pen");
+            Check(FindText(button, "F9"), "Shortcut search finds the new key assignment");
             var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)serializer.Deserialize(file);

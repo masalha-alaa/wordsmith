@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -18,6 +19,8 @@ namespace Wordsmith
         private string editingCommand;
         private TextBlock editFeedback;
         private TextBlock shortcutStatus;
+        private TextBox shortcutSearch;
+        private StackPanel shortcutRows;
         private readonly Dictionary<string, Button> shortcutButtons = new Dictionary<string, Button>();
         private readonly DispatcherTimer shortcutTimer = new DispatcherTimer { Interval = Timing.ShortcutStatusInterval };
         internal Details(Studio studio, string page)
@@ -74,6 +77,8 @@ namespace Wordsmith
             StopRecording();
             shortcutTimer.Stop();
             shortcutButtons.Clear();
+            shortcutSearch = null;
+            shortcutRows = null;
             tabs.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
             foreach (string id in ToolPresets.DetailsTabs) {
                 string target = id;
@@ -106,26 +111,91 @@ namespace Wordsmith
                 reset.Click += delegate {
                     StopRecording();
                     studio.ResetShortcuts();
-                    Select(CommandIds.Shortcuts);
+                    RefreshShortcutRows();
                 };
                 Heading(UiText.KeyboardShortcuts, reset);
                 shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
                 shortcutStatus.TextWrapping = TextWrapping.Wrap;
                 body.Children.Add(shortcutStatus);
-                for (int i = 0; i < studio.Bindings.Length; i++) {
-                    if (i == Shortcuts.All.Length) {
-                        body.Children.Add(new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge, Margin = DetailsLayout.HeadingMargin });
-                        Heading("Custom shapes");
-                    }
-                    ShortcutRow(studio.Bindings[i]);
-                }
-                RefreshShortcutStatus();
+                AddShortcutSearch();
+                shortcutRows = new StackPanel();
+                body.Children.Add(shortcutRows);
+                RefreshShortcutRows();
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
                 body.Children.Add(mark); Heading(AppInfo.Name);
                 Paragraph(AppInfo.DisplayVersion); Paragraph(HelpText.About);
             }
+        }
+        private void AddShortcutSearch()
+        {
+            shortcutSearch = new TextBox {
+                Name = "ShortcutSearch", FontSize = AppFonts.Shortcut,
+                Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge, Foreground = ThemeColors.Ink,
+                CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
+                BorderThickness = ControlLayout.Border, Padding = DetailsLayout.TabPadding
+            };
+            System.Windows.Automation.AutomationProperties.SetName(shortcutSearch, UiText.SearchShortcuts);
+            var placeholder = Theme.Label(UiText.SearchShortcuts, AppFonts.Shortcut, ThemeColors.Muted);
+            placeholder.IsHitTestVisible = false;
+            placeholder.Margin = new Thickness(DetailsLayout.TabPadding.Left + ControlLayout.BorderWidth, 0, 0, 0);
+            var field = new Grid { Margin = DetailsLayout.ShortcutSearchMargin };
+            field.Children.Add(shortcutSearch);
+            field.Children.Add(placeholder);
+            body.Children.Add(field);
+            shortcutSearch.TextChanged += delegate {
+                placeholder.Visibility = shortcutSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                RefreshShortcutRows();
+            };
+        }
+        private void RefreshShortcutRows()
+        {
+            StopRecording();
+            shortcutTimer.Stop();
+            shortcutButtons.Clear();
+            shortcutRows.Children.Clear();
+            string query = shortcutSearch.Text.Trim();
+            foreach (var group in studio.Bindings.Take(Shortcuts.All.Length).GroupBy(ShortcutGroup))
+                AddShortcutGroup(group, query);
+            AddShortcutGroup(studio.Bindings.Skip(Shortcuts.All.Length), query, UiText.CustomShapes);
+            if (shortcutButtons.Count == 0)
+                shortcutRows.Children.Add(Theme.Label(UiText.NoMatchingShortcuts, AppFonts.Body, ThemeColors.Muted));
+            scroll.ScrollToTop();
+            RefreshShortcutStatus();
+        }
+        private static bool MatchesShortcut(Binding binding, string query)
+        {
+            return binding.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                binding.Gesture.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        private static string ShortcutGroup(Binding binding)
+        {
+            string command = binding.Command;
+            if (ToolPresets.DrawingTools.Contains(command)) return CommandIds.Draw;
+            if (ToolPresets.Shapes.Contains(command)) return CommandIds.Shape;
+            if (ToolPresets.Surfaces.Contains(command)) return CommandIds.Board;
+            if (command.StartsWith(CommandIds.Quick, StringComparison.Ordinal)) return CommandIds.Quick;
+            switch (command) {
+                case CommandIds.Visible: case CommandIds.PointerMode: case CommandIds.Fade: return CommandIds.Visible;
+                case CommandIds.EraseWhole: case CommandIds.ErasePartial: return CommandIds.Eraser;
+                case CommandIds.Undo: case CommandIds.Redo: case CommandIds.Clear: return CommandIds.Undo;
+                default: return command;
+            }
+        }
+        private void AddShortcutGroup(IEnumerable<Binding> bindings, string query, string heading = null)
+        {
+            var matches = bindings.Where(b => MatchesShortcut(b, query)).ToArray();
+            if (matches.Length == 0) return;
+            if (shortcutRows.Children.Count > 0)
+                shortcutRows.Children.Add(new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge,
+                    Margin = DetailsLayout.HeadingMargin, SnapsToDevicePixels = true });
+            if (heading != null) {
+                var label = Theme.Label(heading, AppFonts.SectionHeading, ThemeColors.Ink, true);
+                label.Margin = DetailsLayout.HeadingMargin;
+                shortcutRows.Children.Add(label);
+            }
+            foreach (var binding in matches) ShortcutRow(binding);
         }
         private void ShortcutRow(Binding binding)
         {
@@ -174,14 +244,15 @@ namespace Wordsmith
             Grid.SetColumn(block, 1); row.Children.Add(block);
             Grid.SetColumn(button, 2); row.Children.Add(button);
             row.Children.Add(Theme.Label(binding.Name, AppFonts.ShortcutLabel, ThemeColors.Ink));
-            body.Children.Add(row); body.Children.Add(feedback);
+            shortcutRows.Children.Add(row); shortcutRows.Children.Add(feedback);
         }
         private void RefreshShortcutStatus()
         {
             if (recording != null || shortcutButtons.Count == 0) return;
             studio.RegisterKeys();
             foreach (var binding in studio.Bindings) {
-                var button = shortcutButtons[binding.Command];
+                Button button;
+                if (!shortcutButtons.TryGetValue(binding.Command, out button)) continue;
                 if (!button.IsEnabled) {
                     ((TextBlock)button.Content).Foreground = ThemeColors.Muted;
                     button.ToolTip = null;
@@ -220,8 +291,15 @@ namespace Wordsmith
                 key == Key.RightShift || key == Key.LeftAlt || key == Key.RightAlt || key == Key.LWin || key == Key.RWin) return;
             if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None && studio.Prefs.CustomShapes.Exists(s => s.Command == editingCommand))
                 key = Key.None;
-            string error = studio.ChangeShortcut(editingCommand, key, Keyboard.Modifiers);
-            if (error == null) StopRecording();
+            string command = editingCommand;
+            string error = studio.ChangeShortcut(command, key, Keyboard.Modifiers);
+            if (error == null) {
+                StopRecording();
+                if (!MatchesShortcut(studio.Bindings.First(b => b.Command == command), shortcutSearch.Text.Trim())) {
+                    shortcutSearch.Focus();
+                    RefreshShortcutRows();
+                }
+            }
             else {
                 editFeedback.Text = error;
                 editFeedback.Visibility = Visibility.Visible;
@@ -237,7 +315,7 @@ namespace Wordsmith
         }
         internal void RefreshShapeShortcuts()
         {
-            if (shortcutButtons.Count > 0) Select(CommandIds.Shortcuts);
+            if (shortcutSearch != null) RefreshShortcutRows();
         }
         private void Heading(string text, Button action = null)
         {
