@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace Wordsmith
 {
     // Custom shape files store these values in stroke metadata. Append new tools.
-    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps }
+    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps, Triangle }
     internal enum Board { Desktop, White, Black }
 
     internal sealed class Mark
@@ -26,7 +26,7 @@ namespace Wordsmith
         internal object AttachmentId { get { return attachmentId ?? (attachmentId = new object()); } }
         internal bool IsConnector { get { return Tool == Tool.Line || Tool == Tool.Arrow; } }
         internal bool HasAttachments { get { return !StartAttachment.IsFree || !EndAttachment.IsFree; } }
-        internal bool IsAttachmentTarget { get { return Tool == Tool.Rectangle || Tool == Tool.Ellipse || Tool == Tool.Custom; } }
+        internal bool IsAttachmentTarget { get { return ShapeDrag.IsClosedShape(Tool) || Tool == Tool.Custom; } }
         // Membership runs from the innermost group to the outermost and is shared by undo snapshots.
         private object[] groups = Array.Empty<object>();
         public IReadOnlyList<Point> Points { get { return placement.Value.IsIdentity ? points : points.ConvertAll(placement.Transform); } }
@@ -69,6 +69,8 @@ namespace Wordsmith
                     return anchors = stamp.HasValue && ShapeTemplate != null
                         ? ShapeTemplate.Anchors.Select(stamp.Value.Transform).ToArray() : Array.Empty<Point>();
                 }
+                if (Tool == Tool.Triangle)
+                    return anchors = ShapeDrag.PolygonAnchors(ShapeDrag.TriangleVertices(points[0], points[1])).ToArray();
                 var bounds = new Rect(points[0], points[1]);
                 var center = bounds.TopLeft + new Vector(bounds.Width / 2, bounds.Height / 2);
                 double diagonal = Tool == Tool.Ellipse ? Math.Sqrt(.5) : 1;
@@ -133,6 +135,11 @@ namespace Wordsmith
             Vector offset;
             switch (Tool) {
                 case Tool.Rectangle: case Tool.Ellipse: offset = new Vector(half, half); break;
+                case Tool.Triangle:
+                    double halfHeight = half * ShapeDrag.EquilateralHeightRatio;
+                    points[0] = end - new Vector(0, halfHeight);
+                    Move(end + new Vector(half, halfHeight));
+                    return;
                 case Tool.Custom:
                     Rect bounds = CustomOutline.Bounds;
                     double span = Math.Max(bounds.Width, bounds.Height);
@@ -174,10 +181,12 @@ namespace Wordsmith
             else if (Tool == Tool.Rectangle) geometry = new RectangleGeometry(new Rect(start, end));
             else if (Tool == Tool.Ellipse) geometry = new EllipseGeometry(new Rect(start, end));
             else {
+                bool closed = Tool == Tool.Triangle;
+                IReadOnlyList<Point> pathPoints = closed ? ShapeDrag.TriangleVertices(start, end) : (IReadOnlyList<Point>)points;
                 var path = new StreamGeometry();
                 using (var ctx = path.Open()) {
-                    ctx.BeginFigure(start, false, false);
-                    for (int i = 1; i < points.Count; i++) ctx.LineTo(points[i], true, true);
+                    ctx.BeginFigure(pathPoints[0], closed, closed);
+                    for (int i = 1; i < pathPoints.Count; i++) ctx.LineTo(pathPoints[i], true, true);
                     if (Tool == Tool.Arrow && (end-start).Length > InkSettings.MinimumArrowLength) {
                         Point left, right;
                         ArrowWings(start, end, Width, out left, out right);
@@ -267,7 +276,7 @@ namespace Wordsmith
         public bool HitTest(Point point, Geometry probe)
         {
             if (!VisibleBounds.IntersectsWith(probe.Bounds)) return false;
-            if (Tool == Tool.Rectangle || Tool == Tool.Ellipse) {
+            if (ShapeDrag.IsClosedShape(Tool)) {
                 var local = placement.Inverse.Transform(point);
                 if (Outline().FillContains(local) && (eraseClip == null || eraseClip.FillContains(local))) return true;
             }

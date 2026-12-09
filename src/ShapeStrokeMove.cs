@@ -29,7 +29,7 @@ namespace Wordsmith
             // An already clipped stroke can always move back into the frame.
             offsets = new Rect(new Point(Math.Min(0, -bounds.Left), Math.Min(0, -bounds.Top)),
                 new Point(Math.Max(0, frame.Width - bounds.Right), Math.Max(0, frame.Height - bounds.Bottom)));
-            if (kind == Tool.Rectangle || kind == Tool.Ellipse) {
+            if (ShapeDrag.IsClosedShape(kind)) {
                 outline = new ShapeOutline(stroke, kind);
                 fixedLineEnds = others.Where(s => IsLine(ShapeDrawingPad.StrokeTool(s)))
                     .SelectMany(s => s.StylusPoints.Take(2)).Select(p => p.ToPoint())
@@ -46,7 +46,7 @@ namespace Wordsmith
             if (kind == Tool.Pen) {
                 double width = Math.Min(stroke.DrawingAttributes.Width, stroke.DrawingAttributes.Height);
                 if (points.Count < 3 || (points[0].ToPoint() - points[points.Count - 1].ToPoint()).Length > width) return false;
-            } else if (kind != Tool.Rectangle && kind != Tool.Ellipse) return false;
+            } else if (!ShapeDrag.IsClosedShape(kind)) return false;
             var inside = new StreamGeometry();
             using (var path = inside.Open()) {
                 path.BeginFigure(points[0].ToPoint(), true, true);

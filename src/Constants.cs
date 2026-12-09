@@ -50,7 +50,7 @@ namespace Wordsmith
         internal const int EllipseSegments = 96;
         internal const double MoveHitRadius = 4;
         internal const double StrokeWidth = 3;
-        internal static readonly Tool[] EditorTools = { Tool.Ellipse, Tool.Rectangle, Tool.Line, Tool.Arrow, Tool.Pen };
+        internal static readonly Tool[] EditorTools = { Tool.Ellipse, Tool.Rectangle, Tool.Triangle, Tool.Line, Tool.Arrow, Tool.Pen };
     }
 
     internal static class ColorPickerLayout
@@ -103,7 +103,7 @@ namespace Wordsmith
         internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
         internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight, CommandIds.Select };
         internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text, CommandIds.NumberSteps };
-        internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Arrow };
+        internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Triangle, CommandIds.Arrow };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
         internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About, CommandIds.Close };
         internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About };
@@ -324,6 +324,7 @@ namespace Wordsmith
         internal const string Line = "Line";
         internal const string Ellipse = "Ellipse";
         internal const string Rectangle = "Rectangle";
+        internal const string Triangle = "Triangle";
         internal const string Arrow = "Arrow";
         internal const string Eraser = "Eraser";
         internal const string EraseWhole = "EraseWhole";
@@ -364,11 +365,12 @@ namespace Wordsmith
             new Binding(CommandIds.Redo, CommandIds.Redo, Key.D8),
             new Binding(CommandIds.Clear, UiText.ClearScreen, Key.C),
             new Binding(CommandIds.Fade, UiText.FadingInk, Key.F),
-            new Binding(CommandIds.Text, CommandIds.Text, Key.T),
+            new Binding(CommandIds.Text, CommandIds.Text, Key.X),
             new Binding(CommandIds.NumberSteps, UiText.NumberSteps, Key.N),
             new Binding(CommandIds.Line, CommandIds.Line, Key.L),
             new Binding(CommandIds.Ellipse, CommandIds.Ellipse, Key.E),
             new Binding(CommandIds.Rectangle, CommandIds.Rectangle, Key.R),
+            new Binding(CommandIds.Triangle, CommandIds.Triangle, Key.T),
             new Binding(CommandIds.Arrow, CommandIds.Arrow, Key.A),
             new Binding(CommandIds.White, UiText.Whiteboard, Key.W),
             new Binding(CommandIds.Black, UiText.Blackboard, Key.B),
@@ -526,6 +528,7 @@ namespace Wordsmith
             {CommandIds.Line,"M4,20 L20,4"},
             {CommandIds.Ellipse,"M21,12 A9,7.5 0 1 1 3,12 A9,7.5 0 1 1 21,12"},
             {CommandIds.Rectangle,"M3,5 L21,5 L21,19 L3,19 Z"},
+            {CommandIds.Triangle,"M12,4 L21,20 L3,20 Z"},
             {CommandIds.Arrow,"M4,20 L20,4 M11,4 L20,4 L20,13"},
             {CommandIds.Eraser,"M3,14 L13,4 Q14,3 15,4 L21,10 L11,20 L8,20 Z M8,9 L16,17 M10,20 L21,20"},
             {CommandIds.Redo,"M15,5 L21,11 L15,16 M20,11 L10,11 Q3,11 3,19"},

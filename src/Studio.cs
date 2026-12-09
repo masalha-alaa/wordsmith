@@ -225,7 +225,7 @@ namespace Wordsmith
             string title;
             return command != null && UiText.ToolTitles.TryGetValue(command, out title) ? title : command;
         }
-        private static bool IsShapeTool(Tool tool)
+        internal static bool IsShapeTool(Tool tool)
         {
             return tool == Tool.Custom || ToolPresets.Shapes.Contains(tool.ToString());
         }

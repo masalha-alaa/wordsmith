@@ -27,13 +27,13 @@ namespace Wordsmith
         {
             ClearFeedback();
             edges.Clear();
-            // A second leg drawn from the same ellipse or rectangle should prefer the first leg.
+            // A second leg drawn from the same outline should prefer the first leg.
             var shared = outlines.FindAll(outline => outline.Nearest(start, .5, null).HasValue);
             foreach (var stroke in strokes) {
                 var kind = ShapeDrawingPad.StrokeTool(stroke);
                 var points = stroke.StylusPoints;
-                if (kind == Tool.Rectangle && points.Count == 5) {
-                    for (int i = 0; i < 4; i++) Add(points[i].ToPoint(), points[i + 1].ToPoint(), start, shared);
+                if (ShapeDrawingPad.IsPolygonStroke(kind, points.Count)) {
+                    for (int i = 0; i < points.Count - 1; i++) Add(points[i].ToPoint(), points[i + 1].ToPoint(), start, shared);
                 } else if ((kind == Tool.Line || kind == Tool.Arrow) && points.Count >= 2)
                     Add(points[0].ToPoint(), points[1].ToPoint(), start, shared);
             }

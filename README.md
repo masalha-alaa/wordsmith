@@ -16,16 +16,17 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 ## Annotate
 
 - With **Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px.
-- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. The shape tools include Line, Ellipse, Rectangle, and Arrow.
+- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. The shape tools include Line, Ellipse, Rectangle, Triangle, and Arrow.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. Change the default shape size of 32 px under **Settings → Ink → Click shape size**.
-- Hold **Shift** during a drag on the desktop or in the custom-shape editor to draw a square or circle, or to angle a line or arrow in 15° steps. Release Shift to resume free sizing and rotation.
-- Choose **… → Create custom shape** to create a new custom shape from scratch. Use **Ellipse**, **Rectangle**, **Line**, **Arrow**, or **Pen** inside the frame, then name the shape and select **Save**. You can keep up to five shapes, each with up to 64 strokes.
-- In the **Create custom shape** editor, hold **Ctrl** to see the move cursor over a shape, then drag. Grab a rectangle, ellipse, or closed pen loop anywhere inside or on its edge. Grab a line, arrow, or open pen stroke on the ink itself. **Undo stroke** also undoes a move.
+- To draw a triangle, press where you want its tip and drag toward a base corner. The tip stays where you pressed on the desktop and in the custom-shape editor.
+- Hold **Shift** during a drag on the desktop or in the custom-shape editor to draw a square, circle, or equilateral triangle, or to angle a line or arrow in 15° steps. Release Shift to resume free sizing and rotation.
+- Choose **… → Create custom shape** to create a new custom shape from scratch. Use **Ellipse**, **Rectangle**, **Triangle**, **Line**, **Arrow**, or **Pen** inside the frame, then name the shape and select **Save**. You can keep up to five shapes, each with up to 64 strokes.
+- In the **Create custom shape** editor, hold **Ctrl** to see the move cursor over a shape, then drag. Grab a rectangle, ellipse, triangle, or closed pen loop anywhere inside or on its edge. Grab a line, arrow, or open pen stroke on the ink itself. **Undo stroke** also undoes a move.
 - Press **Ctrl+Z** to undo a stroke or move in the editor. Enable **Snap to grid** to align new shapes, pen endpoints, and moved shapes to grid intersections.
-- A mint ring shows the nearest snap point while drawing. Ellipses offer their top, bottom, left, and right points plus four diagonal points on the curve. Rectangles offer their corners and edge midpoints. Lines and arrows offer their ends and midpoint. Pen strokes can join at either endpoint while the middle stays freehand.
-- **Snap to matching sizes and show alignment guides** helps you align new shapes with existing ones and match their size. Draw a rectangle or ellipse within 8 px of another rectangle or ellipse's width or height to match that dimension. Mint ticks on rectangles and diameter guides on ellipses show size matches. Dashed guides show when horizontal or vertical edges align, including between different shape types. Hold **Shift** to keep a square or circle while snapping.
-- A line or arrow can start or end anywhere on a rectangle or ellipse outline. Nearby snap points take priority. Matching mint ticks show when a line or arrow matches another line, arrow shaft, or rectangle edge in length. A dashed horizontal guide shows level tips. Hold **Shift** for 15° angles. Turning off the checkbox keeps the original snap points available.
-- **Ctrl-drag** also snaps to nearby anchors. With alignment guides enabled, you can align rectangle and ellipse edges, level line and arrow tips, or join a line end to an outline by dragging either shape. Each move preserves the shape’s size and angle.
+- A mint ring shows the nearest snap point while drawing. Ellipses offer their top, bottom, left, and right points plus four diagonal points on the curve. Rectangles and triangles offer their corners and edge midpoints. Lines and arrows offer their ends and midpoint. Pen strokes can join at either endpoint while the middle stays freehand.
+- **Snap to matching sizes and show alignment guides** helps you align rectangles, ellipses, and triangles and match their dimensions within 8 px. Mint size marks show matches, and dashed guides show horizontal and vertical alignment. Hold **Shift** to keep a square, circle, or equilateral triangle while snapping.
+- A line or arrow can start or end anywhere on a rectangle, ellipse, or triangle outline. Nearby snap points take priority. Matching mint ticks show when a line or arrow matches another line, arrow shaft, rectangle edge, or triangle edge in length. A dashed horizontal guide shows level tips. Hold **Shift** for 15° angles. Turning off the checkbox keeps the original snap points available.
+- **Ctrl-drag** also snaps to nearby anchors. With alignment guides enabled, you can align rectangles, ellipses, and triangles, level line and arrow tips, or join a line end to an outline by dragging either shape. Each move preserves the shape’s size and angle.
 - Saved shapes appear in the main toolbar below the divider in **Shapes**. Click to center one at the pointer using the configured size, or drag from a corner to scale it proportionally. That corner stays at the point where you pressed. The shape uses the current ink color and stroke width. Right-click its row to edit or delete it.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
 - With **Text** selected, roll the mouse wheel before opening a text box to adjust the shared pen size and set the size of the next annotation. Click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
@@ -35,7 +36,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
 - In the pointer menu, choose **Select shapes**. Click a drawing to select it, or drag from empty space outside the current highlight to select all drawings fully inside the rectangle. Drag anywhere inside the dashed selection box to move the selection. Undo restores the entire group in one step. The pointer shortcut (default **Ctrl+Shift+2**) cycles through Cursor, Highlighted cursor, and Select shapes.
 - Drag a corner handle to resize in both directions or an edge handle to change the width or height. Hold **Shift** while resizing to keep the original proportions. Drag the curved arrow to rotate around the selection's center, or hold **Shift** to snap to 15° steps. Each drag is one undo step.
-- Enable **Settings → Ink → Snap and attach lines and arrows** to show nearby anchors as you draw or move shapes. Endpoints can attach to a rectangle, ellipse, or custom stamp, or join another line or arrow endpoint. Joined ends move together and follow their shape when attached to one. Select a line or arrow and drag an endpoint to change its attachment. Turning the setting off stops new snapping and keeps existing attachments.
+- Enable **Settings → Ink → Snap and attach lines and arrows** to show nearby anchors as you draw or move shapes. Endpoints can attach to a rectangle, ellipse, triangle, or custom stamp, or join another line or arrow endpoint. Joined ends move together and follow their shape when attached to one. Select a line or arrow and drag an endpoint to change its attachment. Turning the setting off stops new snapping and keeps existing attachments.
 - Right-click inside the selection box and choose **Duplicate** to place a copy nearby. To place it elsewhere, choose **Copy**, then right-click the destination with **Select shapes** active and choose **Paste**.
 - Choose **Bring forward** or **Bring backward** in the selection menu to move drawings one step in the stacking order. The selected drawings keep their order relative to each other.
 - Select multiple drawings, right-click inside the selection, and choose **Group**. Clicking any member selects the whole group. Choose **Ungroup** to select and move the members separately again. Both commands can be undone.
@@ -63,9 +64,10 @@ Click the block icon beside a shortcut to disable it. Click it again to enable t
 | Ctrl+Shift+6             | Partial erase                      |
 | Ctrl+Shift+7 / 8         | Undo / Redo                        |
 | Ctrl+Shift+C             | Clear screen                       |
-| Ctrl+Shift+F / T         | Fading ink / Text                  |
+| Ctrl+Shift+F / X         | Fading ink / Text                  |
 | Ctrl+Shift+N             | Number steps                       |
 | Ctrl+Shift+L / E / R / A | Line / Ellipse / Rectangle / Arrow |
+| Ctrl+Shift+T             | Triangle                           |
 | Ctrl+Shift+W / B         | Whiteboard / Blackboard            |
 | Ctrl+Shift+Print Screen  | Take screenshot in last-used mode  |
 | Alt+Shift+1 through 4    | Quick colors                       |

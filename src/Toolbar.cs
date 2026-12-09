@@ -275,7 +275,9 @@ namespace Wordsmith
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: case Tool.Select: pointer = studio.Tool; break;
                 case Tool.Pen: case Tool.Marker: case Tool.Text: case Tool.NumberSteps: pen = studio.Tool; break;
-                case Tool.Line: case Tool.Arrow: case Tool.Rectangle: case Tool.Ellipse: case Tool.Custom: shape = studio.Tool; break;
+                default:
+                    if (Studio.IsShapeTool(studio.Tool)) shape = studio.Tool;
+                    break;
             }
             if (shape == Tool.Custom && studio.SelectedShape == null) shape = Defaults.ShapeTool;
             if (studio.Board != Board.Desktop) board = studio.Board;

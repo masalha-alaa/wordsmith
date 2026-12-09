@@ -51,7 +51,7 @@ namespace Wordsmith
                 e.Handled = true;
             };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
-            var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = DetailsLayout.ParagraphMargin };
+            var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 3, Margin = DetailsLayout.ParagraphMargin };
             foreach (var kind in ShapeSettings.EditorTools) {
                 var button = ActionButton(kind.ToString(), kind == Tool.Pen);
                 button.Padding = new Thickness(0, 6, 0, 6);
@@ -89,7 +89,7 @@ namespace Wordsmith
             status = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
             status.Margin = new Thickness(0, 8, 0, 0); status.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(status);
-            var shiftHint = Theme.Label("Hold Shift to draw circles and squares, or snap lines and arrows to " +
+            var shiftHint = Theme.Label("Hold Shift to draw circles, squares, and equilateral triangles, or snap lines and arrows to " +
                 ShapeSettings.AngleStepDegrees + "\u00B0 steps.", AppFonts.SettingDescription, ThemeColors.Muted);
             shiftHint.Margin = new Thickness(0, 3, 0, 0); shiftHint.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(shiftHint);
@@ -130,9 +130,10 @@ namespace Wordsmith
         {
             string title = name.Text.Trim();
             string error = null;
+            bool keepingName = original != null && string.Equals(original.Name, title, StringComparison.OrdinalIgnoreCase);
             if (title.Length == 0) error = "Enter a shape name.";
             else if (library.Exists(s => s != original && string.Equals(s.Name, title, StringComparison.OrdinalIgnoreCase)) ||
-                ToolPresets.Shapes.Contains(title, StringComparer.OrdinalIgnoreCase)) error = "Choose a different shape name.";
+                (!keepingName && ToolPresets.Shapes.Contains(title, StringComparer.OrdinalIgnoreCase))) error = "Choose a different shape name.";
             else if (pad.Strokes.Count == 0) error = "Draw your shape inside the frame.";
             else if (pad.Strokes.Count > ShapeSettings.MaxStrokes || pad.Strokes.Sum(s => s.StylusPoints.Count) > ShapeSettings.MaxPoints)
                 error = "Drawing too detailed. Undo a stroke or clear the frame.";

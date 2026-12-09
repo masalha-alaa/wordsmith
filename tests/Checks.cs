@@ -254,10 +254,10 @@ namespace Wordsmith
             studio.Document.Add(multiline);
             Check(multiline.Intersects(new RectangleGeometry(new Rect(0,22,55,50))), "Multiline text produces erasable glyph geometry");
             studio.Document.Clear();
-            foreach (var tool in new[] { Tool.Pen, Tool.Marker, Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse }) {
-                var mark = Draw(tool, new Point(10,10), new Point(45,45), 3);
+            foreach (var tool in new[] { Tool.Pen, Tool.Marker, Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse, Tool.Triangle }) {
+                var mark = Draw(tool, new Point(tool == Tool.Triangle ? 27.5 : 10, 10), new Point(45,45), 3);
                 var doc = new InkDocument(); doc.Add(mark);
-                if (tool == Tool.Rectangle || tool == Tool.Ellipse) {
+                if (tool == Tool.Rectangle || tool == Tool.Ellipse || tool == Tool.Triangle) {
                     doc.Erase(new Point(27,27),new Point(27,27),1);
                     Check(doc.Marks.Count == 1, tool+" keeps its hollow center");
                 }
@@ -429,7 +429,7 @@ namespace Wordsmith
                 Check(!line.SequenceEqual(Pixel(grid, 15, 15)) && line.SequenceEqual(Pixel(grid, 30, 15)) &&
                     line.SequenceEqual(Pixel(grid, 15, 10)) && line.SequenceEqual(Pixel(grid, 15, 30)),
                     "The empty custom shape pad shows a repeating horizontal and vertical grid");
-                Check(FindText(editor, "Hold Shift to draw circles and squares, or snap lines and arrows to 15\u00B0 steps."),
+                Check(FindText(editor, "Hold Shift to draw circles, squares, and equilateral triangles, or snap lines and arrows to 15\u00B0 steps."),
                     "The shape editor displays its Shift drawing hint");
                 var workArea = Desktop.WorkArea(studio.Rail.PointToScreen(new Point()));
                 Check((editor.PointToScreen(new Point()) - workArea.TopLeft).Length <= 1 &&
@@ -644,15 +644,16 @@ namespace Wordsmith
         {
             var delta = new Vector(24, 16);
             Action<Point> move = p => WithModifier(0x11, 0xA2, () => EditorDrag(editor, pad, p, p + delta));
-            foreach (var tool in new[] { "Rectangle", "Ellipse", "Line", "Arrow", "Pen" }) {
+            foreach (var tool in new[] { "Rectangle", "Ellipse", "Triangle", "Line", "Arrow", "Pen" }) {
                 Click(FindButton(editor, tool));
-                EditorDrag(editor, pad, new Point(60, 60), new Point(110, 90), new Point(160, 120));
+                var start = new Point(tool == "Triangle" ? 110 : 60, 60);
+                EditorDrag(editor, pad, start, new Point(110, 90), new Point(160, 120));
                 var stroke = pad.Strokes.Single();
                 var before = stroke.StylusPoints;
                 Point first = before[0].ToPoint();
                 Click(FindButton(editor, "Pen"));
                 if (tool != "Rectangle") {
-                    move(new Point(66, 114));
+                    move(tool == "Triangle" ? new Point(66, 66) : new Point(66, 114));
                     Check(pad.Strokes.Count == 1 && stroke.StylusPoints == before,
                         "Ctrl-drag misses empty space inside the " + tool + " bounding box");
                 }
@@ -665,7 +666,7 @@ namespace Wordsmith
                     (saved.StylusPoints[0].ToPoint() - first - delta).Length < 1.5, tool + " retains its position and tool after saving");
                 Click(FindButton(editor, "Undo stroke"));
                 Check(pad.Strokes.Single() == stroke && stroke.StylusPoints == before, "One Undo restores the " + tool + " position");
-                if (tool == "Rectangle" || tool == "Ellipse" || tool == "Arrow") {
+                if (tool == "Rectangle" || tool == "Ellipse" || tool == "Triangle" || tool == "Arrow") {
                     Point edge = tool == "Arrow" ? before[2].ToPoint() : first;
                     move(edge);
                     Check((stroke.StylusPoints[0].ToPoint() - first - delta).Length < 1.5, tool + " can be moved by its outline or wing");
@@ -1024,8 +1025,10 @@ namespace Wordsmith
         private static void VerifyEditorTools(ShapeEditor editor, InkCanvas pad)
         {
             var toolRow = (Panel)FindButton(editor, "Ellipse").Parent;
-            var labels = toolRow.Children.Cast<Button>().Select(button => ((TextBlock)button.Content).Text);
-            Check(labels.SequenceEqual(new[] { "Ellipse", "Rectangle", "Line", "Arrow", "Pen" }), "Custom shape editor displays the drawing tools in order");
+            var rows = toolRow.Children.Cast<Button>().GroupBy(button => button.TranslatePoint(new Point(), toolRow).Y)
+                .Select(row => string.Join(" ", row.Select(button => ((TextBlock)button.Content).Text)));
+            Check(rows.SequenceEqual(new[] { "Ellipse Rectangle Triangle", "Line Arrow Pen" }),
+                "Custom shape editor displays the drawing tools in two rows");
             foreach (var tool in ToolPresets.Shapes) {
                 var button = FindButton(editor, tool);
                 Check(((TextBlock)button.Content).TextAlignment == TextAlignment.Center, tool + " label is centered");
@@ -1035,12 +1038,34 @@ namespace Wordsmith
                 if (tool == "Line" || tool == "Arrow") {
                     var delta = stroke[1].ToPoint() - stroke[0].ToPoint();
                     Check(Math.Abs(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI - 150) < .01, "Shift angles the editor " + tool + " at 150 degrees");
+                } else if (tool == "Triangle") {
+                    var a = stroke[0].ToPoint(); var b = stroke[1].ToPoint(); var c = stroke[2].ToPoint();
+                    Check(stroke.Count == 4 && a == stroke[3].ToPoint() && a.Y < b.Y && b.Y == c.Y &&
+                        Math.Abs((b - c).Length - (a - b).Length) < .01 && Math.Abs((a - c).Length - (a - b).Length) < .01,
+                        "Shift draws one closed equilateral triangle in the editor");
                 } else {
                     var xs = stroke.Select(p => p.X); var ys = stroke.Select(p => p.Y);
                     Check(Math.Abs(xs.Max() - xs.Min() - (ys.Max() - ys.Min())) < .01, "Shift gives the editor " + tool + " equal dimensions");
                 }
                 Click(FindButton(editor, "Undo stroke"));
             }
+            Click(FindButton(editor, "Triangle"));
+            var preview = ((ShapeDrawingPad)pad).Guides.Children.OfType<System.Windows.Shapes.Polyline>().Single();
+            var tip = new Point(30, 160);
+            var upperLeft = new Point(10, 125);
+            var lowerRight = new Point(110, 205);
+            EditorMouse(editor, pad, 0x0201, 1, tip);
+            EditorMouse(editor, pad, 0x0200, 1, upperLeft);
+            var firstFrame = preview.Points.ToArray();
+            EditorMouse(editor, pad, 0x0200, 1, lowerRight);
+            var lastFrame = preview.Points.ToArray();
+            Check((firstFrame[0] - tip).Length < 1.5 && (firstFrame[1] - upperLeft).Length < 1.5 &&
+                lastFrame[0] == firstFrame[0] && Math.Abs(lastFrame[2].X) < .01,
+                "The editor triangle keeps its tip pinned while crossing the start point and reaching the frame edge");
+            EditorMouse(editor, pad, 0x0202, 0, lowerRight);
+            Check(pad.Strokes.Single().StylusPoints.Select(p => p.ToPoint()).SequenceEqual(lastFrame),
+                "Releasing an editor triangle commits the preview in place");
+            Click(FindButton(editor, "Undo stroke"));
             Click(FindButton(editor, "Rectangle"));
             EditorDrag(editor, pad, new Point(40, 50), new Point(200, 170));
             var rect = pad.Strokes.Single().StylusPoints;
@@ -1108,7 +1133,15 @@ namespace Wordsmith
             var center = new Point(30, 30);
             int originalSize = studio.Prefs.ClickShapeSize;
             studio.Prefs.ClickShapeSize = 45;
-            foreach (Tool tool in new[] { Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse }) {
+            studio.Run(CommandIds.Rectangle);
+            Click(FindButton(studio.Rail, CommandIds.Rectangle));
+            var triangle = PopupButton(CommandIds.Triangle);
+            var shapes = (Panel)triangle.Parent;
+            Check(shapes.Children.IndexOf(triangle) == shapes.Children.IndexOf(PopupButton(CommandIds.Rectangle)) + 1 &&
+                FindText(triangle, "Ctrl+Shift+T"), "Triangle appears below Rectangle in Shapes with its shortcut");
+            Click(triangle);
+            Check(studio.Tool == Tool.Triangle && FindButton(studio.Rail, CommandIds.Triangle) != null, "Selecting Triangle updates the Shapes button");
+            foreach (Tool tool in new[] { Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse, Tool.Triangle }) {
                 studio.Run(tool.ToString());
                 int before = studio.Document.Marks.Count;
                 int originalWidth = studio.Prefs.Width;
@@ -1117,8 +1150,10 @@ namespace Wordsmith
                 Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0202, 0, 30, 30);
                 var mark = studio.Document.Marks.Last();
                 var half = new Vector(22.5, tool == Tool.Line || tool == Tool.Arrow ? 0 : 22.5);
+                if (tool == Tool.Triangle) half.Y *= Math.Sqrt(3) / 2;
+                var start = tool == Tool.Triangle ? center - new Vector(0, half.Y) : center - half;
                 Check(studio.Document.Marks.Count == before + 1 && mark.Tool == tool &&
-                    mark.Points.SequenceEqual(new[] { center - half, center + half }),
+                    mark.Points.SequenceEqual(new[] { start, center + half }),
                     "A click places a centered " + tool + " at the configured pixel size");
                 Check(mark.Width == originalWidth + 1, tool + " uses the wheel-adjusted stroke width");
                 Wheel(hwnd, -120);
@@ -1133,9 +1168,26 @@ namespace Wordsmith
                     Mouse(hwnd, 0x0200, 5, 70, 50); Mouse(hwnd, 0x0202, 4, 70, 50);
                 });
                 var delta = studio.Document.Marks.Last().Points.Last() - center;
-                Check(tool == Tool.Line || tool == Tool.Arrow ? Math.Abs(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI - 30) < .001 :
-                    delta == new Vector(40, 40), "Shift pressed during a desktop drag constrains " + tool);
+                bool constrained = delta == new Vector(40, 40);
+                if (tool == Tool.Line || tool == Tool.Arrow) constrained = Math.Abs(Math.Atan2(delta.Y, delta.X) * 180 / Math.PI - 30) < .001;
+                if (tool == Tool.Triangle) constrained = Math.Abs(delta.Y - delta.X * Math.Sqrt(3)) < .001 && delta.X > 0;
+                Check(constrained, "Shift pressed during a desktop drag constrains " + tool);
             }
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            Mouse(hwnd, 0x0201, 1, 130, 130);
+            Mouse(hwnd, 0x0200, 1, 170, 160);
+            var firstFrame = ((GeometryDrawing)VisualTreeHelper.GetDrawing(surface).Children.Last()).Geometry;
+            Mouse(hwnd, 0x0200, 1, 110, 80);
+            var lastFrame = ((GeometryDrawing)VisualTreeHelper.GetDrawing(surface).Children.Last()).Geometry;
+            var tip = new Point(130, 130);
+            Check(firstFrame.GetFlattenedPathGeometry().Figures.Single().StartPoint == tip &&
+                lastFrame.GetFlattenedPathGeometry().Figures.Single().StartPoint == tip &&
+                firstFrame.Bounds == new Rect(90, 130, 80, 30) && lastFrame.Bounds == new Rect(110, 80, 40, 50),
+                "Desktop triangle preview grows around its pinned tip when the drag crosses the start point");
+            Mouse(hwnd, 0x0202, 0, 110, 80);
+            var placed = ((GeometryDrawing)VisualTreeHelper.GetDrawing(surface).Children.Last()).Geometry;
+            Check(placed.Bounds == lastFrame.Bounds && placed.GetFlattenedPathGeometry().Figures.Single().StartPoint == tip,
+                "Releasing a desktop triangle commits the preview in place");
             foreach (Tool tool in new[] { Tool.Pen, Tool.Marker }) {
                 studio.Run(tool.ToString());
                 Mouse(hwnd, 0x0201, 1, 30, 30); Mouse(hwnd, 0x0202, 0, 30, 30);
@@ -1155,6 +1207,7 @@ namespace Wordsmith
             var options = (Panel)option.Parent;
             Check(options.Children.IndexOf(option) == options.Children.IndexOf(PopupButton(CommandIds.Text)) + 1,
                 "Number steps appears directly below Text in Drawing tools");
+            Check(FindText(PopupButton(CommandIds.Text), "Ctrl+Shift+X"), "Text shows Ctrl+Shift+X in Drawing tools");
             Check(FindText(option, "Ctrl+Shift+N"), "Number steps shows Ctrl+Shift+N in Drawing tools");
             Click(option);
             Check(studio.Tool == Tool.NumberSteps && FindButton(studio.Rail, UiText.NumberSteps) != null,

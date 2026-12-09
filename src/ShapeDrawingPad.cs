@@ -71,6 +71,10 @@ namespace Wordsmith
         {
             return stroke.ContainsPropertyData(toolTag) ? (Tool)(int)stroke.GetPropertyData(toolTag) : Tool.Pen;
         }
+        internal static bool IsPolygonStroke(Tool kind, int pointCount)
+        {
+            return (kind == Tool.Rectangle && pointCount == 5) || (kind == Tool.Triangle && pointCount == 4);
+        }
         internal void UndoStroke()
         {
             CancelDrag();
@@ -87,12 +91,9 @@ namespace Wordsmith
         {
             var p = stroke.StylusPoints;
             var kind = StrokeTool(stroke);
-            if (kind == Tool.Rectangle && p.Count == 5) {
-                for (int i = 0; i < 4; i++) {
-                    Point corner = p[i].ToPoint();
-                    yield return corner;
-                    yield return corner + (p[i + 1].ToPoint() - corner) / 2;
-                }
+            if (IsPolygonStroke(kind, p.Count)) {
+                var vertices = p.Take(p.Count - 1).Select(point => point.ToPoint()).ToArray();
+                foreach (Point anchor in ShapeDrag.PolygonAnchors(vertices)) yield return anchor;
             } else if (kind == Tool.Ellipse && p.Count == ShapeSettings.EllipseSegments + 1) {
                 for (int i = 0; i < ShapeSettings.EllipseSegments; i += ShapeSettings.EllipseSegments / 8)
                     yield return p[i].ToPoint();
@@ -111,16 +112,17 @@ namespace Wordsmith
             outlines.Clear();
             foreach (var stroke in strokes) {
                 Tool kind = StrokeTool(stroke);
-                if (kind == Tool.Rectangle || kind == Tool.Ellipse) outlines.Add(new ShapeOutline(stroke, kind));
+                if (ShapeDrag.IsClosedShape(kind)) outlines.Add(new ShapeOutline(stroke, kind));
             }
             sizeGuides.ClearFeedback();
             target.Visibility = Visibility.Hidden;
         }
-        private Point? Nearest(Point point, bool constrain = false)
+        private Point? Nearest(Point point, bool constrain = false, Rect? limits = null)
         {
             double best = ShapeSettings.SnapDistance * ShapeSettings.SnapDistance;
             Point? hit = null;
             foreach (var anchor in anchors) {
+                if (limits.HasValue && !limits.Value.Contains(anchor)) continue;
                 if (constrain && (ShapeDrag.Endpoint(tool, start, anchor, true) - anchor).LengthSquared > .000001) continue;
                 double distance = (anchor - point).LengthSquared;
                 if (distance <= best) { best = distance; hit = anchor; }
@@ -135,11 +137,19 @@ namespace Wordsmith
                 target.Visibility = Visibility.Hidden;
                 return start;
             }
-            point = new Point(Desktop.Clamp(point.X, 0, Width), Desktop.Clamp(point.Y, 0, Height));
+            var limits = new Rect(0, 0, Width, Height);
+            Rect? triangleFrame = null;
+            if (drawing && tool == Tool.Triangle) {
+                // Both ends of the base have to fit on either side of the pinned apex.
+                double halfWidth = Math.Min(start.X, Width - start.X);
+                limits = new Rect(start.X - halfWidth, 0, 2 * halfWidth, Height);
+                triangleFrame = limits;
+            }
+            point = new Point(Desktop.Clamp(point.X, limits.Left, limits.Right), Desktop.Clamp(point.Y, limits.Top, limits.Bottom));
             bool constrain = drawing && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             Point raw = point;
-            point = ShapeDrag.Endpoint(tool, start, point, constrain);
-            var hit = Nearest(point, constrain);
+            point = ShapeDrag.Endpoint(tool, start, point, constrain, triangleFrame);
+            var hit = Nearest(point, constrain, triangleFrame);
             bool line = tool == Tool.Line || tool == Tool.Arrow;
             if (!hit.HasValue && SnappingEnabled && line) {
                 double best = ShapeSettings.SnapDistance;
@@ -151,16 +161,15 @@ namespace Wordsmith
             snapped = hit.HasValue;
             bool gridLocked = false;
             if (!snapped && GridSnapping && tool != Tool.Pen) {
-                var limits = new Rect(0, 0, Width, Height);
                 var gridPoint = ShapeGrid.Nearest(raw, limits);
                 if (gridPoint.HasValue) {
-                    Point candidate = ShapeDrag.Endpoint(tool, start, gridPoint.Value, constrain);
+                    Point candidate = ShapeDrag.Endpoint(tool, start, gridPoint.Value, constrain, triangleFrame);
                     if (limits.Contains(candidate)) { point = candidate; gridLocked = true; }
                 }
             }
             ShowTarget(hit);
             if (snapped) point = hit.Value;
-            if (SnappingEnabled && (tool == Tool.Rectangle || tool == Tool.Ellipse))
+            if (SnappingEnabled && ShapeDrag.IsClosedShape(tool))
                 return drawing ? sizeGuides.Match(tool, start, point, snappedStart, snapped, constrain, gridLocked) :
                     sizeGuides.AlignStart(tool, point, snapped || gridLocked);
             sizeGuides.ClearFeedback();
@@ -324,6 +333,10 @@ namespace Wordsmith
             if (tool == Tool.Ellipse) return EllipsePoints(end, snappedEnd);
             if (tool == Tool.Rectangle)
                 return new[] { start, new Point(end.X, start.Y), end, new Point(start.X, end.Y), start };
+            if (tool == Tool.Triangle) {
+                var vertices = ShapeDrag.TriangleVertices(start, end);
+                return new[] { vertices[0], vertices[1], vertices[2], vertices[0] };
+            }
             if (tool == Tool.Arrow && (end - start).Length > InkSettings.MinimumArrowLength) {
                 Point left, right;
                 Mark.ArrowWings(start, end, ShapeSettings.StrokeWidth, out left, out right);
