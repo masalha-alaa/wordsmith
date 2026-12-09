@@ -274,7 +274,7 @@ namespace Wordsmith
 
         internal void SetNextStepNumber(int number)
         {
-            if (number < 1 || number > MaximumStepNumber) throw new ArgumentOutOfRangeException("number");
+            if (number < 0 || number > MaximumStepNumber) throw new ArgumentOutOfRangeException("number");
             nextStepNumber = number;
             stepSequence = new object();
         }

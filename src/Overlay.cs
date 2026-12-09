@@ -176,12 +176,11 @@ namespace Wordsmith
         private void RestartSteps(object sender, MouseButtonEventArgs e)
         {
             if (!studio.Visible || studio.Tool != Tool.NumberSteps) return;
-            studio.Rail.HideFlyout();
             Point next = e.GetPosition(surface);
             if (next != pointer) numberJustPlaced = false;
             pointer = next; pointerInside = true;
-            studio.Document.SetNextStepNumber(1);
-            Redraw(); e.Handled = true;
+            studio.RestartNumberSteps();
+            e.Handled = true;
         }
         private void Down(object sender, MouseButtonEventArgs e)
         {

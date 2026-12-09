@@ -252,6 +252,13 @@ namespace Wordsmith
             if (Visible && Tool == Tool.Select) Overlay.RecolorSelection(InkColor);
             Rail.Refresh(); Overlay.Redraw();
         }
+        internal int NumberStepsRestartNumber { get { return Prefs.RestartNumberStepsAtZero ? 0 : 1; } }
+        internal void RestartNumberSteps()
+        {
+            Document.SetNextStepNumber(NumberStepsRestartNumber);
+            Rail.HideFlyout();
+            Overlay.Redraw();
+        }
         internal void Run(string command)
         {
             if (closing || capturing || shapeDialogOpen) return;

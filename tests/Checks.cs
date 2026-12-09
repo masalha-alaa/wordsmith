@@ -1173,7 +1173,7 @@ namespace Wordsmith
             var input = (TextBox)LogicalTreeHelper.FindLogicalNode(flyout, "NextStepNumber");
             Check(input != null && input.Text == "3" && input.Focus(), "The drawing tools show a focusable Next number field");
             input.Text = "0";
-            Check(doc.NextStepNumber == 3, "The number field accepts positive numbers only");
+            Check(doc.NextStepNumber == 0, "The number field accepts zero");
             var inputWindow = ((HwndSource)PresentationSource.FromVisual(input)).Handle;
             input.SelectAll();
             foreach (char character in "a ") SendMessage(inputWindow, 0x0102, new IntPtr(character), new IntPtr(1));
@@ -1196,7 +1196,7 @@ namespace Wordsmith
             Check(doc.Marks[2].StepNumber == 123 && doc.Marks[2].VisibleBounds.Width > first.VisibleBounds.Width &&
                 doc.NextStepNumber == 124, "An edited next number places a badge wide enough for three digits");
             Click(FindButton(studio.Rail, UiText.NumberSteps));
-            Click(PopupButton(UiText.RestartSteps));
+            Click(PopupButton("Restart at 1"));
             Check(doc.NextStepNumber == 1 && doc.Marks.Count == 3 && PopupButton(UiText.NumberSteps) == null,
                 "Restart at 1 starts a new sequence and closes the drawing tools flyout");
             studio.Run(CommandIds.Undo); studio.Run(CommandIds.Redo);
@@ -1245,8 +1245,46 @@ namespace Wordsmith
             flyout = (Panel)PopupButton(UiText.NumberSteps).Parent;
             input = (TextBox)LogicalTreeHelper.FindLogicalNode(flyout, "NextStepNumber");
             Check(input.Text == "1000", "The next number field stays at 1000 at the cap");
-            Click(PopupButton(UiText.RestartSteps));
+            Click(PopupButton("Restart at 1"));
             Check(doc.NextStepNumber == 1 && doc.Marks.Count == 8, "Restart starts a new sequence after reaching 1000");
+
+            Click(FindButton(studio.Rail, UiText.NumberSteps));
+            flyout = (Panel)PopupButton(UiText.NumberSteps).Parent;
+            input = (TextBox)LogicalTreeHelper.FindLogicalNode(flyout, "NextStepNumber");
+            input.Focus();
+            input.Text = "0";
+            PressKey(((HwndSource)PresentationSource.FromVisual(input)).Handle, 0x0D, 0x001C0001);
+            DragOnOverlay(hwnd, 65, 150, 65, 150);
+            Check(doc.Marks[8].StepNumber == 0 && doc.NextStepNumber == 1 && PopupButton(UiText.NumberSteps) == null,
+                "Confirming zero places a zero badge and advances the next number to 1");
+            studio.Run(CommandIds.Undo);
+            Check(doc.Marks.Count == 8 && doc.NextStepNumber == 0, "Undo makes zero available again");
+            studio.Run(CommandIds.Redo);
+            DragOnOverlay(hwnd, 125, 150, 125, 150);
+
+            studio.Run(CommandIds.Settings);
+            var settings = Application.Current.Windows.OfType<Details>().Single();
+            Click(FindButton(settings, UiText.RestartNumberStepsAtZero + UiText.OffSuffix));
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(saved.RestartNumberStepsAtZero && doc.NextStepNumber == 2,
+                    "The restart preference is saved and applies on the next restart");
+            }
+            settings.Close();
+            Click(FindButton(studio.Rail, UiText.NumberSteps));
+            Click(PopupButton("Restart at 0"));
+            Check(doc.NextStepNumber == 0 && doc.Marks.Count == 10 && PopupButton(UiText.NumberSteps) == null,
+                "The restart button uses the saved zero setting and closes the flyout");
+            DragOnOverlay(hwnd, 185, 150, 185, 150);
+            RightClickOverlay(studio, hwnd, 250, 150);
+            Check(doc.Marks[10].StepNumber == 0 && doc.NextStepNumber == 0,
+                "Right-click also restarts at zero when the setting is on");
+            studio.Run(CommandIds.Settings);
+            settings = Application.Current.Windows.OfType<Details>().Single();
+            Click(FindButton(settings, UiText.RestartNumberStepsAtZero + UiText.OnSuffix));
+            settings.Close();
+            RightClickOverlay(studio, hwnd, 250, 150);
+            Check(doc.NextStepNumber == 1, "Turning the setting off restores restart at 1");
 
             studio.Run(CommandIds.Clear);
             studio.Run(CommandIds.Size + width);

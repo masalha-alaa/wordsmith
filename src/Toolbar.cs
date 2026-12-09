@@ -525,7 +525,7 @@ namespace Wordsmith
                 VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeColors.Ink, Background = ThemeColors.Surface,
                 BorderBrush = ThemeColors.Edge, BorderThickness = ControlLayout.Border, CaretBrush = ThemeColors.Ink,
                 SelectionBrush = ThemeColors.Active, FontSize = AppFonts.MenuLabel, Padding = new Thickness(5, 2, 5, 2),
-                ToolTip = "Enter a number from 1 to " + InkDocument.MaximumStepNumber
+                ToolTip = "Enter a number from 0 to " + InkDocument.MaximumStepNumber
             };
             System.Windows.Automation.AutomationProperties.SetName(input, UiText.NextNumber);
             Action refreshNumber = delegate { input.Text = studio.Document.NextStepNumber.ToString(CultureInfo.InvariantCulture); };
@@ -541,7 +541,7 @@ namespace Wordsmith
             });
             input.TextChanged += delegate {
                 int value;
-                if (!int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value) || value < 1) return;
+                if (!int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value)) return;
                 int next = Math.Min(value, InkDocument.MaximumStepNumber);
                 if (next == studio.Document.NextStepNumber) return;
                 studio.Document.SetNextStepNumber(next);
@@ -559,15 +559,12 @@ namespace Wordsmith
             row.Children.Add(Theme.Label(UiText.NextNumber, AppFonts.MenuLabel, ThemeColors.Ink));
             controls.Children.Add(row);
 
-            var label = Theme.Label(UiText.RestartSteps, AppFonts.MenuLabel, ThemeColors.Ink);
+            string restartLabel = string.Format(UiText.RestartSteps, studio.NumberStepsRestartNumber);
+            var label = Theme.Label(restartLabel, AppFonts.MenuLabel, ThemeColors.Ink);
             label.Margin = ToolbarLayout.OptionMargin;
-            var restart = Theme.Button(label, UiText.RestartSteps, Brushes.Transparent);
+            var restart = Theme.Button(label, restartLabel, Brushes.Transparent);
             restart.Height = ToolbarLayout.OptionHeight;
-            restart.Click += delegate {
-                studio.Document.SetNextStepNumber(1);
-                HideFlyout();
-                studio.Overlay.Redraw();
-            };
+            restart.Click += delegate { studio.RestartNumberSteps(); };
             controls.Children.Add(restart);
             stack.Children.Add(controls);
         }

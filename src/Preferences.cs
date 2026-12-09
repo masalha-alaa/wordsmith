@@ -27,6 +27,7 @@ namespace Wordsmith
         public string Color = Defaults.InkColor;
         public int FadeIndex = Defaults.FadeIndex;
         public bool FadeEnabled = Defaults.FadeEnabled;
+        public bool RestartNumberStepsAtZero;
         public bool PartialErase;
         public bool ShapeLengthSnapping = true;
         public bool ShapeGridSnapping;

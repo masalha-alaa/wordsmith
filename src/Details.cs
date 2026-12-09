@@ -92,6 +92,11 @@ namespace Wordsmith
                 Heading(UiText.Ink);
                 ClickShapeSizeSetting();
                 Paragraph(HelpText.InkSettings);
+                Toggle(UiText.RestartNumberStepsAtZero, HelpText.RestartNumberStepsAtZero,
+                    studio.Prefs.RestartNumberStepsAtZero, delegate(bool restartAtZero) {
+                        studio.Prefs.RestartNumberStepsAtZero = restartAtZero;
+                        studio.Rail.HideFlyout();
+                    });
             } else if (page == CommandIds.Shortcuts) {
                 var reset = ShortcutIcon(IconPaths.Reset, UiText.ResetShortcuts);
                 reset.Click += delegate {
