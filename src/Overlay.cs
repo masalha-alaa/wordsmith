@@ -25,7 +25,7 @@ namespace Wordsmith
         private NumberBadge numberPreview;
         private bool erasing, pointerInside, numberJustPlaced;
         private Point pointer, drawingStart;
-        private ShapeAttachments.Anchor? drawingAnchor;
+        private ShapeAttachments.Anchor? drawingAnchor, drawingStartAnchor, drawingEndAnchor;
         private TextBox editor;
         private Mark textMark;
         private bool editingExistingText;
@@ -207,9 +207,10 @@ namespace Wordsmith
             else if (studio.Tool == Tool.Eraser) { erasing = true; EraseTo(pointer); }
             else {
                 drawingStart = pointer;
-                drawingAnchor = ConnectorSnapping ? ShapeAttachments.FindAnchor(studio.Document.Marks, pointer, studio.Now) : null;
+                drawingStartAnchor = drawingAnchor = ConnectorSnapping
+                    ? ShapeAttachments.FindAnchor(studio.Document.Marks, pointer, studio.Now) : null;
+                drawingEndAnchor = null;
                 preview = NewMark(drawingAnchor.HasValue ? drawingAnchor.Value.Position : pointer);
-                if (drawingAnchor.HasValue) preview.StartTarget = drawingAnchor.Value.Shape.AttachmentId;
             }
             if (preview != null && ToolPresets.Shapes.Contains(preview.Tool.ToString())) Focus();
             surface.CaptureMouse();
@@ -249,6 +250,7 @@ namespace Wordsmith
             if (preview != null) {
                 if (ConnectorSnapping && preview.Points.Count == 1 && (next - drawingStart).LengthSquared < InkSettings.MinimumMoveSquared) {
                     preview = NewMark(drawingStart);
+                    drawingStartAnchor = null;
                     preview.FinishAt(drawingStart, studio.Prefs.ClickShapeSize);
                 } else preview.FinishAt(DragEndpoint(next), studio.Prefs.ClickShapeSize);
             }
@@ -261,8 +263,7 @@ namespace Wordsmith
             bool shift = ShiftHeld;
             Point end = ShapeDrag.Endpoint(preview.Tool, start, raw, shift);
             if (!ConnectorSnapping) return end;
-            drawingAnchor = ShapeAttachments.FindAnchor(studio.Document.Marks, end, studio.Now, start, shift);
-            preview.EndTarget = drawingAnchor.HasValue ? drawingAnchor.Value.Shape.AttachmentId : null;
+            drawingEndAnchor = drawingAnchor = ShapeAttachments.FindAnchor(studio.Document.Marks, end, studio.Now, start, shift);
             return drawingAnchor.HasValue ? drawingAnchor.Value.Position : end;
         }
         private void ShiftChanged(object sender, KeyEventArgs e)
@@ -278,19 +279,17 @@ namespace Wordsmith
             var mark = preview; preview = null;
             drawingAnchor = null;
             selection.CancelGesture();
-            if (mark != null) {
-                if (mark.HasAttachments && mark.Points.Count < 2) mark.StartTarget = mark.EndTarget = null;
-                Commit(mark);
-            }
+            if (mark != null) Commit(mark, drawingStartAnchor, drawingEndAnchor);
+            drawingStartAnchor = drawingEndAnchor = null;
             if (erasing) { studio.Document.EndErase(); erasing = false; }
             if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
             Redraw();
         }
-        private void Commit(Mark mark)
+        private void Commit(Mark mark, ShapeAttachments.Anchor? start = null, ShapeAttachments.Anchor? end = null)
         {
             mark.CompletedAt = studio.Now;
             mark.Lifetime = studio.Prefs.FadeEnabled ? ToolPresets.Lifetimes[studio.Prefs.FadeIndex] : 0;
-            studio.Document.Add(mark);
+            studio.Document.Add(mark, start, end);
         }
         private void EditText(Mark mark)
         {
@@ -349,7 +348,7 @@ namespace Wordsmith
             else studio.Document.Draw(dc, studio.Now, includePointer && editingExistingText ? textMark : null);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
-            if (drawingAnchor.HasValue && drawingAnchor.Value.Shape.Alpha(studio.Now) > 0)
+            if (drawingAnchor.HasValue && drawingAnchor.Value.Mark.Alpha(studio.Now) > 0)
                 ShapeAttachments.DrawAnchor(dc, drawingAnchor.Value.Position);
             if (studio.Tool == Tool.Spotlight)
                 dc.DrawEllipse(ThemeColors.SpotlightFill, new Pen(ThemeColors.SpotlightOutline, InkSettings.SpotlightBorder),

@@ -1367,7 +1367,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 183, 151, 297, 151);
             arrow = doc.Marks.Last();
             Check(arrow.Endpoint(0) == new Point(180, 150) && arrow.Endpoint(1) == new Point(300, 150) &&
-                arrow.StartTarget == left.AttachmentId && arrow.EndTarget == right.AttachmentId, "An arrow can attach to two shapes while drawing");
+                arrow.StartAttachment.Target == left.AttachmentId && arrow.EndAttachment.Target == right.AttachmentId, "An arrow can attach to two shapes while drawing");
 
             studio.Run(CommandIds.Select);
             Mouse(hwnd, 0x0201, 1, 145, 140);
@@ -1387,30 +1387,113 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 250, 165, 250, 165);
             DragOnOverlay(hwnd, 300, 150, 280, 210);
             var detached = doc.Marks.Last();
-            Check(detached.StartTarget == left.AttachmentId && detached.EndTarget == null && detached.Endpoint(1) == new Point(280, 210),
+            Check(detached.StartAttachment.Target == left.AttachmentId && detached.EndAttachment.IsFree && detached.Endpoint(1) == new Point(280, 210),
                 "Dragging a selected endpoint away releases just that attachment");
             DragOnOverlay(hwnd, 330, 140, 312, 200);
             var reattached = doc.Marks.Last();
-            Check(reattached.EndTarget == right.AttachmentId && reattached.Endpoint(1) == new Point(282, 210),
+            Check(reattached.EndAttachment.Target == right.AttachmentId && reattached.Endpoint(1) == new Point(282, 210),
                 "Moving a shape near a free endpoint attaches it on release");
 
             var copies = doc.AddCopies(doc.Marks, new Vector(50, 0), studio.Now);
             var copy = copies.Single(mark => mark.IsConnector);
-            Check(copy.StartTarget != reattached.StartTarget && copy.EndTarget != reattached.EndTarget &&
-                copies.Any(mark => mark.IsAttachmentTarget && mark.AttachmentId == copy.EndTarget),
+            Check(copy.StartAttachment.Target != reattached.StartAttachment.Target && copy.EndAttachment.Target != reattached.EndAttachment.Target &&
+                copies.Any(mark => mark.IsAttachmentTarget && mark.AttachmentId == copy.EndAttachment.Target),
                 "Duplicated attachments point to the copied shapes");
             var movedRight = doc.Marks[1];
             doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { movedRight });
             var orphan = doc.Marks.Single(mark => mark.IsConnector && !copies.Contains(mark));
-            Check(orphan.EndTarget == null && orphan.Endpoint(1) == reattached.Endpoint(1), "Deleting a target releases the endpoint at its last position");
+            Check(orphan.EndAttachment.IsFree && orphan.Endpoint(1) == reattached.Endpoint(1), "Deleting a target releases the endpoint at its last position");
             studio.Run("Undo");
             Check(doc.Marks.Contains(movedRight) && doc.Marks.Contains(reattached), "Undoing a target deletion restores its attachment");
 
+            VerifyConnectorJoints(studio, hwnd, surface);
             studio.Prefs.SnapShapeAttachments = false;
             studio.Prefs.FadeEnabled = fading;
             doc.Clear();
             studio.Run("Pen");
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifyConnectorJoints(Studio studio, IntPtr hwnd, FrameworkElement surface)
+        {
+            var doc = studio.Document;
+            doc.Clear();
+            var original = Draw(Tool.Line, new Point(120, 170), new Point(220, 170), 2);
+            doc.Add(original);
+            studio.Run("Arrow"); Pump();
+            surface.CaptureMouse();
+            Mouse(hwnd, 0x0200, 0, 170, 171);
+            var drawing = VisualTreeHelper.GetDrawing(surface);
+            Check(!drawing.Children.OfType<GeometryDrawing>().Any(item => item.Geometry is EllipseGeometry),
+                "Hovering near the middle of an existing line offers no connector snap");
+            Mouse(hwnd, 0x0200, 0, 222, 171);
+            drawing = VisualTreeHelper.GetDrawing(surface);
+            Check(drawing.Children.OfType<GeometryDrawing>().Any(item => item.Geometry is EllipseGeometry &&
+                ((EllipseGeometry)item.Geometry).Center == new Point(220, 170)), "An existing line endpoint shows a snap ring");
+            DragOnOverlay(hwnd, 222, 171, 270, 235);
+            var joint = doc.Marks[0].EndAttachment.Joint;
+            Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(220, 170),
+                "Drawing an arrow from a line endpoint joins them");
+            studio.Run("Undo");
+            Check(doc.Marks.Single() == original && !original.HasAttachments, "Undo removes both the new arrow and the joint");
+            studio.Run("Redo");
+            Check(doc.Marks[0].EndAttachment.Joint == joint && doc.Marks[1].StartAttachment.Joint == joint, "Redo restores the joint");
+
+            studio.Run(CommandIds.Select);
+            Mouse(hwnd, 0x0200, 0, 160, 170);
+            Mouse(hwnd, 0x0201, 1, 160, 170);
+            Mouse(hwnd, 0x0200, 1, 165, 205);
+            drawing = VisualTreeHelper.GetDrawing(surface);
+            Check(doc.Marks[1].Endpoint(0) == new Point(220, 170) && drawing.Children.OfType<GeometryDrawing>().Any(item =>
+                item.Geometry is StreamGeometry && item.Geometry.Bounds.Left == 225), "Dragging the line pulls the arrow in the live preview");
+            Mouse(hwnd, 0x0202, 0, 165, 205);
+            Check(doc.Marks[0].Endpoint(1) == new Point(225, 205) && doc.Marks[1].Endpoint(0) == new Point(225, 205) &&
+                doc.Marks[1].Endpoint(1) == new Point(270, 235), "Both ends follow the line while the far arrow tip stays put");
+            DragOnOverlay(hwnd, 249, 221, 259, 201);
+            Check(doc.Marks[0].Endpoint(1) == new Point(235, 185) && doc.Marks[1].Endpoint(0) == new Point(235, 185) &&
+                doc.Marks[0].Endpoint(0) == new Point(125, 205), "Dragging the arrow pulls the joined end of the line");
+
+            DragOnOverlay(hwnd, 235, 185, 250, 150);
+            Check(doc.Marks.All(mark => !mark.HasAttachments), "Dragging an endpoint away releases the joint");
+            DragOnOverlay(hwnd, 250, 150, 237, 184);
+            joint = doc.Marks[0].EndAttachment.Joint;
+            Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(235, 185),
+                "Dragging a selected endpoint near another endpoint rejoins them");
+            var copies = doc.AddCopies(doc.Marks, new Vector(20, 60), studio.Now);
+            var copyJoint = copies.Single(mark => mark.Tool == Tool.Line).EndAttachment.Joint;
+            Check(copyJoint != null && copyJoint != joint && copies.Single(mark => mark.Tool == Tool.Arrow).StartAttachment.Joint == copyJoint,
+                "Duplicating joined connectors creates a separate joint for the copies");
+
+            doc.Clear();
+            doc.Add(original);
+            doc.Add(Draw(Tool.Arrow, new Point(220, 190), new Point(300, 190), 2));
+            DragOnOverlay(hwnd, 260, 190, 260, 172);
+            joint = doc.Marks[0].EndAttachment.Joint;
+            Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(220, 170),
+                "Moving the whole arrow near a line endpoint also joins them");
+            var pin = Draw(Tool.Rectangle, new Point(240, 80), new Point(290, 120), 2);
+            doc.Add(pin);
+            DragOnOverlay(hwnd, 265, 100, 245, 147);
+            Check(doc.Marks[0].EndAttachment.Target == pin.AttachmentId && doc.Marks[1].StartAttachment.Target == pin.AttachmentId &&
+                doc.Marks[0].Endpoint(1) == new Point(220, 167) && doc.Marks[1].Endpoint(0) == new Point(220, 167),
+                "Moving a shape to a free joint attaches all joined ends");
+
+            doc.Clear();
+            var box = Draw(Tool.Rectangle, new Point(110, 110), new Point(170, 150), 2);
+            doc.Add(box);
+            studio.Run("Arrow"); Pump();
+            DragOnOverlay(hwnd, 172, 131, 240, 160);
+            studio.Run("Line"); Pump();
+            DragOnOverlay(hwnd, 172, 131, 225, 110);
+            joint = doc.Marks[1].StartAttachment.Joint;
+            Check(joint != null && doc.Marks[2].StartAttachment.Joint == joint &&
+                doc.Marks.Skip(1).All(mark => mark.StartAttachment.Target == box.AttachmentId),
+                "Joining an endpoint already attached to a shape shares its anchor");
+            studio.Run(CommandIds.Select);
+            DragOnOverlay(hwnd, 140, 125, 160, 145);
+            Check(doc.Marks.Skip(1).All(mark => mark.Endpoint(0) == new Point(190, 150)), "Moving the shape pulls both connected endpoints");
+            doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { doc.Marks[0] });
+            Check(doc.Marks.All(mark => mark.StartAttachment.Joint == joint && mark.StartAttachment.Target == null),
+                "Removing the shape leaves the two connectors joined");
         }
         private static void VerifyShapeSelection(Studio studio, IntPtr hwnd)
         {

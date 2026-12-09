@@ -22,10 +22,10 @@ namespace Wordsmith
         private Transform placement = Transform.Identity;
         private object attachmentId;
         private Point[] anchors;
-        internal object StartTarget, EndTarget;
+        internal EndpointAttachment StartAttachment, EndAttachment;
         internal object AttachmentId { get { return attachmentId ?? (attachmentId = new object()); } }
         internal bool IsConnector { get { return Tool == Tool.Line || Tool == Tool.Arrow; } }
-        internal bool HasAttachments { get { return StartTarget != null || EndTarget != null; } }
+        internal bool HasAttachments { get { return !StartAttachment.IsFree || !EndAttachment.IsFree; } }
         internal bool IsAttachmentTarget { get { return Tool == Tool.Rectangle || Tool == Tool.Ellipse || Tool == Tool.Custom; } }
         // Membership runs from the innermost group to the outermost and is shared by undo snapshots.
         private object[] groups = Array.Empty<object>();
@@ -54,7 +54,10 @@ namespace Wordsmith
             anchors = null;
         }
 
-        internal Point Endpoint(int end) { return placement.Transform(points[end == 0 ? 0 : points.Count - 1]); }
+        private Point LocalEndpoint(int end) { return points[end == 0 ? 0 : points.Count - 1]; }
+        internal Point Endpoint(int end) { return placement.Transform(LocalEndpoint(end)); }
+        internal bool HasEndpointInk(int end) { return HasInkAtAnchor(LocalEndpoint(end)); }
+        internal EndpointAttachment AttachmentAt(int end) { return end == 0 ? StartAttachment : EndAttachment; }
 
         internal Point[] AttachmentAnchors
         {
@@ -80,13 +83,19 @@ namespace Wordsmith
         }
         internal bool HasInkAtAnchor(Point local) { return eraseClip == null || eraseClip.FillContains(local); }
 
-        internal Mark WithConnectorEndpoints(Point start, Point end, object startTarget, object endTarget)
+        internal Mark WithEndpoint(int end, Point position, EndpointAttachment attachment)
+        {
+            return end == 0 ? WithConnectorEndpoints(position, Endpoint(1), attachment, EndAttachment) :
+                WithConnectorEndpoints(Endpoint(0), position, StartAttachment, attachment);
+        }
+
+        internal Mark WithConnectorEndpoints(Point start, Point end, EndpointAttachment startAttachment, EndpointAttachment endAttachment)
         {
             bool positionChanged = start != Endpoint(0) || end != Endpoint(1);
-            if (!positionChanged && startTarget == StartTarget && endTarget == EndTarget) return this;
+            if (!positionChanged && startAttachment.SameAs(StartAttachment) && endAttachment.SameAs(EndAttachment)) return this;
             var copy = (Mark)MemberwiseClone();
-            copy.StartTarget = startTarget;
-            copy.EndTarget = endTarget;
+            copy.StartAttachment = startAttachment;
+            copy.EndAttachment = endAttachment;
             if (positionChanged) {
                 var inverse = placement.Value;
                 inverse.Invert();
@@ -356,7 +365,7 @@ namespace Wordsmith
             undo.Add(new Snapshot(before, numberSequence, nextStepNumber));
             redo.Clear();
         }
-        public void Add(Mark mark)
+        public void Add(Mark mark, ShapeAttachments.Anchor? start = null, ShapeAttachments.Anchor? end = null)
         {
             bool isNumberStep = mark.Tool == Tool.NumberSteps;
             Record(new List<Mark>(Marks), isNumberStep ? stepSequence : null);
@@ -364,8 +373,19 @@ namespace Wordsmith
                 mark.StepNumber = nextStepNumber;
                 nextStepNumber = Math.Min(nextStepNumber + 1, MaximumStepNumber);
             }
+            if ((start.HasValue || end.HasValue) && mark.IsConnector && mark.Points.Count == 2) {
+                var adjustments = new Dictionary<Mark, Mark>();
+                mark.StartAttachment = AttachDrawnEnd(mark, 0, start, adjustments);
+                mark.EndAttachment = AttachDrawnEnd(mark, 1, end, adjustments);
+                foreach (var adjustment in adjustments) Marks[Marks.IndexOf(adjustment.Key)] = adjustment.Value;
+            }
             Marks.Add(mark);
-            if (mark.HasAttachments) ReleaseMissingTargets();
+        }
+        private EndpointAttachment AttachDrawnEnd(Mark mark, int end, ShapeAttachments.Anchor? anchor, Dictionary<Mark, Mark> adjustments)
+        {
+            if (!anchor.HasValue || mark.Endpoint(end) != anchor.Value.Position || !Marks.Contains(anchor.Value.Mark) ||
+                anchor.Value.Mark.Alpha(mark.CompletedAt) <= 0) return default(EndpointAttachment);
+            return ShapeAttachments.AttachTo(anchor.Value, adjustments);
         }
         internal Mark EditText(Mark original, string caption)
         {
@@ -394,9 +414,10 @@ namespace Wordsmith
                 var targetCopies = new Dictionary<object, object>();
                 for (int i = 0; i < source.Count; i++)
                     if (source[i].IsAttachmentTarget) targetCopies[source[i].AttachmentId] = copies[i].AttachmentId;
+                var jointCopies = SharedJoints(source).ToDictionary(joint => joint, joint => new object());
                 foreach (var copy in copies) {
-                    copy.StartTarget = RemapTarget(copy.StartTarget, targetCopies);
-                    copy.EndTarget = RemapTarget(copy.EndTarget, targetCopies);
+                    copy.StartAttachment = CopyAttachment(copy.StartAttachment, targetCopies, jointCopies);
+                    copy.EndAttachment = CopyAttachment(copy.EndAttachment, targetCopies, jointCopies);
                 }
             }
             if (copies.Count > 0) {
@@ -405,10 +426,15 @@ namespace Wordsmith
             }
             return new HashSet<Mark>(copies);
         }
-        private static object RemapTarget(object target, Dictionary<object, object> copies)
+        private static EndpointAttachment CopyAttachment(EndpointAttachment attachment, Dictionary<object, object> targets,
+            Dictionary<object, object> joints)
+        {
+            return new EndpointAttachment(RemapAttachment(attachment.Target, targets), RemapAttachment(attachment.Joint, joints));
+        }
+        private static object RemapAttachment(object id, Dictionary<object, object> copies)
         {
             object copy;
-            return target != null && copies.TryGetValue(target, out copy) ? copy : null;
+            return id != null && copies.TryGetValue(id, out copy) ? copy : null;
         }
         private bool CanMoveLayerAt(HashSet<Mark> selected, int index, int neighbor)
         {
@@ -440,7 +466,7 @@ namespace Wordsmith
             if (selected.Count == 0) return;
             var before = new List<Mark>(Marks);
             if (Marks.RemoveAll(selected.Contains) != 0) {
-                ReleaseMissingTargets();
+                ReleaseMissingAttachments();
                 Record(before);
             }
         }
@@ -449,18 +475,18 @@ namespace Wordsmith
             Geometry sweep = from == to ? (Geometry)new EllipseGeometry(to, radius, radius) :
                 new LineGeometry(from, to).GetWidenedPathGeometry(new Pen(Brushes.Black, radius * 2) {
                     StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
-            bool removedTarget = false;
+            bool releasedAttachment = false;
             for (int i = Marks.Count - 1; i >= 0; i--) {
                 var mark = Marks[i];
                 if (!mark.Intersects(sweep)) continue;
                 if (beforeErase == null) beforeErase = new List<Mark>(Marks);
                 Mark remaining = partial ? mark.Without(sweep) : null;
                 if (remaining == null) {
-                    removedTarget |= mark.IsAttachmentTarget;
+                    releasedAttachment |= mark.IsAttachmentTarget || mark.HasAttachments;
                     Marks.RemoveAt(i);
                 } else Marks[i] = remaining;
             }
-            if (removedTarget) ReleaseMissingTargets();
+            if (releasedAttachment) ReleaseMissingAttachments();
         }
         public void EndErase()
         {
@@ -474,9 +500,12 @@ namespace Wordsmith
             Record(new List<Mark>(Marks));
             Marks.Clear();
         }
-        public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change, Dictionary<Mark, Mark> adjustments = null)
+        public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change, Dictionary<Mark, Mark> adjustments = null,
+            bool endpointEdit = false)
         {
-            return ReplaceSelected(selected, mark => change.IsIdentity ? mark : mark.Transformed(change), adjustments);
+            var updated = ReplaceSelected(selected, mark => change.IsIdentity ? mark : mark.Transformed(change), adjustments);
+            if (endpointEdit) ReleaseMissingAttachments();
+            return updated;
         }
         internal HashSet<Mark> RecolorSelected(HashSet<Mark> selected, Color color)
         {
@@ -531,7 +560,7 @@ namespace Wordsmith
             to.Add(new Snapshot(new List<Mark>(Marks), previous.StepSequence, nextStepNumber));
             Marks.Clear();
             Marks.AddRange(previous.Marks.Where(m => m.Alpha(now) > 0));
-            if (Marks.Count != previous.Marks.Count) ReleaseMissingTargets();
+            if (Marks.Count != previous.Marks.Count) ReleaseMissingAttachments();
             // Only a placement in the current sequence can rewind or advance its counter.
             if (previous.StepSequence == stepSequence) nextStepNumber = previous.NextStep;
             from.RemoveAt(last);
@@ -539,18 +568,36 @@ namespace Wordsmith
         internal bool RemoveExpired(double now)
         {
             if (Marks.RemoveAll(mark => mark.Alpha(now) <= 0) == 0) return false;
-            ReleaseMissingTargets();
+            ReleaseMissingAttachments();
             return true;
         }
-        private void ReleaseMissingTargets()
+        private static HashSet<object> SharedJoints(List<Mark> marks)
+        {
+            var seen = new HashSet<object>();
+            var shared = new HashSet<object>();
+            foreach (var mark in marks) {
+                var start = mark.StartAttachment.Joint;
+                var end = mark.EndAttachment.Joint;
+                if (start != null && !seen.Add(start)) shared.Add(start);
+                if (end != null && !seen.Add(end)) shared.Add(end);
+            }
+            return shared;
+        }
+        private static EndpointAttachment LiveAttachment(EndpointAttachment attachment, HashSet<object> targets, HashSet<object> shared)
+        {
+            return new EndpointAttachment(targets.Contains(attachment.Target) ? attachment.Target : null,
+                shared.Contains(attachment.Joint) ? attachment.Joint : null);
+        }
+        private void ReleaseMissingAttachments()
         {
             if (!Marks.Any(mark => mark.HasAttachments)) return;
             var targets = new HashSet<object>(Marks.Where(mark => mark.IsAttachmentTarget).Select(mark => mark.AttachmentId));
+            var shared = SharedJoints(Marks);
             for (int i = 0; i < Marks.Count; i++) {
                 var mark = Marks[i];
                 if (!mark.HasAttachments) continue;
-                var start = targets.Contains(mark.StartTarget) ? mark.StartTarget : null;
-                var end = targets.Contains(mark.EndTarget) ? mark.EndTarget : null;
+                var start = LiveAttachment(mark.StartAttachment, targets, shared);
+                var end = LiveAttachment(mark.EndAttachment, targets, shared);
                 Marks[i] = mark.WithConnectorEndpoints(mark.Endpoint(0), mark.Endpoint(1), start, end);
             }
         }

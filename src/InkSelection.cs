@@ -178,17 +178,17 @@ namespace Wordsmith
             var mark = selected.First();
             var other = mark.Endpoint(1 - connectorEnd);
             var end = ShapeDrag.Endpoint(mark.Tool, other, mark.Endpoint(connectorEnd) + (point - start), shift);
-            var hit = ShapeAttachments.FindAnchor(document.Marks, end, now, other, shift);
-            object target = null;
+            var hit = ShapeAttachments.FindAnchor(document.Marks, end, now, other, shift, excluded: mark);
+            adjustments = new Dictionary<Mark, Mark>();
+            var attachment = default(EndpointAttachment);
             if (hit.HasValue) {
                 end = hit.Value.Position;
-                target = hit.Value.Shape.AttachmentId;
+                attachment = ShapeAttachments.AttachTo(hit.Value, adjustments);
                 attachmentGuides.Add(end);
             }
-            var updated = connectorEnd == 0 ? mark.WithConnectorEndpoints(end, other, target, mark.EndTarget)
-                : mark.WithConnectorEndpoints(other, end, mark.StartTarget, target);
-            adjustments = new Dictionary<Mark, Mark> { { mark, updated } };
-            adjustedFrame = SelectionFrame.Around(adjustments.Values, frame.Angle);
+            var updated = mark.WithEndpoint(connectorEnd, end, attachment);
+            adjustments[mark] = updated;
+            adjustedFrame = SelectionFrame.Around(new[] { updated }, frame.Angle);
         }
         internal void Update(Point point, bool shift, double now)
         {
@@ -222,7 +222,7 @@ namespace Wordsmith
             Update(point, shift, now);
             if (preview != null || adjustments != null) {
                 Matrix change = preview == null ? Matrix.Identity : frame.TransformTo(preview);
-                selected = document.TransformSelected(selected, change, adjustments);
+                selected = document.TransformSelected(selected, change, adjustments, gesture == Gesture.ConnectorEnd);
                 frame = adjustedFrame ?? preview ?? frame;
             } else if (gesture == Gesture.Move && clickTarget != null && !selected.Contains(clickTarget)) {
                 SelectMark(clickTarget);
