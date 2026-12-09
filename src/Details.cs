@@ -226,7 +226,7 @@ namespace Wordsmith
                 label.Foreground = ThemeColors.Mint;
                 button.ToolTip = null;
                 shortcutStatus.Text = studio.Prefs.CustomShapes.Exists(s => s.Command == binding.Command)
-                    ? "Press keys to assign, Delete to unassign, or Esc to cancel." : UiText.CancelShortcut;
+                    ? UiText.CancelCustomShortcut : UiText.CancelShortcut;
                 studio.SetShortcutEditing(true);
             };
             button.LostKeyboardFocus += delegate { if (recording == button) StopRecording(); };

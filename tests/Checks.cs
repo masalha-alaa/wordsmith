@@ -471,9 +471,22 @@ namespace Wordsmith
             Check(FindText(shortcuts, UiText.CustomShapes) && FindText(assign, "Assign") &&
                 FindButton(shortcuts, UiText.EditShortcutFor + CommandIds.Line) == null,
                 "Shortcut search finds the unassigned custom shape by name");
+            search.Clear();
+            var shortcutScroll = ((DockPanel)((Border)shortcuts.Content).Child).Children.OfType<ScrollViewer>().Single();
+            shortcutScroll.ScrollToBottom(); Pump();
+            assign = FindButton(shortcuts, UiText.EditShortcutFor + "Corner");
+            double offset = shortcutScroll.VerticalOffset, extent = shortcutScroll.ExtentHeight;
+            double rowTop = assign.PointToScreen(new Point()).Y;
             Click(assign);
+            Check(offset > 0 && shortcutScroll.VerticalOffset == offset && shortcutScroll.ExtentHeight == extent &&
+                assign.PointToScreen(new Point()).Y == rowTop,
+                string.Format("Editing a custom shortcut keeps the scroll position and row stable (offset {0} to {1}, extent {2} to {3}, row Y {4} to {5})",
+                    offset, shortcutScroll.VerticalOffset, extent, shortcutScroll.ExtentHeight, rowTop, assign.PointToScreen(new Point()).Y));
             assign.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(shortcuts), 0, Key.F19)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Pump();
+            Check(shortcutScroll.VerticalOffset == offset && shortcutScroll.ExtentHeight == extent &&
+                assign.PointToScreen(new Point()).Y == rowTop, "Assigning a custom shortcut keeps the scroll position and row stable");
             shortcuts.Close();
             studio.Run("Line");
             Click(FindButton(studio.Rail, "Line"));
