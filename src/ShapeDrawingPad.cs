@@ -10,6 +10,13 @@ using System.Windows.Shapes;
 
 namespace Wordsmith
 {
+    internal struct ShapeSnapPoint
+    {
+        internal readonly Stroke Stroke;
+        internal readonly Point Position;
+        internal ShapeSnapPoint(Stroke stroke, Point position) { Stroke = stroke; Position = position; }
+    }
+
     internal sealed class ShapeDrawingPad : InkCanvas
     {
         // ISF stores this tag with the stroke. Untagged strokes from older drawings are freehand.
@@ -19,7 +26,8 @@ namespace Wordsmith
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         private readonly Ellipse target = new Ellipse { Width = 12, Height = 12, Stroke = ThemeColors.Mint,
             StrokeThickness = 2, Fill = ThemeColors.Active, Visibility = Visibility.Hidden };
-        private readonly List<Point> anchors = new List<Point>();
+        private readonly Path snapPoints = new Path { Stroke = ThemeColors.Mint, StrokeThickness = 1.5 };
+        private readonly List<ShapeSnapPoint> anchors = new List<ShapeSnapPoint>();
         private readonly List<ShapeOutline> outlines = new List<ShapeOutline>();
         private readonly ShapeSizeGuides sizeGuides;
         private readonly EdgeGuides edgeGuides = new EdgeGuides();
@@ -48,7 +56,7 @@ namespace Wordsmith
                 Color = Colors.White, IgnorePressure = true };
             EditingModeInverted = InkCanvasEditingMode.EraseByStroke;
             sizeGuides = new ShapeSizeGuides(outlines);
-            Guides.Children.Add(preview); Guides.Children.Add(sizeGuides); Guides.Children.Add(edgeGuides); Guides.Children.Add(target);
+            Guides.Children.Add(preview); Guides.Children.Add(sizeGuides); Guides.Children.Add(edgeGuides); Guides.Children.Add(snapPoints); Guides.Children.Add(target);
             edits.AddRange(strokes.Select(s => new Edit { Stroke = s }));
             Strokes.StrokesChanged += delegate(object sender, StrokeCollectionChangedEventArgs e) {
                 if (e.Removed.Count > 0) edits.RemoveAll(edit => e.Removed.Contains(edit.Stroke));
@@ -62,7 +70,6 @@ namespace Wordsmith
         internal void SelectTool(Tool next)
         {
             CancelDrag();
-            target.Visibility = Visibility.Hidden;
             tool = next;
             EditingMode = next == Tool.Pen ? InkCanvasEditingMode.Ink : InkCanvasEditingMode.None;
             RefreshMoveCursor();
@@ -107,24 +114,26 @@ namespace Wordsmith
         {
             anchors.Clear();
             var frame = new Rect(0, 0, Width, Height);
-            var strokes = Strokes.Where(s => s != exclude);
-            anchors.AddRange(strokes.SelectMany(Anchors).Where(frame.Contains).Distinct());
+            var positions = new HashSet<Point>();
             outlines.Clear();
-            foreach (var stroke in strokes) {
+            foreach (var stroke in Strokes.Where(s => s != exclude)) {
+                foreach (Point point in Anchors(stroke))
+                    if (frame.Contains(point) && positions.Add(point)) anchors.Add(new ShapeSnapPoint(stroke, point));
                 Tool kind = StrokeTool(stroke);
                 if (ShapeDrag.IsClosedShape(kind)) outlines.Add(new ShapeOutline(stroke, kind));
             }
             sizeGuides.ClearFeedback();
-            target.Visibility = Visibility.Hidden;
+            ShowTarget(null);
         }
-        private Point? Nearest(Point point, bool constrain = false, Rect? limits = null)
+        private ShapeSnapPoint? Nearest(Point point, bool constrain = false, Rect? limits = null)
         {
             double best = ShapeSettings.SnapDistance * ShapeSettings.SnapDistance;
-            Point? hit = null;
+            ShapeSnapPoint? hit = null;
             foreach (var anchor in anchors) {
-                if (limits.HasValue && !limits.Value.Contains(anchor)) continue;
-                if (constrain && (ShapeDrag.Endpoint(tool, start, anchor, true) - anchor).LengthSquared > .000001) continue;
-                double distance = (anchor - point).LengthSquared;
+                Point position = anchor.Position;
+                if (limits.HasValue && !limits.Value.Contains(position)) continue;
+                if (constrain && (ShapeDrag.Endpoint(tool, start, position, true) - position).LengthSquared > .000001) continue;
+                double distance = (position - point).LengthSquared;
                 if (distance <= best) { best = distance; hit = anchor; }
             }
             return hit;
@@ -134,7 +143,7 @@ namespace Wordsmith
             if (drawing && point == pressedAt) {
                 snapped = snappedStart;
                 sizeGuides.ClearFeedback(); edgeGuides.ClearFeedback();
-                target.Visibility = Visibility.Hidden;
+                ShowTarget(null);
                 return start;
             }
             var limits = new Rect(0, 0, Width, Height);
@@ -155,7 +164,10 @@ namespace Wordsmith
                 double best = ShapeSettings.SnapDistance;
                 foreach (var outline in outlines) {
                     var candidate = outline.Nearest(point, best, constrain ? (Point?)start : null);
-                    if (candidate.HasValue) { hit = candidate; best = (point - hit.Value).Length; }
+                    if (candidate.HasValue) {
+                        hit = new ShapeSnapPoint(outline.Stroke, candidate.Value);
+                        best = (point - candidate.Value).Length;
+                    }
                 }
             }
             snapped = hit.HasValue;
@@ -168,7 +180,7 @@ namespace Wordsmith
                 }
             }
             ShowTarget(hit);
-            if (snapped) point = hit.Value;
+            if (snapped) point = hit.Value.Position;
             if (SnappingEnabled && ShapeDrag.IsClosedShape(tool))
                 return drawing ? sizeGuides.Match(tool, start, point, snappedStart, snapped, constrain, gridLocked) :
                     sizeGuides.AlignStart(tool, point, snapped || gridLocked);
@@ -178,12 +190,18 @@ namespace Wordsmith
             edgeGuides.ClearFeedback();
             return point;
         }
-        private void ShowTarget(Point? hit)
+        private void ShowTarget(ShapeSnapPoint? hit)
         {
             target.Visibility = hit.HasValue ? Visibility.Visible : Visibility.Hidden;
-            if (!hit.HasValue) return;
-            Canvas.SetLeft(target, hit.Value.X - target.Width / 2);
-            Canvas.SetTop(target, hit.Value.Y - target.Height / 2);
+            if (!hit.HasValue) { snapPoints.Data = null; return; }
+            Point contact = hit.Value.Position;
+            Canvas.SetLeft(target, contact.X - target.Width / 2);
+            Canvas.SetTop(target, contact.Y - target.Height / 2);
+            var frame = new Rect(0, 0, Width, Height);
+            var rings = new GeometryGroup();
+            foreach (Point point in Anchors(hit.Value.Stroke).Distinct())
+                if (point != contact && frame.Contains(point)) rings.Children.Add(new EllipseGeometry(point, 6, 6));
+            snapPoints.Data = rings;
         }
         private Stroke GrabAt(Point point) { return Strokes.LastOrDefault(s => ShapeStrokeMove.CanGrab(s, point)); }
         private void RefreshMoveCursor()
@@ -209,7 +227,6 @@ namespace Wordsmith
                 rawPointer = e.GetPosition(this);
                 var stroke = GrabAt(rawPointer);
                 CancelDrag();
-                target.Visibility = Visibility.Hidden;
                 if (stroke != null) {
                     Focus();
                     if (CaptureMouse()) {
@@ -245,7 +262,7 @@ namespace Wordsmith
             }
             RefreshMoveCursor();
             if (!drawing && (Keyboard.Modifiers & ModifierKeys.Control) != 0) {
-                target.Visibility = Visibility.Hidden;
+                ShowTarget(null);
                 sizeGuides.ClearFeedback(); edgeGuides.ClearFeedback();
                 return;
             }
@@ -293,19 +310,21 @@ namespace Wordsmith
                 EndMove();
             }
             drawing = false; preview.Points.Clear();
+            ShowTarget(null);
             edgeGuides.ClearFeedback(); sizeGuides.ClearFeedback();
         }
         protected override void OnMouseLeave(MouseEventArgs e)
         {
             base.OnMouseLeave(e);
             RefreshMoveCursor();
-            target.Visibility = Visibility.Hidden;
+            ShowTarget(null);
             edgeGuides.ClearFeedback(); sizeGuides.ClearFeedback();
         }
         private void CancelDrag()
         {
             if ((drawing || move != null) && IsMouseCaptured) ReleaseMouseCapture();
             drawing = false; preview.Points.Clear();
+            ShowTarget(null);
             sizeGuides.ClearFeedback(); edgeGuides.ClearFeedback();
         }
         private void EndMove()
@@ -321,7 +340,8 @@ namespace Wordsmith
             var points = e.Stroke.StylusPoints;
             foreach (int i in new[] { 0, points.Count - 1 }) {
                 var point = points[i];
-                var hit = Nearest(point.ToPoint());
+                var anchor = Nearest(point.ToPoint());
+                Point? hit = anchor.HasValue ? (Point?)anchor.Value.Position : null;
                 if (!hit.HasValue && GridSnapping) hit = ShapeGrid.Nearest(point.ToPoint(), new Rect(0, 0, Width, Height));
                 if (hit.HasValue) { point.X = hit.Value.X; point.Y = hit.Value.Y; points[i] = point; }
             }

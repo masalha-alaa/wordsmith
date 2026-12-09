@@ -8,12 +8,13 @@ namespace Wordsmith
     // Use the recorded centerline, including the actual segments of a saved ellipse.
     internal sealed class ShapeOutline
     {
+        internal readonly Stroke Stroke;
         internal readonly Tool Kind;
         internal readonly Rect Bounds;
         private readonly Point[] points;
         internal ShapeOutline(Stroke stroke, Tool kind)
         {
-            Kind = kind;
+            Stroke = stroke; Kind = kind;
             points = stroke.StylusPoints.Select(p => p.ToPoint()).ToArray();
             var bounds = Rect.Empty;
             foreach (Point p in points) bounds.Union(p);

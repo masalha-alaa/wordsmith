@@ -822,12 +822,15 @@ namespace Wordsmith
                 return drawing != null && drawing.Children.Count > 0;
             };
             var ring = pad.Guides.Children.OfType<System.Windows.Shapes.Ellipse>().Single();
+            var snapPoints = pad.Guides.Children.OfType<System.Windows.Shapes.Path>().Single();
+            var rectangleAnchors = new System.Collections.Generic.HashSet<Point>();
             Action<Point, Point> move = (grab, drop) => WithModifier(0x11, 0xA2, () => EditorDrag(editor, pad, grab, drop));
             Click(FindButton(editor, "Rectangle"));
             EditorDrag(editor, pad, new Point(40, 45), new Point(140, 120));
             Click(FindButton(editor, "Ellipse"));
             EditorDrag(editor, pad, new Point(200, 210), new Point(260, 260));
             var reference = PointBounds(pad.Strokes[0].StylusPoints);
+            rectangleAnchors.UnionWith(ShapeDrawingPad.Anchors(pad.Strokes[0]));
             var ellipse = pad.Strokes[1];
             var original = PointBounds(ellipse.StylusPoints);
             var grabAt = new Point(230, 235);
@@ -853,7 +856,20 @@ namespace Wordsmith
             Click(FindButton(editor, "Undo stroke"));
             var anchor = new Point(reference.Left + reference.Width / 2, reference.Bottom);
             var top = new Point(original.Left + original.Width / 2, original.Top);
-            move(grabAt, grabAt + (anchor - top) + new Vector(3, 4));
+            Point nearAnchor = grabAt + (anchor - top) + new Vector(3, 4);
+            WithModifier(0x11, 0xA2, delegate {
+                EditorMouse(editor, pad, 0x0201, 1, grabAt);
+                EditorMouse(editor, pad, 0x0200, 1, nearAnchor);
+                var guides = snapPoints.Data as GeometryGroup;
+                Check(ring.Visibility == Visibility.Visible && guides != null &&
+                    new System.Collections.Generic.HashSet<Point>(guides.Children.OfType<EllipseGeometry>().Select(g => g.Center))
+                        .SetEquals(rectangleAnchors.Where(point => point != anchor)),
+                    "Snapping to a rectangle midpoint reveals every other rectangle anchor");
+                EditorMouse(editor, pad, 0x0200, 1, nearAnchor + new Vector(0, 25));
+                Check(ring.Visibility != Visibility.Visible && snapPoints.Data == null,
+                    "Moving away hides all rectangle anchor guides");
+                EditorMouse(editor, pad, 0x0202, 0, nearAnchor);
+            });
             Check((ellipse.StylusPoints[3 * ShapeSettings.EllipseSegments / 4].ToPoint() - anchor).Length < .01,
                 "An ellipse anchor snaps to a rectangle midpoint with guides off");
             pad.Strokes.Remove(ellipse);
@@ -868,12 +884,15 @@ namespace Wordsmith
             WithModifier(0x11, 0xA2, delegate {
                 EditorMouse(editor, pad, 0x0201, 1, grabAt);
                 EditorMouse(editor, pad, 0x0200, 1, grabAt + (nearSide - tail));
-                Check(ring.Visibility == Visibility.Visible && Math.Abs(arrow.StylusPoints[0].X - reference.Right) < .01,
-                    "Moving an arrow attaches its tail between rectangle anchors and shows the contact ring");
+                var guides = snapPoints.Data as GeometryGroup;
+                Check(ring.Visibility == Visibility.Visible && Math.Abs(arrow.StylusPoints[0].X - reference.Right) < .01 &&
+                    guides != null && rectangleAnchors.SetEquals(guides.Children.OfType<EllipseGeometry>().Select(g => g.Center)),
+                    "Moving an arrow onto a rectangle edge shows the contact ring and all rectangle anchors");
                 EditorMouse(editor, pad, 0x0202, 0, grabAt + (nearSide - tail));
             });
             Check((arrow.StylusPoints[1].ToPoint() - arrow.StylusPoints[0].ToPoint() - (head - tail)).Length < .01 &&
-                ring.Visibility != Visibility.Visible, "A snapped arrow keeps its direction and length and clears the contact ring on release");
+                ring.Visibility != Visibility.Visible && snapPoints.Data == null,
+                "A snapped arrow keeps its direction and length and clears all snap guides on release");
             Click(FindButton(editor, "Undo stroke"));
             grabAt = new Point(90, 80);
             move(grabAt, grabAt + new Vector(tail.X - reference.Right - 3, tail.Y - reference.Top - 20));
@@ -1517,8 +1536,10 @@ namespace Wordsmith
             surface.CaptureMouse();
             Mouse(hwnd, 0x0200, 0, 183, 151);
             var drawing = VisualTreeHelper.GetDrawing(surface);
-            Check(drawing.Children.OfType<GeometryDrawing>().Any(item => item.Geometry is EllipseGeometry &&
-                ((EllipseGeometry)item.Geometry).Center == new Point(180, 150)), "Hovering with the arrow tool shows a nearby shape anchor");
+            var ringCenters = drawing.Children.OfType<GeometryDrawing>().Select(item => item.Geometry)
+                .OfType<EllipseGeometry>().Select(geometry => geometry.Center);
+            Check(new System.Collections.Generic.HashSet<Point>(ringCenters).SetEquals(left.AttachmentAnchors),
+                "Hovering near a rectangle anchor with the arrow tool shows all of that rectangle's anchors");
             DragOnOverlay(hwnd, 183, 151, 297, 151);
             arrow = doc.Marks.Last();
             Check(arrow.Endpoint(0) == new Point(180, 150) && arrow.Endpoint(1) == new Point(300, 150) &&
@@ -1582,8 +1603,10 @@ namespace Wordsmith
                 "Hovering near the middle of an existing line offers no connector snap");
             Mouse(hwnd, 0x0200, 0, 222, 171);
             drawing = VisualTreeHelper.GetDrawing(surface);
-            Check(drawing.Children.OfType<GeometryDrawing>().Any(item => item.Geometry is EllipseGeometry &&
-                ((EllipseGeometry)item.Geometry).Center == new Point(220, 170)), "An existing line endpoint shows a snap ring");
+            var ringCenters = drawing.Children.OfType<GeometryDrawing>().Select(item => item.Geometry)
+                .OfType<EllipseGeometry>().Select(geometry => geometry.Center);
+            Check(new System.Collections.Generic.HashSet<Point>(ringCenters).SetEquals(new[] { original.Endpoint(0), original.Endpoint(1) }),
+                "Hovering near one end of a line shows snap rings at both endpoints");
             DragOnOverlay(hwnd, 222, 171, 270, 235);
             var joint = doc.Marks[0].EndAttachment.Joint;
             Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(220, 170),

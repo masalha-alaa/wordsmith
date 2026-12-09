@@ -15,7 +15,7 @@ namespace Wordsmith
         private double copiedAngle;
         private SelectionFrame frame, preview, adjustedFrame;
         private Dictionary<Mark, Mark> adjustments;
-        private readonly List<Point> attachmentGuides = new List<Point>();
+        private readonly HashSet<Mark> attachmentGuideTargets = new HashSet<Mark>();
         private bool followAttachments;
         private int connectorEnd;
         private int handle;
@@ -35,7 +35,7 @@ namespace Wordsmith
         internal void CancelGesture()
         {
             gesture = Gesture.None; clickTarget = null; preview = null; adjustedFrame = null; adjustments = null;
-            attachmentGuides.Clear();
+            attachmentGuideTargets.Clear();
         }
         internal bool Prune()
         {
@@ -184,7 +184,7 @@ namespace Wordsmith
             if (hit.HasValue) {
                 end = hit.Value.Position;
                 attachment = ShapeAttachments.AttachTo(hit.Value, adjustments);
-                attachmentGuides.Add(end);
+                attachmentGuideTargets.Add(hit.Value.Mark);
             }
             var updated = mark.WithEndpoint(connectorEnd, end, attachment);
             adjustments[mark] = updated;
@@ -193,7 +193,7 @@ namespace Wordsmith
         internal void Update(Point point, bool shift, double now)
         {
             current = point;
-            attachmentGuides.Clear(); adjustments = null; adjustedFrame = null;
+            attachmentGuideTargets.Clear(); adjustments = null; adjustedFrame = null;
             if (gesture == Gesture.Marquee) {
                 var region = new Rect(start, current);
                 selected.Clear();
@@ -209,7 +209,7 @@ namespace Wordsmith
             bool snap = SnapAttachments && gesture == Gesture.Move && selected.Count == 1;
             if (preview == null || (!followAttachments && !snap)) return;
             Matrix change = frame.TransformTo(preview);
-            adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuides);
+            adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuideTargets);
             if (adjustments != null && selected.Any(adjustments.ContainsKey)) {
                 adjustedFrame = SelectionFrame.Around(selected.Select(mark => {
                     Mark updated;
@@ -255,7 +255,11 @@ namespace Wordsmith
                 ShapeAttachments.DrawAnchor(dc, connector.Endpoint(0));
                 ShapeAttachments.DrawAnchor(dc, connector.Endpoint(1));
             }
-            foreach (var guide in attachmentGuides) ShapeAttachments.DrawAnchor(dc, guide);
+            foreach (var target in attachmentGuideTargets) {
+                Mark adjusted;
+                if (target.Alpha(now) > 0)
+                    ShapeAttachments.DrawAnchors(dc, adjustments != null && adjustments.TryGetValue(target, out adjusted) ? adjusted : target);
+            }
         }
     }
 }

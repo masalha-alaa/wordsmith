@@ -15,7 +15,8 @@ namespace Wordsmith
         private readonly Point grab;
         private readonly Rect offsets;
         private readonly Tool kind;
-        private readonly Point[] handles, fixedLineEnds;
+        private readonly Point[] handles;
+        private readonly ShapeSnapPoint[] fixedLineEnds;
         private readonly ShapeOutline outline;
         private Vector offset;
         internal bool Changed { get { return offset != new Vector(); } }
@@ -32,8 +33,9 @@ namespace Wordsmith
             if (ShapeDrag.IsClosedShape(kind)) {
                 outline = new ShapeOutline(stroke, kind);
                 fixedLineEnds = others.Where(s => IsLine(ShapeDrawingPad.StrokeTool(s)))
-                    .SelectMany(s => s.StylusPoints.Take(2)).Select(p => p.ToPoint())
-                    .Where(new Rect(frame).Contains).Distinct().ToArray();
+                    .SelectMany(s => s.StylusPoints.Take(2).Select(p => new ShapeSnapPoint(s, p.ToPoint())))
+                    .Where(end => new Rect(frame).Contains(end.Position)).GroupBy(end => end.Position)
+                    .Select(group => group.First()).ToArray();
             }
         }
         private static bool IsLine(Tool tool) { return tool == Tool.Line || tool == Tool.Arrow; }
@@ -54,7 +56,7 @@ namespace Wordsmith
             }
             return inside.FillContains(point);
         }
-        internal Point? Update(Point pointer, List<Point> anchors, List<ShapeOutline> outlines, bool guides, bool snapToGrid,
+        internal ShapeSnapPoint? Update(Point pointer, List<ShapeSnapPoint> anchors, List<ShapeOutline> outlines, bool guides, bool snapToGrid,
             ShapeSizeGuides sizes, EdgeGuides edges)
         {
             Vector drag = pointer - grab;
@@ -85,22 +87,22 @@ namespace Wordsmith
         }
         private struct Contact
         {
-            internal Point? Target;
+            internal ShapeSnapPoint? Target;
             internal Vector Offset;
             internal double Radius { get { return Target.HasValue ? Offset.Length : ShapeSettings.SnapDistance; } }
-            internal void Consider(Point from, Point to, Rect allowed)
+            internal void Consider(Point from, ShapeSnapPoint to, Rect allowed)
             {
-                Vector change = to - from;
+                Vector change = to.Position - from;
                 double limit = Target.HasValue ? Offset.LengthSquared : ShapeSettings.SnapDistance * ShapeSettings.SnapDistance;
                 if (change.LengthSquared > limit || !allowed.Contains((Point)change)) return;
                 Target = to; Offset = change;
             }
         }
-        private Contact FindContact(Vector next, Rect allowed, List<Point> anchors, List<ShapeOutline> outlines, bool guides)
+        private Contact FindContact(Vector next, Rect allowed, List<ShapeSnapPoint> anchors, List<ShapeOutline> outlines, bool guides)
         {
             var contact = new Contact();
             foreach (Point handle in handles)
-                foreach (Point anchor in anchors)
+                foreach (var anchor in anchors)
                     contact.Consider(handle + next, anchor, allowed);
             // Named anchors take priority over contacts between a shaft end and a continuous outline.
             if (!guides || contact.Target.HasValue) return contact;
@@ -109,13 +111,13 @@ namespace Wordsmith
                     Point p = end.ToPoint() + next;
                     foreach (var other in outlines) {
                         var near = other.Nearest(p, contact.Radius, null);
-                        if (near.HasValue) contact.Consider(p, near.Value, allowed);
+                        if (near.HasValue) contact.Consider(p, new ShapeSnapPoint(other.Stroke, near.Value), allowed);
                     }
                 }
             } else if (outline != null) {
                 var frame = new Rect(-next.X, -next.Y, ShapeSettings.PadSize, ShapeSettings.PadSize);
-                foreach (Point end in fixedLineEnds) {
-                    var near = outline.Nearest(end - next, contact.Radius, null, frame);
+                foreach (var end in fixedLineEnds) {
+                    var near = outline.Nearest(end.Position - next, contact.Radius, null, frame);
                     if (near.HasValue) contact.Consider(near.Value + next, end, allowed);
                 }
             }

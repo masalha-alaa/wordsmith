@@ -90,6 +90,18 @@ namespace Wordsmith
             dc.DrawEllipse(null, Ring, point, 6, 6);
         }
 
+        internal static void DrawAnchors(DrawingContext dc, Mark mark)
+        {
+            if (mark.IsConnector) {
+                for (int end = 0; end < 2; end++)
+                    if (mark.HasEndpointInk(end)) DrawAnchor(dc, mark.Endpoint(end));
+                return;
+            }
+            Matrix placement = mark.Placement;
+            foreach (Point local in mark.AttachmentAnchors.Distinct())
+                if (mark.HasInkAtAnchor(local)) DrawAnchor(dc, placement.Transform(local));
+        }
+
         private struct LooseEnd
         {
             internal readonly Mark Connector;
@@ -130,7 +142,7 @@ namespace Wordsmith
 
         // The same replacements are used for the live preview and the document's undoable edit.
         internal static Dictionary<Mark, Mark> Transform(List<Mark> marks, HashSet<Mark> selected, Matrix change,
-            bool follow, bool snap, double now, List<Point> guides)
+            bool follow, bool snap, double now, HashSet<Mark> guideTargets)
         {
             if (!follow && !snap) return null;
             var single = selected.Count == 1 ? selected.First() : null;
@@ -144,7 +156,7 @@ namespace Wordsmith
                 }
             }
             object snapTarget = looseEnd.HasValue ? single.AttachmentId : null;
-            if (looseEnd.HasValue) guides.Add(looseEnd.Value.Anchor);
+            if (looseEnd.HasValue) guideTargets.Add(looseEnd.Value.Connector);
             Dictionary<Mark, Mark> adjustments = null;
             IEnumerable<Mark> candidates = selected;
             if (looseEnd.HasValue || movedAttachments.Count > 0) candidates = marks;
@@ -167,7 +179,7 @@ namespace Wordsmith
                 adjustments.Add(connector, basis.WithConnectorEndpoints(nextStart, nextEnd, startAttachment, endAttachment));
             }
             if (snap && single != null && single.IsConnector)
-                adjustments = SnapConnector(marks, single, change, now, guides, adjustments);
+                adjustments = SnapConnector(marks, single, change, now, guideTargets, adjustments);
             return adjustments;
         }
 
@@ -185,7 +197,7 @@ namespace Wordsmith
         }
 
         private static Dictionary<Mark, Mark> SnapConnector(List<Mark> marks, Mark original, Matrix change, double now,
-            List<Point> guides, Dictionary<Mark, Mark> adjustments)
+            HashSet<Mark> guideTargets, Dictionary<Mark, Mark> adjustments)
         {
             Mark connector;
             if (adjustments == null || !adjustments.TryGetValue(original, out connector)) connector = original.Transformed(change);
@@ -201,12 +213,12 @@ namespace Wordsmith
             if (adjustments == null) adjustments = new Dictionary<Mark, Mark>();
             if (startHit.HasValue) {
                 startAttachment = AttachTo(startHit.Value, adjustments);
-                guides.Add(start);
+                guideTargets.Add(startHit.Value.Mark);
             }
             if (endHit.HasValue) {
                 end = endHit.Value.Position;
                 endAttachment = AttachTo(endHit.Value, adjustments);
-                guides.Add(end);
+                guideTargets.Add(endHit.Value.Mark);
             }
             adjustments[original] = connector.WithConnectorEndpoints(start, end, startAttachment, endAttachment);
             return adjustments;
