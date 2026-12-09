@@ -404,6 +404,7 @@ namespace Wordsmith
         internal const string NextNumber = "Next number";
         internal const string RestartSteps = "Restart at {0}";
         internal const string RestartNumberStepsAtZero = "Restart Number steps at 0";
+        internal const string SnapShapeAttachments = "Snap and attach lines and arrows";
         internal const string Shapes = "Shapes";
         internal const string Highlighter = "Highlighter";
         internal const string FadingInk = "Fading ink";
@@ -474,6 +475,7 @@ namespace Wordsmith
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
         internal const string RestartNumberStepsAtZero = "Enable to restart the Number Steps tool at 0 when clicking the Restart button or right-clicking the canvas while the tool is active. Disable to restart at 1.";
+        internal const string SnapShapeAttachments = "Show nearby shape anchors while drawing or moving shapes. Attached line and arrow ends follow their shapes.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";
         internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen or Highlighter selected, roll the wheel up to thicken the stroke or down to narrow it.";
         internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";

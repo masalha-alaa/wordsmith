@@ -127,6 +127,7 @@ namespace Wordsmith
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             VerifyClickShapes(studio, hwnd);
             VerifyNumberSteps(studio, hwnd);
+            VerifyShapeAttachments(studio, hwnd);
             VerifyShapeSelection(studio, hwnd);
             studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen size"));
@@ -285,6 +286,14 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
+            var attachments = FindButton(dialog, "Snap and attach lines and arrows off");
+            Check(attachments != null && !studio.Prefs.SnapShapeAttachments, "Shape attachment snapping is off by default");
+            Click(attachments);
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var storedPrefs = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(storedPrefs.SnapShapeAttachments, "Settings saves the shape attachment preference");
+            }
+            Click(attachments);
             var sizeBox = (Border)((Panel)shapeSize.Parent).Parent;
             foreach (string value in new[] { "4", "40", "512" }) {
                 shapeSize.Text = value; dialog.UpdateLayout();
@@ -1327,6 +1336,81 @@ namespace Wordsmith
         {
             Mouse(hwnd, 0x0200, 0, x, y); Mouse(hwnd, 0x0201, 1, x, y);
             Mouse(hwnd, 0x0200, 1, endX, endY); Mouse(hwnd, 0x0202, 0, endX, endY);
+        }
+        private static void VerifyShapeAttachments(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            Point railOrigin = studio.Rail.PointToScreen(new Point());
+            var area = Desktop.WorkArea(railOrigin);
+            Desktop.Place(studio.Rail, area.Right - 100, area.Top + 20); Pump();
+            bool fading = studio.Prefs.FadeEnabled;
+            studio.Prefs.FadeEnabled = false;
+            doc.Clear();
+            var left = Draw(Tool.Rectangle, new Point(120, 120), new Point(180, 180), 2);
+            var right = Draw(Tool.Rectangle, new Point(300, 120), new Point(360, 180), 2);
+            doc.Add(left); doc.Add(right);
+            studio.Run("Arrow"); Pump();
+            var surface = (FrameworkElement)((Canvas)studio.Overlay.Content).Children[0];
+            surface.CaptureMouse();
+            DragOnOverlay(hwnd, 183, 151, 297, 151);
+            var arrow = doc.Marks.Last();
+            Check(arrow.IsConnector && !arrow.HasAttachments && (arrow.Endpoint(0) - new Point(183, 151)).LengthSquared < .000001,
+                "Drawing near a shape leaves endpoints free when snapping is off");
+            studio.Run("Undo");
+            studio.Prefs.SnapShapeAttachments = true;
+            studio.Run("Arrow"); Pump();
+            surface.CaptureMouse();
+            Mouse(hwnd, 0x0200, 0, 183, 151);
+            var drawing = VisualTreeHelper.GetDrawing(surface);
+            Check(drawing.Children.OfType<GeometryDrawing>().Any(item => item.Geometry is EllipseGeometry &&
+                ((EllipseGeometry)item.Geometry).Center == new Point(180, 150)), "Hovering with the arrow tool shows a nearby shape anchor");
+            DragOnOverlay(hwnd, 183, 151, 297, 151);
+            arrow = doc.Marks.Last();
+            Check(arrow.Endpoint(0) == new Point(180, 150) && arrow.Endpoint(1) == new Point(300, 150) &&
+                arrow.StartTarget == left.AttachmentId && arrow.EndTarget == right.AttachmentId, "An arrow can attach to two shapes while drawing");
+
+            studio.Run(CommandIds.Select);
+            Mouse(hwnd, 0x0201, 1, 145, 140);
+            Mouse(hwnd, 0x0200, 1, 165, 170);
+            drawing = VisualTreeHelper.GetDrawing(surface);
+            Check(doc.Marks.Last() == arrow && drawing.Children.OfType<GeometryDrawing>().Any(item =>
+                item.Geometry is StreamGeometry && item.Geometry.Bounds.Left == 200), "Dragging a shape stretches its arrow in the live preview");
+            Mouse(hwnd, 0x0202, 0, 165, 170);
+            var stretched = doc.Marks.Last();
+            Check(stretched.Endpoint(0) == new Point(200, 180) && stretched.Endpoint(1) == new Point(300, 150) && doc.Marks[1] == right,
+                "Moving one shape keeps the opposite shape and arrow endpoint in place");
+            studio.Run("Undo");
+            Check(doc.Marks[0] == left && doc.Marks.Last() == arrow, "One undo restores the shape and its attached arrow");
+            studio.Run("Redo");
+            Check(doc.Marks.Last() == stretched, "Redo restores the stretched arrow and its attachments");
+
+            DragOnOverlay(hwnd, 250, 165, 250, 165);
+            DragOnOverlay(hwnd, 300, 150, 280, 210);
+            var detached = doc.Marks.Last();
+            Check(detached.StartTarget == left.AttachmentId && detached.EndTarget == null && detached.Endpoint(1) == new Point(280, 210),
+                "Dragging a selected endpoint away releases just that attachment");
+            DragOnOverlay(hwnd, 330, 140, 312, 200);
+            var reattached = doc.Marks.Last();
+            Check(reattached.EndTarget == right.AttachmentId && reattached.Endpoint(1) == new Point(282, 210),
+                "Moving a shape near a free endpoint attaches it on release");
+
+            var copies = doc.AddCopies(doc.Marks, new Vector(50, 0), studio.Now);
+            var copy = copies.Single(mark => mark.IsConnector);
+            Check(copy.StartTarget != reattached.StartTarget && copy.EndTarget != reattached.EndTarget &&
+                copies.Any(mark => mark.IsAttachmentTarget && mark.AttachmentId == copy.EndTarget),
+                "Duplicated attachments point to the copied shapes");
+            var movedRight = doc.Marks[1];
+            doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { movedRight });
+            var orphan = doc.Marks.Single(mark => mark.IsConnector && !copies.Contains(mark));
+            Check(orphan.EndTarget == null && orphan.Endpoint(1) == reattached.Endpoint(1), "Deleting a target releases the endpoint at its last position");
+            studio.Run("Undo");
+            Check(doc.Marks.Contains(movedRight) && doc.Marks.Contains(reattached), "Undoing a target deletion restores its attachment");
+
+            studio.Prefs.SnapShapeAttachments = false;
+            studio.Prefs.FadeEnabled = fading;
+            doc.Clear();
+            studio.Run("Pen");
+            Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
         }
         private static void VerifyShapeSelection(Studio studio, IntPtr hwnd)
         {

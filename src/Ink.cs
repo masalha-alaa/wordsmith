@@ -15,10 +15,18 @@ namespace Wordsmith
         public Tool Tool;
         public Color Color;
         public Geometry CustomOutline;
+        internal CustomShape ShapeTemplate;
         public double Width;
         // Drawing and erasing use the original ink coordinates. Finished marks can be placed as a unit.
-        private readonly List<Point> points = new List<Point>();
+        private List<Point> points = new List<Point>();
         private Transform placement = Transform.Identity;
+        private object attachmentId;
+        private Point[] anchors;
+        internal object StartTarget, EndTarget;
+        internal object AttachmentId { get { return attachmentId ?? (attachmentId = new object()); } }
+        internal bool IsConnector { get { return Tool == Tool.Line || Tool == Tool.Arrow; } }
+        internal bool HasAttachments { get { return StartTarget != null || EndTarget != null; } }
+        internal bool IsAttachmentTarget { get { return Tool == Tool.Rectangle || Tool == Tool.Ellipse || Tool == Tool.Custom; } }
         // Membership runs from the innermost group to the outermost and is shared by undo snapshots.
         private object[] groups = Array.Empty<object>();
         public IReadOnlyList<Point> Points { get { return placement.Value.IsIdentity ? points : points.ConvertAll(placement.Transform); } }
@@ -43,6 +51,68 @@ namespace Wordsmith
             geometry = null;
             inkArea = null;
             visibleBounds = null;
+            anchors = null;
+        }
+
+        internal Point Endpoint(int end) { return placement.Transform(points[end == 0 ? 0 : points.Count - 1]); }
+
+        internal Point[] AttachmentAnchors
+        {
+            get {
+                if (anchors != null) return anchors;
+                if (!IsAttachmentTarget || points.Count < 2 || points[0] == points[1]) return Array.Empty<Point>();
+                if (Tool == Tool.Custom) {
+                    var stamp = CustomShape.Placement(CustomOutline, points[0], points[1]);
+                    return anchors = stamp.HasValue && ShapeTemplate != null
+                        ? ShapeTemplate.Anchors.Select(stamp.Value.Transform).ToArray() : Array.Empty<Point>();
+                }
+                var bounds = new Rect(points[0], points[1]);
+                var center = bounds.TopLeft + new Vector(bounds.Width / 2, bounds.Height / 2);
+                double diagonal = Tool == Tool.Ellipse ? Math.Sqrt(.5) : 1;
+                double x = bounds.Width / 2, y = bounds.Height / 2;
+                return anchors = new[] {
+                    center + new Vector(0, -y), center + new Vector(x * diagonal, -y * diagonal),
+                    center + new Vector(x, 0), center + new Vector(x * diagonal, y * diagonal),
+                    center + new Vector(0, y), center + new Vector(-x * diagonal, y * diagonal),
+                    center + new Vector(-x, 0), center + new Vector(-x * diagonal, -y * diagonal)
+                };
+            }
+        }
+        internal bool HasInkAtAnchor(Point local) { return eraseClip == null || eraseClip.FillContains(local); }
+
+        internal Mark WithConnectorEndpoints(Point start, Point end, object startTarget, object endTarget)
+        {
+            bool positionChanged = start != Endpoint(0) || end != Endpoint(1);
+            if (!positionChanged && startTarget == StartTarget && endTarget == EndTarget) return this;
+            var copy = (Mark)MemberwiseClone();
+            copy.StartTarget = startTarget;
+            copy.EndTarget = endTarget;
+            if (positionChanged) {
+                var inverse = placement.Value;
+                inverse.Invert();
+                start = inverse.Transform(start); end = inverse.Transform(end);
+                if (eraseClip != null) copy.eraseClip = MoveConnectorClip(start, end);
+                copy.points = new List<Point> { start, end };
+                copy.geometry = null;
+                copy.inkArea = null;
+                copy.visibleBounds = null;
+            }
+            return copy;
+        }
+        private Geometry MoveConnectorClip(Point start, Point end)
+        {
+            Vector before = points[points.Count - 1] - points[0], after = end - start;
+            var change = Matrix.Identity;
+            change.Translate(-points[0].X, -points[0].Y);
+            if (before.LengthSquared > 0 && after.LengthSquared > 0) {
+                change.Rotate(-Vector.AngleBetween(new Vector(1, 0), before));
+                change.Scale(after.Length / before.Length, 1);
+                change.Rotate(Vector.AngleBetween(new Vector(1, 0), after));
+            }
+            change.Translate(start.X, start.Y);
+            var clip = Map(eraseClip, change);
+            clip.Freeze();
+            return clip;
         }
 
         public void FinishAt(Point end, int clickShapeSize)
@@ -213,6 +283,7 @@ namespace Wordsmith
             var copy = Transformed(change);
             copy.CompletedAt = now;
             copy.groups = groups.Select(copyGroup).ToArray();
+            copy.attachmentId = null;
             return copy;
         }
         internal Mark WithColor(Color color)
@@ -294,6 +365,7 @@ namespace Wordsmith
                 nextStepNumber = Math.Min(nextStepNumber + 1, MaximumStepNumber);
             }
             Marks.Add(mark);
+            if (mark.HasAttachments) ReleaseMissingTargets();
         }
         internal Mark EditText(Mark original, string caption)
         {
@@ -307,6 +379,7 @@ namespace Wordsmith
         }
         public HashSet<Mark> AddCopies(IEnumerable<Mark> originals, Vector offset, double now)
         {
+            var source = originals.ToList();
             var copies = new List<Mark>();
             var translation = Matrix.Identity;
             translation.Translate(offset.X, offset.Y);
@@ -316,12 +389,26 @@ namespace Wordsmith
                 if (!groupCopies.TryGetValue(group, out copy)) groupCopies.Add(group, copy = new object());
                 return copy;
             };
-            foreach (var original in originals) copies.Add(original.Copy(translation, now, copyGroup));
+            foreach (var original in source) copies.Add(original.Copy(translation, now, copyGroup));
+            if (copies.Any(mark => mark.HasAttachments)) {
+                var targetCopies = new Dictionary<object, object>();
+                for (int i = 0; i < source.Count; i++)
+                    if (source[i].IsAttachmentTarget) targetCopies[source[i].AttachmentId] = copies[i].AttachmentId;
+                foreach (var copy in copies) {
+                    copy.StartTarget = RemapTarget(copy.StartTarget, targetCopies);
+                    copy.EndTarget = RemapTarget(copy.EndTarget, targetCopies);
+                }
+            }
             if (copies.Count > 0) {
                 Record(new List<Mark>(Marks));
                 Marks.AddRange(copies);
             }
             return new HashSet<Mark>(copies);
+        }
+        private static object RemapTarget(object target, Dictionary<object, object> copies)
+        {
+            object copy;
+            return target != null && copies.TryGetValue(target, out copy) ? copy : null;
         }
         private bool CanMoveLayerAt(HashSet<Mark> selected, int index, int neighbor)
         {
@@ -352,20 +439,28 @@ namespace Wordsmith
         {
             if (selected.Count == 0) return;
             var before = new List<Mark>(Marks);
-            if (Marks.RemoveAll(selected.Contains) != 0) Record(before);
+            if (Marks.RemoveAll(selected.Contains) != 0) {
+                ReleaseMissingTargets();
+                Record(before);
+            }
         }
         public void Erase(Point from, Point to, double radius, bool partial = false)
         {
             Geometry sweep = from == to ? (Geometry)new EllipseGeometry(to, radius, radius) :
                 new LineGeometry(from, to).GetWidenedPathGeometry(new Pen(Brushes.Black, radius * 2) {
                     StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+            bool removedTarget = false;
             for (int i = Marks.Count - 1; i >= 0; i--) {
-                if (!Marks[i].Intersects(sweep)) continue;
+                var mark = Marks[i];
+                if (!mark.Intersects(sweep)) continue;
                 if (beforeErase == null) beforeErase = new List<Mark>(Marks);
-                Mark remaining = partial ? Marks[i].Without(sweep) : null;
-                if (remaining == null) Marks.RemoveAt(i);
-                else Marks[i] = remaining;
+                Mark remaining = partial ? mark.Without(sweep) : null;
+                if (remaining == null) {
+                    removedTarget |= mark.IsAttachmentTarget;
+                    Marks.RemoveAt(i);
+                } else Marks[i] = remaining;
             }
+            if (removedTarget) ReleaseMissingTargets();
         }
         public void EndErase()
         {
@@ -379,9 +474,9 @@ namespace Wordsmith
             Record(new List<Mark>(Marks));
             Marks.Clear();
         }
-        public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change)
+        public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change, Dictionary<Mark, Mark> adjustments = null)
         {
-            return ReplaceSelected(selected, mark => mark.Transformed(change));
+            return ReplaceSelected(selected, mark => change.IsIdentity ? mark : mark.Transformed(change), adjustments);
         }
         internal HashSet<Mark> RecolorSelected(HashSet<Mark> selected, Color color)
         {
@@ -396,19 +491,23 @@ namespace Wordsmith
         {
             ReplaceSelected(selected, mark => mark.WithGroup(null));
         }
-        private HashSet<Mark> ReplaceSelected(HashSet<Mark> selected, Func<Mark, Mark> replace)
+        private HashSet<Mark> ReplaceSelected(HashSet<Mark> selected, Func<Mark, Mark> replace, Dictionary<Mark, Mark> adjustments = null)
         {
             var updated = new HashSet<Mark>();
             List<Mark> after = null;
             for (int i = 0; i < Marks.Count; i++) {
                 var original = Marks[i];
-                if (!selected.Contains(original)) continue;
-                var replacement = replace(original);
+                bool isSelected = selected.Contains(original);
+                Mark replacement;
+                if (adjustments == null || !adjustments.TryGetValue(original, out replacement)) {
+                    if (!isSelected) continue;
+                    replacement = replace(original);
+                }
                 if (replacement != original) {
                     if (after == null) after = new List<Mark>(Marks);
                     after[i] = replacement;
                 }
-                updated.Add(replacement);
+                if (isSelected) updated.Add(replacement);
             }
             if (after != null) {
                 Record(new List<Mark>(Marks));
@@ -432,9 +531,28 @@ namespace Wordsmith
             to.Add(new Snapshot(new List<Mark>(Marks), previous.StepSequence, nextStepNumber));
             Marks.Clear();
             Marks.AddRange(previous.Marks.Where(m => m.Alpha(now) > 0));
+            if (Marks.Count != previous.Marks.Count) ReleaseMissingTargets();
             // Only a placement in the current sequence can rewind or advance its counter.
             if (previous.StepSequence == stepSequence) nextStepNumber = previous.NextStep;
             from.RemoveAt(last);
+        }
+        internal bool RemoveExpired(double now)
+        {
+            if (Marks.RemoveAll(mark => mark.Alpha(now) <= 0) == 0) return false;
+            ReleaseMissingTargets();
+            return true;
+        }
+        private void ReleaseMissingTargets()
+        {
+            if (!Marks.Any(mark => mark.HasAttachments)) return;
+            var targets = new HashSet<object>(Marks.Where(mark => mark.IsAttachmentTarget).Select(mark => mark.AttachmentId));
+            for (int i = 0; i < Marks.Count; i++) {
+                var mark = Marks[i];
+                if (!mark.HasAttachments) continue;
+                var start = targets.Contains(mark.StartTarget) ? mark.StartTarget : null;
+                var end = targets.Contains(mark.EndTarget) ? mark.EndTarget : null;
+                Marks[i] = mark.WithConnectorEndpoints(mark.Endpoint(0), mark.Endpoint(1), start, end);
+            }
         }
         public void Draw(DrawingContext dc, double now, Mark hidden = null)
         {

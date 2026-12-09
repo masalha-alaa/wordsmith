@@ -12,6 +12,7 @@ namespace Wordsmith
         public string Id, Name;
         public byte[] Ink;
         private Geometry outline;
+        private Point[] anchors;
         internal string Command { get { return "CustomShape/" + Id; } }
 
         internal StrokeCollection OpenDrawing()
@@ -55,19 +56,34 @@ namespace Wordsmith
         }
         internal static Geometry Place(Geometry outline, Point start, Point end)
         {
+            var placement = Placement(outline, start, end);
+            if (!placement.HasValue) return Geometry.Empty;
+            var group = new GeometryGroup { Transform = new MatrixTransform(placement.Value) };
+            group.Children.Add(outline);
+            group.Freeze();
+            return group;
+        }
+        internal Point[] Anchors
+        {
+            get {
+                if (anchors == null) {
+                    var frame = new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
+                    anchors = OpenDrawing().SelectMany(ShapeDrawingPad.Anchors).Where(frame.Contains).Distinct().ToArray();
+                }
+                return anchors;
+            }
+        }
+        internal static Matrix? Placement(Geometry outline, Point start, Point end)
+        {
             var bounds = outline.Bounds;
             var span = Math.Max(bounds.Width, bounds.Height);
             var size = Math.Max(Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
-            if (span <= 0 || size <= 0) return Geometry.Empty;
+            if (bounds.IsEmpty || span <= 0 || size <= 0) return null;
             double scale = size / span;
             Point anchor = new Point(end.X < start.X ? bounds.Right : bounds.Left,
                 end.Y < start.Y ? bounds.Bottom : bounds.Top);
-            var group = new GeometryGroup();
-            group.Children.Add(outline);
-            group.Transform = new MatrixTransform(scale, 0, 0, scale,
+            return new Matrix(scale, 0, 0, scale,
                 start.X - anchor.X * scale, start.Y - anchor.Y * scale);
-            group.Freeze();
-            return group;
         }
         internal bool Valid()
         {

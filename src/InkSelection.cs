@@ -8,15 +8,20 @@ namespace Wordsmith
 {
     internal sealed class InkSelection
     {
-        private enum Gesture { None, Marquee, Move, Resize, Rotate }
+        private enum Gesture { None, Marquee, Move, Resize, Rotate, ConnectorEnd }
         private readonly InkDocument document;
         private HashSet<Mark> selected = new HashSet<Mark>();
         private Mark[] copied = new Mark[0];
         private double copiedAngle;
-        private SelectionFrame frame, preview;
+        private SelectionFrame frame, preview, adjustedFrame;
+        private Dictionary<Mark, Mark> adjustments;
+        private readonly List<Point> attachmentGuides = new List<Point>();
+        private bool followAttachments;
+        private int connectorEnd;
         private int handle;
         private bool rotationBelow;
         internal Size Viewport { get; set; }
+        internal bool SnapAttachments { get; set; }
         private Gesture gesture;
         private Mark clickTarget;
         private Point start, current;
@@ -27,7 +32,11 @@ namespace Wordsmith
         internal bool HasSelection { get { return selected.Count != 0; } }
         internal bool HasMultipleMarks { get { return selected.Count > 1; } }
         internal void Clear() { selected.Clear(); frame = null; CancelGesture(); }
-        internal void CancelGesture() { gesture = Gesture.None; clickTarget = null; preview = null; }
+        internal void CancelGesture()
+        {
+            gesture = Gesture.None; clickTarget = null; preview = null; adjustedFrame = null; adjustments = null;
+            attachmentGuides.Clear();
+        }
         internal bool Prune()
         {
             int previousCount = selected.Count;
@@ -48,6 +57,7 @@ namespace Wordsmith
         {
             if (frame == null) return Cursors.Arrow;
             if (gesture == Gesture.Resize || gesture == Gesture.Rotate) return frame.CursorFor(handle);
+            if (gesture == Gesture.ConnectorEnd || (!Active && ConnectorEndAt(point) >= 0)) return Cursors.Cross;
             if (Active) return Cursors.Arrow;
             return frame.CursorFor(frame.HitHandle(point, Viewport));
         }
@@ -133,6 +143,9 @@ namespace Wordsmith
         {
             Prune();
             start = current = point;
+            connectorEnd = ConnectorEndAt(point);
+            if (connectorEnd >= 0) { gesture = Gesture.ConnectorEnd; return; }
+            followAttachments = document.Marks.Any(mark => mark.HasAttachments);
             handle = frame == null ? SelectionFrame.NoHandle : frame.HitHandle(point, Viewport);
             if (handle != SelectionFrame.NoHandle) {
                 gesture = handle == SelectionFrame.RotationHandle ? Gesture.Rotate : Gesture.Resize;
@@ -151,9 +164,36 @@ namespace Wordsmith
                 selected.Clear(); frame = null; gesture = Gesture.Marquee;
             }
         }
-        internal void Update(Point point, bool shift)
+        private int ConnectorEndAt(Point point)
+        {
+            if (!SnapAttachments || selected.Count != 1) return -1;
+            var mark = selected.First();
+            if (!mark.IsConnector) return -1;
+            double first = (mark.Endpoint(0) - point).LengthSquared, last = (mark.Endpoint(1) - point).LengthSquared;
+            if (first <= last && first <= 36) return 0;
+            return last <= 36 ? 1 : -1;
+        }
+        private void UpdateConnectorEnd(Point point, bool shift, double now)
+        {
+            var mark = selected.First();
+            var other = mark.Endpoint(1 - connectorEnd);
+            var end = ShapeDrag.Endpoint(mark.Tool, other, mark.Endpoint(connectorEnd) + (point - start), shift);
+            var hit = ShapeAttachments.FindAnchor(document.Marks, end, now, other, shift);
+            object target = null;
+            if (hit.HasValue) {
+                end = hit.Value.Position;
+                target = hit.Value.Shape.AttachmentId;
+                attachmentGuides.Add(end);
+            }
+            var updated = connectorEnd == 0 ? mark.WithConnectorEndpoints(end, other, target, mark.EndTarget)
+                : mark.WithConnectorEndpoints(other, end, mark.StartTarget, target);
+            adjustments = new Dictionary<Mark, Mark> { { mark, updated } };
+            adjustedFrame = SelectionFrame.Around(adjustments.Values, frame.Angle);
+        }
+        internal void Update(Point point, bool shift, double now)
         {
             current = point;
+            attachmentGuides.Clear(); adjustments = null; adjustedFrame = null;
             if (gesture == Gesture.Marquee) {
                 var region = new Rect(start, current);
                 selected.Clear();
@@ -165,14 +205,25 @@ namespace Wordsmith
             else if (gesture == Gesture.Move) preview = frame.Moved(point - start);
             else if (gesture == Gesture.Resize) preview = frame.Resized(handle, point - start, shift);
             else if (gesture == Gesture.Rotate) preview = frame.Rotated(start, point, shift);
+            else if (gesture == Gesture.ConnectorEnd) UpdateConnectorEnd(point, shift, now);
+            bool snap = SnapAttachments && gesture == Gesture.Move && selected.Count == 1;
+            if (preview == null || (!followAttachments && !snap)) return;
+            Matrix change = frame.TransformTo(preview);
+            adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuides);
+            if (adjustments != null && selected.Any(adjustments.ContainsKey)) {
+                adjustedFrame = SelectionFrame.Around(selected.Select(mark => {
+                    Mark updated;
+                    return adjustments.TryGetValue(mark, out updated) ? updated : mark.Transformed(change);
+                }), preview.Angle);
+            }
         }
-        internal void Complete(Point point, bool shift)
+        internal void Complete(Point point, bool shift, double now)
         {
-            Update(point, shift);
-            if (preview != null) {
-                Matrix change = frame.TransformTo(preview);
-                if (!change.IsIdentity) selected = document.TransformSelected(selected, change);
-                frame = preview;
+            Update(point, shift, now);
+            if (preview != null || adjustments != null) {
+                Matrix change = preview == null ? Matrix.Identity : frame.TransformTo(preview);
+                selected = document.TransformSelected(selected, change, adjustments);
+                frame = adjustedFrame ?? preview ?? frame;
             } else if (gesture == Gesture.Move && clickTarget != null && !selected.Contains(clickTarget)) {
                 SelectMark(clickTarget);
             }
@@ -180,20 +231,31 @@ namespace Wordsmith
         }
         internal void Draw(DrawingContext dc, double now)
         {
-            if (preview == null) document.Draw(dc, now);
+            if (preview == null && adjustments == null) document.Draw(dc, now);
             else {
-                var transform = new MatrixTransform(frame.TransformTo(preview));
+                var transform = preview == null ? null : new MatrixTransform(frame.TransformTo(preview));
                 foreach (var mark in document.Marks) {
-                    bool moving = selected.Contains(mark);
+                    Mark adjusted;
+                    if (adjustments != null && adjustments.TryGetValue(mark, out adjusted)) {
+                        adjusted.Draw(dc, now);
+                        continue;
+                    }
+                    bool moving = transform != null && selected.Contains(mark);
                     if (moving) dc.PushTransform(transform);
                     mark.Draw(dc, now);
                     if (moving) dc.Pop();
                 }
             }
-            var display = preview ?? frame;
+            var display = adjustedFrame ?? preview ?? frame;
             if (display != null) display.Draw(dc, gesture == Gesture.Rotate ? rotationBelow : display.RotationBelow(Viewport));
             if (gesture == Gesture.Marquee)
                 dc.DrawRectangle(ThemeColors.SelectionFill, Border, new Rect(start, current));
+            if (SnapAttachments && !Active && selected.Count == 1 && selected.First().IsConnector) {
+                var connector = selected.First();
+                ShapeAttachments.DrawAnchor(dc, connector.Endpoint(0));
+                ShapeAttachments.DrawAnchor(dc, connector.Endpoint(1));
+            }
+            foreach (var guide in attachmentGuides) ShapeAttachments.DrawAnchor(dc, guide);
         }
     }
 }

@@ -92,6 +92,10 @@ namespace Wordsmith
                 Heading(UiText.Ink);
                 ClickShapeSizeSetting();
                 Paragraph(HelpText.InkSettings);
+                Toggle(UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
+                    studio.Prefs.SnapShapeAttachments = v;
+                    studio.Overlay.RefreshMode();
+                });
                 Toggle(UiText.RestartNumberStepsAtZero, HelpText.RestartNumberStepsAtZero,
                     studio.Prefs.RestartNumberStepsAtZero, delegate(bool restartAtZero) {
                         studio.Prefs.RestartNumberStepsAtZero = restartAtZero;
