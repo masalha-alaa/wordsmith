@@ -224,7 +224,7 @@ namespace Wordsmith
             Action updateBlock = delegate {
                 bool disabled = studio.Prefs.DisabledShortcuts.Contains(binding.Command);
                 string action = (disabled ? UiText.EnableShortcutFor : UiText.DisableShortcutFor) + binding.Name;
-                block.ToolTip = action;
+                ((ToolTip)block.ToolTip).Content = action;
                 System.Windows.Automation.AutomationProperties.SetName(block, action);
                 block.Background = disabled ? ThemeColors.Active : Brushes.Transparent;
                 button.IsEnabled = !disabled;
@@ -298,7 +298,9 @@ namespace Wordsmith
         {
             var button = Theme.Button(Theme.Glyph(icon, ThemeColors.Muted, DetailsLayout.ShortcutIconSize), name, Brushes.Transparent);
             button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
-            button.ToolTip = name;
+            var tip = new ToolTip { Content = name };
+            button.ToolTip = tip;
+            button.MouseLeave += delegate { tip.IsOpen = false; };
             return button;
         }
         internal void RefreshShapeShortcuts()
