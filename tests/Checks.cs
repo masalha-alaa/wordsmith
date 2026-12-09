@@ -2341,6 +2341,10 @@ namespace Wordsmith
             var visibilityButton = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
             var block = FindButton(dialog, UiText.DisableShortcutFor + UiText.ShowHideInk);
             var blockTip = (ToolTip)block.ToolTip;
+            var conflictTip = (ToolTip)redoButton.ToolTip;
+            Check(blockTip.Background == conflictTip.Background && blockTip.BorderBrush == conflictTip.BorderBrush &&
+                blockTip.Foreground == conflictTip.Foreground && blockTip.FontFamily == conflictTip.FontFamily &&
+                blockTip.FontSize == conflictTip.FontSize, "Block and shortcut warning tooltips share their colors and typography");
             for (int visit = 1; visit <= 2; visit++) {
                 HoverEvent(block, WpfMouse.MouseEnterEvent);
                 WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
