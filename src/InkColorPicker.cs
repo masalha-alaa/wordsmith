@@ -59,7 +59,7 @@ namespace Wordsmith
                 target.SizeChanged += delegate { PositionMarkers(); };
             }
             SetRgb(initial, null);
-            Loaded += delegate { Desktop.PlaceAtSettingsPosition(this, rail); };
+            Loaded += delegate { Desktop.PlaceAtToolbarBottom(this, rail); };
         }
         private static Button ActionButton(string name, bool primary)
         {

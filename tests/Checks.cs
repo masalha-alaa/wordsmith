@@ -2383,6 +2383,9 @@ namespace Wordsmith
             var cyan = PopupButton(InkColors.Cyan);
             var orange = PopupButton("#E28223");
             var apply = PopupButton(UiText.ApplyQuickColors);
+            var footer = (FrameworkElement)apply.Parent;
+            double footerWidth = footer.ActualWidth;
+            Point applyPosition = apply.PointToScreen(new Point());
             Check(AutomationProperties.GetItemStatus(cyan) == "Quick color 1" && !apply.IsEnabled,
                 "Opening the palette marks the saved pin and leaves Apply disabled");
             RightClickSwatch(orange);
@@ -2390,6 +2393,8 @@ namespace Wordsmith
                 "A fifth right-click leaves all four saved pins in place");
             RightClickSwatch(cyan);
             Check(!apply.IsEnabled, "Three pins cannot be applied");
+            Check(footer.ActualWidth == footerWidth && apply.PointToScreen(new Point()) == applyPosition,
+                "Switching from the pin hint to the count keeps the palette width and Apply position");
             RightClickSwatch(orange);
             Check(apply.IsEnabled && studio.Prefs.QuickColors.SequenceEqual(ToolPresets.Quick) && studio.Prefs.Color == oldInk,
                 "A four-pin draft preserves the saved slots and the active ink until applied");
@@ -2959,9 +2964,12 @@ namespace Wordsmith
                     "Settings opens on toolbar monitor at monitor DPI");
                 var picker = new InkColorPicker(rail, Colors.White);
                 picker.Show(); Pump();
-                var settingsCorner = dialog.PointToScreen(new Point(dialog.ActualWidth, 0));
-                var pickerCorner = picker.PointToScreen(new Point(picker.ActualWidth, 0));
-                Check((pickerCorner - settingsCorner).Length <= 1, "Picker and Settings share their top-right screen corner");
+                var pickerCorner = picker.PointToScreen(new Point(picker.ActualWidth, picker.ActualHeight));
+                var railCorner = rail.PointToScreen(new Point(0, rail.ActualHeight));
+                Check(Math.Abs(pickerCorner.Y - railCorner.Y) <= 1 &&
+                    Math.Abs(pickerCorner.X - (railCorner.X - ToolbarLayout.DialogGap * scale)) <= 1 &&
+                    VisualTreeHelper.GetDpi(picker).DpiScaleX == scale,
+                    "The picker opens beside and bottom-aligned with the toolbar at " + scale * 100 + "%");
                 var pickerRoot = (Border)picker.Content;
                 foreach (string channel in new[] { "Red", "Green", "Blue" }) {
                     var box = (TextBox)pickerRoot.FindName(channel);

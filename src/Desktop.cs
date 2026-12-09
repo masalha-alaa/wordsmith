@@ -69,11 +69,27 @@ namespace Wordsmith
             double height = Math.Min(DetailsLayout.Height, area.Height / scale);
             window.MaxWidth = area.Width / scale;
             window.MaxHeight = area.Height / scale;
-            double x = origin.X - (width + DetailsLayout.WindowGap) * scale;
-            if (x < area.Left) x = origin.X + (rail.ActualWidth + DetailsLayout.WindowGap) * scale;
+            double x = origin.X - (width + ToolbarLayout.DialogGap) * scale;
+            if (x < area.Left) x = origin.X + (rail.ActualWidth + ToolbarLayout.DialogGap) * scale;
             double settingsRight = Clamp(x, area.Left, area.Right - width * scale) + width * scale;
             double windowWidth = Math.Min(window.Width, window.MaxWidth);
             Place(window, settingsRight - windowWidth * scale, Clamp(origin.Y, area.Top, area.Bottom - height * scale));
+        }
+        internal static void PlaceAtToolbarBottom(Window window, Window rail)
+        {
+            Point origin = rail.PointToScreen(new Point());
+            Point corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
+            Rect area = WorkArea(origin);
+            double scale = MonitorScale(origin);
+            window.MaxWidth = area.Width / scale;
+            window.MaxHeight = area.Height / scale;
+            double width = Math.Min(window.ActualWidth * scale, area.Width);
+            double height = Math.Min(window.ActualHeight * scale, area.Height);
+            double left = origin.X - ToolbarLayout.DialogGap * scale;
+            double right = corner.X + ToolbarLayout.DialogGap * scale;
+            double x = left - width;
+            if (x < area.Left && area.Right - right > left - area.Left) x = right;
+            Place(window, Clamp(x, area.Left, area.Right - width), Clamp(corner.Y - height, area.Top, area.Bottom - height));
         }
         internal static double Clamp(double value, double low, double high)
         {

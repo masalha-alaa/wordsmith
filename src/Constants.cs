@@ -211,6 +211,7 @@ namespace Wordsmith
         internal const double FlyoutPadding = 5;
         internal const double FlyoutGap = 3;
         internal const double FlyoutTopOffset = 3;
+        internal const double DialogGap = 8;
         internal static readonly Thickness OptionMargin = new Thickness(6, 0, 7, 0);
         internal const double CheckIconSize = 13;
         internal static readonly Thickness CheckMargin = new Thickness(0, 0, 7, 0);
@@ -234,7 +235,6 @@ namespace Wordsmith
         internal const double LogoSize = 28;
         internal static readonly Thickness LogoMargin = new Thickness(0, 0, 9, 0);
         internal static readonly Thickness TabStripMargin = new Thickness(13, 0, 13, 10);
-        internal const double WindowGap = 8;
         internal static readonly Thickness TabPadding = new Thickness(10, 5, 10, 6);
         internal static readonly Thickness TabMargin = new Thickness(0, 0, 3, 0);
         internal static readonly Thickness ShortcutRowMargin = new Thickness(0, 3, 0, 3);
