@@ -460,6 +460,7 @@ namespace Wordsmith
         internal const string EditShortcuts = "Select a shortcut to change it.";
         internal const string CancelShortcut = "Press a new shortcut, or Esc to cancel.";
         internal const string CancelCustomShortcut = "Press keys. Delete unassigns. Esc cancels.";
+        internal const string AssignShortcut = "Assign";
         internal const string PressShortcut = "Press keys…";
         internal const string InvalidShortcut = "Include Ctrl, Alt, Shift, or Win, or use a function key.";
         internal const string ReservedShortcut = "Shortcut already registered by Windows or another app.";

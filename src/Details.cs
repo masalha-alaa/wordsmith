@@ -23,6 +23,8 @@ namespace Wordsmith
         private TextBlock shortcutStatus;
         private TextBox shortcutSearch;
         private StackPanel shortcutRows;
+        private Grid shortcutWidthSamples;
+        private readonly HashSet<string> shortcutWidthLabels = new HashSet<string>();
         private readonly Dictionary<string, Button> shortcutButtons = new Dictionary<string, Button>();
         private readonly DispatcherTimer shortcutTimer = new DispatcherTimer { Interval = Timing.ShortcutStatusInterval };
         private readonly DispatcherTimer shortcutHintDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds) };
@@ -92,6 +94,8 @@ namespace Wordsmith
             shortcutButtons.Clear();
             shortcutSearch = null;
             shortcutRows = null;
+            shortcutWidthSamples = null;
+            shortcutWidthLabels.Clear();
             tabs.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
             foreach (string id in ToolPresets.DetailsTabs) {
                 string target = id;
@@ -132,7 +136,16 @@ namespace Wordsmith
                 body.Children.Add(shortcutStatus);
                 AddShortcutSearch();
                 shortcutRows = new StackPanel();
-                body.Children.Add(shortcutRows);
+                shortcutWidthSamples = new Grid { Visibility = Visibility.Hidden,
+                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+                shortcutWidthSamples.ColumnDefinitions.Add(ShortcutKeyColumn());
+                var results = new Grid();
+                results.Children.Add(shortcutWidthSamples);
+                results.Children.Add(shortcutRows);
+                body.Children.Add(results);
+                ReserveShortcutWidth(UiText.AssignShortcut);
+                ReserveShortcutWidth(UiText.PressShortcut);
+                foreach (var binding in Shortcuts.All.Concat(studio.Bindings)) ReserveShortcutWidth(binding.Gesture);
                 RefreshShortcutRows();
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
@@ -161,6 +174,18 @@ namespace Wordsmith
                 placeholder.Visibility = shortcutSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 RefreshShortcutRows();
             };
+        }
+        private static ColumnDefinition ShortcutKeyColumn()
+        {
+            return new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "ShortcutKeys" };
+        }
+        private void ReserveShortcutWidth(string text)
+        {
+            if (text.Length == 0 || !shortcutWidthLabels.Add(text)) return;
+            // Hidden samples keep their measured width through filtering, editing and reset.
+            var label = Theme.Label(text, AppFonts.Shortcut, ThemeColors.Mint);
+            label.Margin = DetailsLayout.TabPadding;
+            shortcutWidthSamples.Children.Add(label);
         }
         private void RefreshShortcutRows()
         {
@@ -229,8 +254,8 @@ namespace Wordsmith
             var row = new Grid { Margin = DetailsLayout.ShortcutRowMargin };
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "ShortcutKeys" });
-            var label = Theme.Label(binding.Key == Key.None ? "Assign" : binding.Gesture, AppFonts.Shortcut, ThemeColors.Mint);
+            row.ColumnDefinitions.Add(ShortcutKeyColumn());
+            var label = Theme.Label(binding.Key == Key.None ? UiText.AssignShortcut : binding.Gesture, AppFonts.Shortcut, ThemeColors.Mint);
             var button = Theme.Button(label, UiText.EditShortcutFor + binding.Name, ThemeColors.Surface);
             shortcutButtons.Add(binding.Command, button);
             button.HorizontalAlignment = HorizontalAlignment.Left;
@@ -304,7 +329,8 @@ namespace Wordsmith
         {
             if (recording == null) return;
             string hint = studio.ShortcutHint(editingCommand);
-            ((TextBlock)recording.Content).Text = hint.Length == 0 ? "Assign" : hint;
+            ReserveShortcutWidth(hint);
+            ((TextBlock)recording.Content).Text = hint.Length == 0 ? UiText.AssignShortcut : hint;
             editFeedback.Visibility = Visibility.Collapsed; editFeedback = null;
             recording = null; editingCommand = null;
             shortcutStatus.Text = UiText.EditShortcuts;
@@ -381,7 +407,9 @@ namespace Wordsmith
         }
         internal void RefreshShapeShortcuts()
         {
-            if (shortcutSearch != null) RefreshShortcutRows();
+            if (shortcutSearch == null) return;
+            foreach (var binding in studio.Bindings.Skip(Shortcuts.All.Length)) ReserveShortcutWidth(binding.Gesture);
+            RefreshShortcutRows();
         }
         private void Heading(string text, Button action = null)
         {

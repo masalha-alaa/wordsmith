@@ -352,6 +352,7 @@ namespace Wordsmith
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
             VerifyInternalShortcutWarnings(studio, dialog);
+            VerifyShortcutColumnStability(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
             dialog.Close();
             VerifyCustomShapes(studio);
@@ -2516,6 +2517,52 @@ namespace Wordsmith
                     "Unavailable Ctrl+Z shows the red registration error instead of the yellow warning");
             } finally { Desktop.UnregisterHotKey(hwnd, 1); }
             Click(FindButton(dialog, UiText.ResetShortcuts));
+        }
+        private static void VerifyShortcutColumnStability(Studio studio, Details dialog)
+        {
+            Check(studio.ChangeShortcut(CommandIds.Clear, Key.Z, ModifierKeys.Control) == null,
+                "Assign a short Clear screen shortcut for the layout checks");
+            dialog.Select(CommandIds.Shortcuts);
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
+            Func<string, Point> positions = name => {
+                var shortcut = FindButton(dialog, UiText.EditShortcutFor + name);
+                var block = ((Grid)shortcut.Parent).Children.OfType<Button>().Single(button => Grid.GetColumn(button) == 1);
+                return new Point(shortcut.PointToScreen(new Point()).X, block.PointToScreen(new Point()).X);
+            };
+
+            search.Text = "cle"; dialog.UpdateLayout();
+            Point clearPosition = positions(UiText.ClearScreen);
+            search.Text = "clea"; dialog.UpdateLayout();
+            Check(positions(UiText.ClearScreen) == clearPosition,
+                "Filtering from two results to one keeps the shortcut and block icon in place");
+
+            search.Text = "screenshot"; dialog.UpdateLayout();
+            var screenshot = FindButton(dialog, UiText.EditShortcutFor + UiText.TakeScreenshot);
+            Point screenshotPosition = positions(UiText.TakeScreenshot);
+            Click(screenshot);
+            Check(FindText(screenshot, UiText.PressShortcut) && positions(UiText.TakeScreenshot) == screenshotPosition,
+                "Recording a long shortcut keeps the shortcut and block icon in place");
+            var source = PresentationSource.FromVisual(dialog);
+            screenshot.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            dialog.UpdateLayout();
+            Check(FindText(screenshot, "Ctrl+Shift+PrtSc") && positions(UiText.TakeScreenshot) == screenshotPosition,
+                "Canceling shortcut recording keeps the column in place");
+
+            Click(screenshot);
+            WithShift(() => WithModifier(0x11, 0xA2, () => WithModifier(0x12, 0xA4, () =>
+                screenshot.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.F17)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent }))));
+            dialog.UpdateLayout();
+            Point widerPosition = positions(UiText.TakeScreenshot);
+            Check(FindText(screenshot, "Ctrl+Alt+Shift+F17") && widerPosition.X < screenshotPosition.X,
+                "The column can grow to fit a newly assigned shortcut");
+
+            search.Text = "cle"; dialog.UpdateLayout();
+            Check(positions(UiText.ClearScreen) == widerPosition, "Filtering reserves the wider shortcut's space");
+            Click(FindButton(dialog, UiText.ResetShortcuts));
+            Check(studio.ShortcutHint(CommandIds.Clear) == "Ctrl+Shift+C" && positions(UiText.ClearScreen) == widerPosition,
+                "Reset restores the default shortcut while keeping the layout in place");
         }
         private static byte[] InkPixels(InkDocument doc, double time)
         {
