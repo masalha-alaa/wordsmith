@@ -317,7 +317,7 @@ namespace Wordsmith
                 case CommandIds.CameraMonitor: Capture(ScreenshotMode.CurrentMonitor); return;
                 case CommandIds.CameraArea: Capture(ScreenshotMode.SelectArea); return;
                 case CommandIds.CreateShape: EditShape(null); return;
-                case CommandIds.Shortcuts: case CommandIds.Settings: case CommandIds.About: OpenDetails(command); return;
+                case CommandIds.Shortcuts: case CommandIds.Settings: case CommandIds.Tips: case CommandIds.About: OpenDetails(command); return;
                 case CommandIds.Close: Close(); return;
             }
             if (Visible != wasVisible) RegisterKeys();

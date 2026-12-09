@@ -106,8 +106,8 @@ namespace Wordsmith
         internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text, CommandIds.NumberSteps };
         internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Triangle, CommandIds.Arrow };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
-        internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About, CommandIds.Close };
-        internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.About };
+        internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.Tips, CommandIds.About, CommandIds.Close };
+        internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.Tips, CommandIds.About };
     }
 
     internal static class Defaults
@@ -351,6 +351,7 @@ namespace Wordsmith
         internal const string Quick = "Quick";
         internal const string Shortcuts = "Shortcuts";
         internal const string Settings = "Settings";
+        internal const string Tips = "Tips";
         internal const string About = "About";
         internal const string Close = "Close";
     }
@@ -509,7 +510,7 @@ namespace Wordsmith
         internal const string RestartNumberStepsAtZero = "Start Number steps at 0 when Wordsmith opens, when you click Restart, or when you right-click the canvas with Number steps active. Turn this off to start at 1.";
         internal const string SnapShapeAttachments = "Snap line and arrow ends to shapes or join them to other endpoints. Connections follow as you move the ink.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";
-        internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen or Highlighter selected, roll the wheel up to thicken the stroke or down to narrow it.";
+        internal const string RememberInkStyle = "Pen width and ink color are remembered when you close the toolbar.";
         internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";
     }
 

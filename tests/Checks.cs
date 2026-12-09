@@ -283,6 +283,7 @@ namespace Wordsmith
             Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
             VerifyPartialErase();
             VerifyToolbarChanges(studio);
+            VerifyTips(studio);
             var dialog = new Details(studio, "Settings") { Owner = studio.Rail }; dialog.Show(); Pump();
             CheckFocusFrame(FindButton(dialog, "Tooltips on"));
             CheckFocusFrame(FindButton(dialog, "About"));
@@ -362,6 +363,33 @@ namespace Wordsmith
             Check(!tray.Visible && !studio.Rail.IsVisible && !studio.Overlay.IsVisible, "Tray Exit removes the icon and closes Wordsmith");
             GC.KeepAlive(app);
         }
+        private static void VerifyTips(Studio studio)
+        {
+            Click(FindButton(studio.Rail, AppInfo.Name));
+            Click(PopupButton(CommandIds.Tips));
+            var dialog = Application.Current.Windows.OfType<Details>().Single();
+            var tipTab = FindButton(dialog, CommandIds.Tips);
+            var tabs = ((Panel)tipTab.Parent).Children.OfType<Button>().Select(AutomationProperties.GetName);
+            Check(tabs.SequenceEqual(new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.Tips, CommandIds.About }),
+                "Tips appears between Shortcuts and About");
+            Check(tipTab.Background == ThemeColors.Active, "The main menu opens with Tips selected");
+            var layout = (DockPanel)((Border)dialog.Content).Child;
+            var viewer = layout.Children.OfType<ScrollViewer>().Single();
+            var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>()
+                .Select(row => ((TextBlock)row.Children[0]).Text);
+            Check(tips.SequenceEqual(new[] { "Temporary selection", "Recolor existing ink", "Selection context menu",
+                "Edit text in place", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management" }),
+                "Tips lists the seven requested topics in order");
+            Save(Render((FrameworkElement)dialog.Content), "tips-check.png");
+
+            Click(FindButton(dialog, CommandIds.Settings));
+            Check(FindText(dialog, HelpText.RememberInkStyle) && !FindText(dialog, "Mouse-wheel sizing"),
+                "Settings keeps the ink preference note and leaves wheel sizing to Tips");
+            Click(FindButton(dialog, CommandIds.Tips));
+            Check(FindText(dialog, "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active."),
+                "The Tips tab shows wheel sizing help");
+            dialog.Close();
+        }
         private static void VerifyHideToTray(Studio studio)
         {
             var rail = studio.Rail;
@@ -424,7 +452,7 @@ namespace Wordsmith
             Click(FindButton(studio.Rail, AppInfo.Name));
             var items = ((Panel)PopupButton(CommandIds.CreateShape).Parent).Children.Cast<UIElement>().Skip(1)
                 .Select(child => child is Button ? AutomationProperties.GetName(child) : "|");
-            Check(items.SequenceEqual(new[] { CommandIds.CreateShape, "|", "Settings", "Shortcuts", "About", "|", UiText.CloseToolbar }),
+            Check(items.SequenceEqual(new[] { CommandIds.CreateShape, "|", "Settings", "Shortcuts", "Tips", "About", "|", UiText.CloseToolbar }),
                 "Main menu separates creation, settings pages and closing");
             WithShapeEditor(() => Click(PopupButton(CommandIds.CreateShape)), (editor, pad, name) => {
                 var save = FindButton(editor, "Save");

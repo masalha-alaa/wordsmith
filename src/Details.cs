@@ -113,7 +113,7 @@ namespace Wordsmith
                 Toggle(UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
                 Heading(UiText.Ink);
                 ClickShapeSizeSetting();
-                Paragraph(HelpText.InkSettings);
+                Paragraph(HelpText.RememberInkStyle);
                 Toggle(UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
                     studio.Prefs.SnapShapeAttachments = v;
                     studio.Overlay.RefreshMode();
@@ -147,6 +147,14 @@ namespace Wordsmith
                 ReserveShortcutWidth(UiText.PressShortcut);
                 foreach (var binding in Shortcuts.All.Concat(studio.Bindings)) ReserveShortcutWidth(binding.Gesture);
                 RefreshShortcutRows();
+            } else if (page == CommandIds.Tips) {
+                Tip("Temporary selection", "Hold Ctrl while using a drawing tool or a shape tool to select ink temporarily. Release Ctrl to resume drawing.");
+                Tip("Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
+                Tip("Selection context menu", "Right-click inside a selection for more editing tools.");
+                Tip("Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press Enter to save, Shift+Enter for a new line, or Esc to cancel.");
+                Tip("Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
+                Tip("Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
+                Tip("Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
@@ -437,6 +445,21 @@ namespace Wordsmith
             var p = Theme.Label(text, AppFonts.Body, ThemeColors.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = AppFonts.BodyLineHeight;
             p.Margin = DetailsLayout.ParagraphMargin; body.Children.Add(p);
         }
+        private void Tip(string name, string description)
+        {
+            var labels = LabeledDescription(name, description);
+            labels.Margin = DetailsLayout.ToggleRowMargin;
+            body.Children.Add(labels);
+        }
+        private static StackPanel LabeledDescription(string name, string description)
+        {
+            var labels = new StackPanel(); labels.Children.Add(Theme.Label(name, AppFonts.SettingLabel, ThemeColors.Ink, true));
+            var desc = Theme.Label(description, AppFonts.SettingDescription, ThemeColors.Muted);
+            desc.TextWrapping = TextWrapping.Wrap;
+            desc.Margin = DetailsLayout.DescriptionMargin;
+            labels.Children.Add(desc);
+            return labels;
+        }
         private void Toggle(string name, string description, bool value, Action<bool> update)
         {
             var row = new DockPanel { Margin = DetailsLayout.ToggleRowMargin };
@@ -465,11 +488,7 @@ namespace Wordsmith
                 refresh();
             };
             DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
-            var labels = new StackPanel(); labels.Children.Add(Theme.Label(name, AppFonts.SettingLabel, ThemeColors.Ink, true));
-            var desc = Theme.Label(description, AppFonts.SettingDescription, ThemeColors.Muted);
-            desc.TextWrapping = TextWrapping.Wrap;
-            desc.Margin = DetailsLayout.DescriptionMargin;
-            labels.Children.Add(desc); row.Children.Add(labels); body.Children.Add(row);
+            row.Children.Add(LabeledDescription(name, description)); body.Children.Add(row);
         }
         private void ClickShapeSizeSetting()
         {
