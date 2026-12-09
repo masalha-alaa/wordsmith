@@ -114,10 +114,10 @@ namespace Wordsmith
                     RefreshShortcutRows();
                 };
                 Heading(UiText.KeyboardShortcuts, reset);
+                AddShortcutSearch();
                 shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
                 shortcutStatus.TextWrapping = TextWrapping.Wrap;
                 body.Children.Add(shortcutStatus);
-                AddShortcutSearch();
                 shortcutRows = new StackPanel();
                 body.Children.Add(shortcutRows);
                 RefreshShortcutRows();
