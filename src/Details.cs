@@ -151,6 +151,8 @@ namespace Wordsmith
                 RefreshShortcutRows();
             } else if (page == CommandIds.Tips) {
                 Tip("Temporary selection", "Hold Ctrl while using a drawing tool or a shape tool to select ink temporarily. Release Ctrl to resume drawing.");
+                Tip("Draw shapes with Shift", "Hold Shift while dragging to draw circles, squares, and equilateral triangles, or to snap lines and arrows to " +
+                    ShapeSettings.AngleStepDegrees + "\u00B0 steps.");
                 Tip("Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
                 Tip("Selection context menu", "Right-click inside a selection for more editing tools.");
                 Tip("Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press Enter to save, Shift+Enter for a new line, or Esc to cancel.");

@@ -390,9 +390,9 @@ namespace Wordsmith
             var viewer = layout.Children.OfType<ScrollViewer>().Single();
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>()
                 .Select(row => ((TextBlock)row.Children[0]).Text);
-            Check(tips.SequenceEqual(new[] { "Temporary selection", "Recolor existing ink", "Selection context menu",
+            Check(tips.SequenceEqual(new[] { "Temporary selection", "Draw shapes with Shift", "Recolor existing ink", "Selection context menu",
                 "Edit text in place", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management" }),
-                "Tips lists the seven requested topics in order");
+                "Tips lists the topics in order");
             Save(Render((FrameworkElement)dialog.Content), "tips-check.png");
 
             Click(FindButton(dialog, CommandIds.Settings));
