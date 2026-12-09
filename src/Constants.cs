@@ -87,6 +87,7 @@ namespace Wordsmith
         internal const string Cyan = "#0CBBE4";
         internal const string Yellow = "#FFF000";
         internal const string Magenta = "#EC008C";
+        internal const string Gray = "#BAC3C5";
         internal const string Black = "#000000";
     }
 
@@ -96,10 +97,10 @@ namespace Wordsmith
         internal static readonly string[] SizeNames = { "Fine", "Small", "Medium", "Large", "Very large" };
         internal static readonly double[] Lifetimes = { 2, 5, 10, 20 };
         internal static readonly string[] FadeNames = { "Short", "Medium", "Long", "Very long" };
-        internal static readonly string[] Quick = { InkColors.Cyan, InkColors.Yellow, InkColors.Magenta, InkColors.Black };
+        internal static readonly string[] Quick = { InkColors.Cyan, InkColors.Yellow, InkColors.Magenta, InkColors.Gray };
         internal static readonly string[] Palette = { "#29BF69", "#39F334", "#286A9D", InkColors.Cyan,
             "#B61018", "#DE4441", "#8B005C", InkColors.Magenta, "#E8BD11", InkColors.Yellow, "#BA5007", "#E28223",
-            "#FFFFFF", "#585D62", "#BAC3C5", InkColors.Black };
+            "#FFFFFF", "#585D62", InkColors.Gray, InkColors.Black };
         internal static readonly string[] DrawingRows = new[] { CommandIds.Pointer, CommandIds.Fade, CommandIds.Draw, CommandIds.Shape, CommandIds.Eraser, CommandIds.Size };
         internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
         internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight, CommandIds.Select };
