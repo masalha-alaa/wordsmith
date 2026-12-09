@@ -213,6 +213,7 @@ namespace Wordsmith
             shortcutButtons.Add(binding.Command, button);
             button.HorizontalAlignment = HorizontalAlignment.Left;
             ToolTipService.SetShowsToolTipOnKeyboardFocus(button, false);
+            ToolTipService.SetInitialShowDelay(button, Timing.TooltipDelayMilliseconds);
             var feedback = Theme.Label("", AppFonts.SettingDescription, ThemeColors.Muted);
             feedback.TextWrapping = TextWrapping.Wrap;
             feedback.Visibility = Visibility.Collapsed;

@@ -2351,6 +2351,8 @@ namespace Wordsmith
             Check(((TextBlock)redoButton.Content).Foreground == ThemeColors.ShortcutError &&
                 Equals(((ToolTip)redoButton.ToolTip).Content, UiText.ReservedShortcut) &&
                 clearButton.ToolTip == null, "Only the externally claimed shortcut is red with a conflict tooltip");
+            Check(ToolTipService.GetInitialShowDelay(redoButton) == Timing.TooltipDelayMilliseconds,
+                "Shortcut warning tooltips use the block icon hover delay");
             var visibilityButton = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
             var block = FindButton(dialog, UiText.DisableShortcutFor + UiText.ShowHideInk);
             var blockTip = (ToolTip)block.ToolTip;
