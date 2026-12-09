@@ -446,7 +446,7 @@ namespace Wordsmith
         internal const string CurrentMonitor = "Current monitor";
         internal const string SelectArea = "Select an area";
         internal const string CloseToolbar = "Exit";
-        internal const string CustomColor = "Custom color�";
+        internal const string CustomColor = "Custom color\u2026";
         internal const string InkColors = "Ink colors";
         internal const string ShowHideInk = "Show / hide ink";
         internal const string CursorModes = "Cycle pointer modes";

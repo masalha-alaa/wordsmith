@@ -2295,6 +2295,9 @@ namespace Wordsmith
         {
             if (cancel) studio.SetColor("#7382AD");
             Click(FindButton(studio.Rail, "Ink colors"));
+            var customColor = PopupButton("Custom color\u2026");
+            Check(customColor != null && ((TextBlock)customColor.Content).Text == "Custom color\u2026",
+                "Custom color button ends with an ellipsis");
             bool exercised = false;
             Exception failure = null;
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
@@ -2321,7 +2324,7 @@ namespace Wordsmith
                     Click(cancel ? FindButton(picker,"Cancel") : apply);
                 } catch (Exception e) { failure = e; picker.Close(); }
             }), DispatcherPriority.ApplicationIdle);
-            Click(PopupButton(UiText.CustomColor));
+            Click(customColor);
             if (failure != null) throw new InvalidOperationException("Color picker check failed",failure);
             Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
                 cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
