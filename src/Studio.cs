@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -48,6 +49,8 @@ namespace Wordsmith
             RebuildBindings();
             Overlay = new Overlay(this);
             Rail = new Toolbar(this);
+            Overlay.PreviewKeyDown += InkHistoryKeyDown;
+            Rail.PreviewKeyDown += InkHistoryKeyDown;
         }
         private void RebuildBindings()
         {
@@ -135,7 +138,7 @@ namespace Wordsmith
             bool unassign = key == Key.None && index >= Shortcuts.All.Length;
             if (!unassign && modifiers == ModifierKeys.None && (key < Key.F1 || key > Key.F24))
                 return UiText.InvalidShortcut;
-            var duplicate = Array.Find(Bindings, b => b.Command != command && b.Key == key && b.Modifiers == modifiers);
+            var duplicate = Array.Find(Bindings, b => b.Command != command && b.Matches(key, modifiers));
             if (!unassign && duplicate != null) return string.Format(UiText.AssignedShortcut, duplicate.Name);
             var next = new Binding(command, old.Name, key, modifiers);
             if (!unassign && (key != old.Key || modifiers != old.Modifiers)) {
@@ -229,6 +232,19 @@ namespace Wordsmith
         {
             return tool == Tool.Custom || ToolPresets.Shapes.Contains(tool.ToString());
         }
+        private static bool IsDrawingOrErasingTool(Tool tool)
+        {
+            return ToolPresets.DrawingTools.Contains(tool.ToString()) || IsShapeTool(tool) || tool == Tool.Eraser;
+        }
+        private void InkHistoryKeyDown(object sender, KeyEventArgs e)
+        {
+            var binding = InternalShortcuts.Find(e.Key, Keyboard.Modifiers);
+            if (binding == null || (binding.Command != CommandIds.Undo && binding.Command != CommandIds.Redo) ||
+                !Visible || !IsDrawingOrErasingTool(Tool) || Overlay.HasTextEditor || e.OriginalSource is TextBoxBase) return;
+
+            e.Handled = true;
+            Run(binding.Command);
+        }
         internal bool Wheel(int delta)
         {
             if (!Visible || capturing || Overlay.Selecting) return false;
@@ -306,8 +322,7 @@ namespace Wordsmith
             if (Visible != wasVisible) RegisterKeys();
             Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
-            if (!Overlay.Passive && (tool == Tool.Pen || tool == Tool.Marker || tool == Tool.Text || tool == Tool.NumberSteps ||
-                tool == Tool.Eraser || tool == Tool.Select || IsShapeTool(tool)))
+            if (!Overlay.Passive && (IsDrawingOrErasingTool(tool) || tool == Tool.Select))
                 Overlay.Activate();
         }
         internal void EditShape(CustomShape shape)

@@ -56,6 +56,8 @@ Open **Shortcuts**, select a shortcut, and press the new key combination. Change
 
 Click the block icon beside a shortcut to disable it. Click it again to enable the same keys. The reset icon beside **Keyboard shortcuts** restores all default bindings and enables each shortcut.
 
+While a drawing, shape, or eraser tool is active, press **Ctrl+Z** to undo and **Ctrl+Y** or **Ctrl+Shift+Z** to redo. These keys work when the drawing overlay or toolbar has focus. The inline text editor uses its own undo and redo history while you type.
+
 | Shortcut                 | Action                             |
 | ------------------------ | ---------------------------------- |
 | Ctrl+Shift+1             | Hide or show ink                   |
@@ -73,7 +75,7 @@ Click the block icon beside a shortcut to disable it. Click it again to enable t
 | Ctrl+Shift+Print Screen  | Take screenshot in last-used mode  |
 | Alt+Shift+1 through 4    | Quick colors                       |
 
-When ink is hidden, only the show/hide shortcut stays active. Turning off **Global shortcuts** releases that shortcut too. Unavailable global shortcuts appear in red in **Shortcuts**. Hover over one to see the reason it's unavailable.
+When ink is hidden, only the show/hide shortcut stays active. Turning off **Global shortcuts** releases that shortcut too. In **Shortcuts**, yellow warns that a global assignment can override a built-in drawing shortcut, and red indicates that the global shortcut is unavailable. Hover over either color for details.
 
 ## Verify
 

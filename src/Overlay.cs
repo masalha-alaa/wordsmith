@@ -66,8 +66,8 @@ namespace Wordsmith
                     else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
                     e.Handled = true;
-                } else if (editor == null && e.Key == Key.Delete && IsKeyboardFocusWithin && Selecting &&
-                    Keyboard.Modifiers == (studio.Tool == Tool.Select ? ModifierKeys.None : ModifierKeys.Control) &&
+                } else if (editor == null && IsKeyboardFocusWithin &&
+                    SelectionDeleteShortcut.Matches(e.Key, Keyboard.Modifiers) && Selecting &&
                     selection.HasSelection && !selection.Active) {
                     selection.Delete();
                     Redraw();
@@ -129,6 +129,8 @@ namespace Wordsmith
         internal bool Selecting { get { return studio.Visible && (studio.Tool == Tool.Select || selection.Active ||
             (preview == null && ControlHeld &&
             (ToolPresets.DrawingTools.Contains(studio.Tool.ToString()) || Studio.IsShapeTool(studio.Tool)))); } }
+        private Binding SelectionDeleteShortcut { get { return studio.Tool == Tool.Select
+            ? InternalShortcuts.DeleteSelection : InternalShortcuts.DeleteTemporarySelection; } }
         internal void RefreshMode()
         {
             numberJustPlaced = false;
@@ -177,7 +179,7 @@ namespace Wordsmith
                 AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
                 if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
                 else if (selection.HasMultipleMarks) AddSelectionAction("Group", selection.Group);
-                AddSelectionAction("Delete", selection.Delete, gesture: "Del");
+                AddSelectionAction(CommandIds.Delete, selection.Delete, gesture: SelectionDeleteShortcut.Gesture);
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
             var mark = inside ? selection.SelectedText : null;

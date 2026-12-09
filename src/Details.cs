@@ -286,11 +286,17 @@ namespace Wordsmith
                     button.ToolTip = null;
                     continue;
                 }
-                string error = studio.ShortcutError(binding);
-                ((TextBlock)button.Content).Foreground = error == null ? ThemeColors.Mint : ThemeColors.ShortcutError;
-                if (error == null) button.ToolTip = null;
-                else if (button.ToolTip == null || !Equals(((ToolTip)button.ToolTip).Content, error))
-                    button.ToolTip = ShortcutToolTip(error);
+                string hint = studio.ShortcutError(binding);
+                Brush color = hint == null ? ThemeColors.Mint : ThemeColors.ShortcutError;
+                var conflict = InternalShortcuts.Find(binding.Key, binding.Modifiers);
+                if (hint == null && conflict != null) {
+                    hint = string.Format(UiText.InternalShortcutConflict, conflict.Name);
+                    color = ThemeColors.ShortcutWarning;
+                }
+                ((TextBlock)button.Content).Foreground = color;
+                if (hint == null) button.ToolTip = null;
+                else if (button.ToolTip == null || !Equals(((ToolTip)button.ToolTip).Content, hint))
+                    button.ToolTip = ShortcutToolTip(hint);
             }
             if (IsActive) shortcutTimer.Start();
         }

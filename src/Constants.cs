@@ -62,6 +62,7 @@ namespace Wordsmith
     internal static class ThemeColors
     {
         internal static readonly Brush ShortcutError = Theme.Brush("#FF9090");
+        internal static readonly Brush ShortcutWarning = Theme.Brush("#FFD76B");
         internal static readonly Brush Surface = Theme.Brush("#191F25");
         internal static readonly Brush Panel = Theme.Brush("#20282F");
         internal static readonly Brush Edge = Theme.Brush("#38454D");
@@ -333,6 +334,7 @@ namespace Wordsmith
         internal const string Size = "Size";
         internal const string Undo = "Undo";
         internal const string Redo = "Redo";
+        internal const string Delete = "Delete";
         internal const string Clear = "Clear";
         internal const string Board = "Board";
         internal const string Desktop = "Desktop";
@@ -381,6 +383,26 @@ namespace Wordsmith
             new Binding(CommandIds.Quick + "2", UiText.QuickColorPrefix + "3", Key.D3, true),
             new Binding(CommandIds.Quick + "3", UiText.QuickColorPrefix + "4", Key.D4, true)
         };
+    }
+
+    internal static class InternalShortcuts
+    {
+        internal static readonly Binding Undo = new Binding(CommandIds.Undo, "undoing drawing edits", Key.Z, ModifierKeys.Control);
+        internal static readonly Binding DeleteSelection = new Binding(CommandIds.Delete, "deleting selected drawings", Key.Delete, ModifierKeys.None);
+        internal static readonly Binding DeleteTemporarySelection = new Binding(CommandIds.Delete, DeleteSelection.Name, Key.Delete, ModifierKeys.Control);
+
+        private static readonly Binding[] All = {
+            Undo,
+            new Binding(CommandIds.Redo, "redoing drawing edits", Key.Y, ModifierKeys.Control),
+            new Binding(CommandIds.Redo, "redoing drawing edits", Key.Z, ModifierKeys.Control | ModifierKeys.Shift),
+            DeleteSelection,
+            DeleteTemporarySelection
+        };
+
+        internal static Binding Find(Key key, ModifierKeys modifiers)
+        {
+            return Array.Find(All, binding => binding.Matches(key, modifiers));
+        }
     }
 
     internal static class ShortcutText
@@ -442,6 +464,7 @@ namespace Wordsmith
         internal const string InvalidShortcut = "Include Ctrl, Alt, Shift, or Win, or use a function key.";
         internal const string ReservedShortcut = "Shortcut already registered by Windows or another app.";
         internal const string UnavailableShortcut = "Windows could not register this global shortcut.";
+        internal const string InternalShortcutConflict = "Shortcut takes priority over Wordsmith’s built-in shortcut for {0}.";
         internal const string AssignedShortcut = "Already assigned to {0}.";
         internal const string DisableShortcutFor = "Disable shortcut for ";
         internal const string EnableShortcutFor = "Enable shortcut for ";

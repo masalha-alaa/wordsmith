@@ -46,7 +46,7 @@ namespace Wordsmith
                 GridSnapping = studio.Prefs.ShapeGridSnapping };
             PreviewKeyDown += pad.OnControlChanged; PreviewKeyUp += pad.OnControlChanged;
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
-                if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || name.IsKeyboardFocusWithin) return;
+                if (!InternalShortcuts.Undo.Matches(e.Key, Keyboard.Modifiers) || name.IsKeyboardFocusWithin) return;
                 pad.UndoStroke();
                 e.Handled = true;
             };
@@ -98,7 +98,7 @@ namespace Wordsmith
             var actions = new DockPanel(); content.Children.Add(actions);
             var tools = new StackPanel { Orientation = Orientation.Horizontal };
             undo = ActionButton("Undo stroke", false); clear = ActionButton("Clear", false);
-            undo.ToolTip = "Ctrl+Z";
+            undo.ToolTip = InternalShortcuts.Undo.Gesture;
             undo.Click += delegate { pad.UndoStroke(); };
             clear.Click += delegate { pad.Strokes.Clear(); };
             tools.Children.Add(undo); tools.Children.Add(clear); actions.Children.Add(tools);

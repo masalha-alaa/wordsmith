@@ -90,6 +90,10 @@ namespace Wordsmith
             : this(command, name, key, ModifierKeys.Shift | (alt ? ModifierKeys.Alt : ModifierKeys.Control)) { }
         public Binding(string command, string name, Key key, ModifierKeys modifiers)
         { Command = command; Name = name; Key = key; Modifiers = modifiers; }
+        internal bool Matches(Key key, ModifierKeys modifiers)
+        {
+            return Key == key && Modifiers == modifiers;
+        }
         public string Gesture
         {
             get {

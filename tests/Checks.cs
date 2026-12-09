@@ -129,6 +129,7 @@ namespace Wordsmith
             VerifyNumberSteps(studio, hwnd);
             VerifyShapeAttachments(studio, hwnd);
             VerifyShapeSelection(studio, hwnd);
+            VerifyDrawingHistoryShortcuts(studio, hwnd);
             studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen size"));
             Check(Math.Abs(HintEdge("Fine", "2 px", true) - HintEdge("Very large", "22 px", true)) < 1,
@@ -142,7 +143,8 @@ namespace Wordsmith
                 "Native mouse drag commits a stroke at the wheel-selected width");
             studio.Run("Eraser"); Mouse(hwnd,0x0200,0,30,30); Mouse(hwnd,0x0201,1,30,30); Mouse(hwnd,0x0202,0,30,30);
             Check(studio.Document.Marks.Count == 0, "Eraser removes the stroke through the live overlay");
-            studio.Run("Undo");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
+            Check(studio.Document.Marks.Count == 1 && studio.Tool == Tool.Eraser, "Ctrl+Z restores erased ink with Eraser active");
             var eraserButton = FindButton(studio.Rail, "Eraser");
             HoverEvent(eraserButton, WpfMouse.MouseEnterEvent);
             WaitForUi(Timing.HoverDelay);
@@ -202,7 +204,11 @@ namespace Wordsmith
                 "Wheel sizing resumes on the toolbar after closing the text box");
             DragOnOverlay(hwnd, 25, 25, 25, 25);
             edit = (TextBox)Keyboard.FocusedElement;
-            edit.Text = "Live note"; studio.Run("Pen");
+            edit.Text = "Live note";
+            edit.SelectAll(); edit.SelectedText = "Temporary";
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
+            Check(studio.Overlay.HasTextEditor && edit.Text == "Live note", "Ctrl+Z edits the inline text box while typing");
+            studio.Run("Pen");
             Check(studio.Document.Marks.Last().Caption == "Live note", "Changing tools commits the text in place");
             studio.Run("Undo");
             VerifyMonitors(studio, hwnd);
@@ -345,6 +351,7 @@ namespace Wordsmith
             VerifyShortcutSearch(dialog, track);
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
+            VerifyInternalShortcutWarnings(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
             dialog.Close();
             VerifyCustomShapes(studio);
@@ -1409,6 +1416,33 @@ namespace Wordsmith
             Mouse(hwnd, 0x0200, 0, x, y); Mouse(hwnd, 0x0201, 1, x, y);
             Mouse(hwnd, 0x0200, 1, endX, endY); Mouse(hwnd, 0x0202, 0, endX, endY);
         }
+        private static void VerifyDrawingHistoryShortcuts(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            var rail = new WindowInteropHelper(studio.Rail).Handle;
+            studio.Run(CommandIds.Pen);
+            DragOnOverlay(hwnd, 130, 120, 160, 130);
+            var stroke = doc.Marks.Single();
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
+            Check(doc.Marks.Count == 0 && studio.Tool == Tool.Pen, "Ctrl+Z undoes a stroke with Pen active");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x59, 0x00150001));
+            Check(doc.Marks.Single() == stroke, "Ctrl+Y redoes a stroke with Pen active");
+
+            studio.Run(CommandIds.Line);
+            var shape = Draw(Tool.Line, new Point(200, 120), new Point(250, 160), 2);
+            doc.Add(shape);
+            studio.Rail.Activate(); FindButton(studio.Rail, "Undo").Focus();
+            WithModifier(0x11, 0xA2, () => PressKey(rail, 0x5A, 0x002C0001));
+            Check(doc.Marks.SequenceEqual(new[] { stroke }) && studio.Tool == Tool.Line,
+                "Ctrl+Z undoes a shape with the toolbar focused");
+            WithShift(() => WithModifier(0x11, 0xA2, () => PressKey(rail, 0x5A, 0x002C0001)));
+            Check(doc.Marks.SequenceEqual(new[] { stroke, shape }), "Ctrl+Shift+Z redoes a shape with the toolbar focused");
+
+            studio.Run(CommandIds.Cursor);
+            WithModifier(0x11, 0xA2, () => PressKey(rail, 0x5A, 0x002C0001));
+            Check(doc.Marks.SequenceEqual(new[] { stroke, shape }), "Ctrl+Z leaves the ink alone in Cursor mode");
+            doc.Clear();
+        }
         private static void VerifyShapeAttachments(Studio studio, IntPtr hwnd)
         {
             var doc = studio.Document;
@@ -2436,6 +2470,52 @@ namespace Wordsmith
                 FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo).IsEnabled &&
                 FindText(FindButton(dialog, UiText.EditShortcutFor + CommandIds.Redo), "Ctrl+Shift+8"),
                 "Reset restores default keys and enables each row while preserving the global switch");
+        }
+        private static void VerifyInternalShortcutWarnings(Studio studio, Details dialog)
+        {
+            var pen = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen);
+            Click(pen);
+            WithModifier(0x11, 0xA2, () => pen.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(dialog), 0, Key.Z) { RoutedEvent = Keyboard.PreviewKeyDownEvent }));
+            Check(studio.ShortcutHint(CommandIds.Pen) == "Ctrl+Z" &&
+                ((TextBlock)pen.Content).Foreground == ThemeColors.ShortcutWarning,
+                "Recording Ctrl+Z keeps the assignment and immediately shows a yellow warning");
+
+            const ModifierKeys control = ModifierKeys.Control;
+            Check(studio.ChangeShortcut(CommandIds.Redo, Key.Y, control) == null &&
+                studio.ChangeShortcut(CommandIds.Fade, Key.Z, control | ModifierKeys.Shift) == null &&
+                studio.ChangeShortcut(CommandIds.Undo, Key.Delete, control) == null,
+                "Global assignments can use the built-in redo and temporary selection delete keys");
+
+            // A saved override can contain bare Delete even though the shortcut editor requires a modifier.
+            int clear = Array.FindIndex(studio.Bindings, b => b.Command == CommandIds.Clear);
+            studio.Bindings[clear] = new Binding(CommandIds.Clear, UiText.ClearScreen, Key.Delete, ModifierKeys.None);
+            dialog.Select(CommandIds.Shortcuts); dialog.UpdateLayout();
+            var expectedWarnings = new[] {
+                new { Name = CommandIds.Pen, Action = "undoing drawing edits" },
+                new { Name = CommandIds.Redo, Action = "redoing drawing edits" },
+                new { Name = UiText.FadingInk, Action = "redoing drawing edits" },
+                new { Name = CommandIds.Undo, Action = "deleting selected drawings" },
+                new { Name = UiText.ClearScreen, Action = "deleting selected drawings" }
+            };
+            foreach (var warning in expectedWarnings) {
+                var button = FindButton(dialog, UiText.EditShortcutFor + warning.Name);
+                Check(((TextBlock)button.Content).Foreground == ThemeColors.ShortcutWarning &&
+                    Equals(((ToolTip)button.ToolTip).Content, string.Format(UiText.InternalShortcutConflict, warning.Action)),
+                    "Yellow shortcut tooltip names the internal action for " + warning.Name);
+            }
+
+            var hwnd = new WindowInteropHelper(dialog).Handle;
+            Check(Desktop.RegisterHotKey(hwnd, 1, (uint)control, (uint)KeyInterop.VirtualKeyFromKey(Key.Z)),
+                "Another window claims the overlapping Ctrl+Z chord");
+            try {
+                dialog.Select(CommandIds.Shortcuts); dialog.UpdateLayout();
+                pen = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen);
+                Check(((TextBlock)pen.Content).Foreground == ThemeColors.ShortcutError &&
+                    Equals(((ToolTip)pen.ToolTip).Content, UiText.ReservedShortcut),
+                    "Unavailable Ctrl+Z shows the red registration error instead of the yellow warning");
+            } finally { Desktop.UnregisterHotKey(hwnd, 1); }
+            Click(FindButton(dialog, UiText.ResetShortcuts));
         }
         private static byte[] InkPixels(InkDocument doc, double time)
         {
