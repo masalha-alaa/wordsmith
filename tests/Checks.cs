@@ -1381,7 +1381,11 @@ namespace Wordsmith
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
                 Check(saved.RestartNumberStepsAtZero && doc.NextStepNumber == 2,
-                    "The restart preference is saved and applies on the next restart");
+                    "The restart preference is saved and preserves the current sequence");
+                var restarted = new Studio(saved);
+                Check(restarted.Document.NextStepNumber == 0, "Wordsmith opens with Next number at 0 when the saved setting is on");
+                restarted.Rail.Close();
+                restarted.Overlay.Close();
             }
             settings.Close();
             Click(FindButton(studio.Rail, UiText.NumberSteps));

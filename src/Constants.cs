@@ -505,7 +505,7 @@ namespace Wordsmith
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
-        internal const string RestartNumberStepsAtZero = "Enable to restart the Number Steps tool at 0 when clicking the Restart button or right-clicking the canvas while the tool is active. Disable to restart at 1.";
+        internal const string RestartNumberStepsAtZero = "Start Number steps at 0 when Wordsmith opens, when you click Restart, or when you right-click the canvas with Number steps active. Turn this off to start at 1.";
         internal const string SnapShapeAttachments = "Snap line and arrow ends to shapes or join them to other endpoints. Connections follow as you move the ink.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";
         internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen or Highlighter selected, roll the wheel up to thicken the stroke or down to narrow it.";

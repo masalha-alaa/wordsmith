@@ -46,6 +46,7 @@ namespace Wordsmith
         internal Studio(Preferences preferences)
         {
             Prefs = preferences;
+            Document.SetNextStepNumber(NumberStepsRestartNumber);
             RebuildBindings();
             Overlay = new Overlay(this);
             Rail = new Toolbar(this);
