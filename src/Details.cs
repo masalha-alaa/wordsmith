@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -23,6 +24,9 @@ namespace Wordsmith
         private StackPanel shortcutRows;
         private readonly Dictionary<string, Button> shortcutButtons = new Dictionary<string, Button>();
         private readonly DispatcherTimer shortcutTimer = new DispatcherTimer { Interval = Timing.ShortcutStatusInterval };
+        private readonly DispatcherTimer shortcutHintDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds) };
+        private readonly DispatcherTimer shortcutHintDuration = new DispatcherTimer();
+        private Button shortcutHintOwner;
         internal Details(Studio studio, string page)
         {
             this.studio = studio;
@@ -56,13 +60,16 @@ namespace Wordsmith
             Grid.SetIsSharedSizeScope(body, true);
             PreviewKeyDown += ShortcutKeyDown;
             shortcutTimer.Tick += delegate { RefreshShortcutStatus(); };
+            shortcutHintDelay.Tick += delegate { ShowShortcutHint(); };
+            shortcutHintDuration.Tick += delegate { CloseShortcutHint(); };
             Activated += delegate { RefreshShortcutStatus(); };
-            Deactivated += delegate { shortcutTimer.Stop(); StopRecording(); };
+            Deactivated += delegate { shortcutTimer.Stop(); StopRecording(); CloseShortcutHint(); };
             Closed += delegate {
                 studio.Rail.LocationChanged -= RailMoved;
                 studio.Rail.DpiChanged -= RailDpiChanged;
                 StopRecording();
                 shortcutTimer.Stop();
+                CloseShortcutHint();
             };
             Select(page);
         }
@@ -74,6 +81,7 @@ namespace Wordsmith
         }
         internal void Select(string page)
         {
+            CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
             shortcutButtons.Clear();
@@ -151,6 +159,7 @@ namespace Wordsmith
         }
         private void RefreshShortcutRows()
         {
+            CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
             shortcutButtons.Clear();
@@ -294,14 +303,45 @@ namespace Wordsmith
                 editFeedback.BringIntoView();
             }
         }
-        private static Button ShortcutIcon(string icon, string name)
+        private Button ShortcutIcon(string icon, string name)
         {
             var button = Theme.Button(Theme.Glyph(icon, ThemeColors.Muted, DetailsLayout.ShortcutIconSize), name, Brushes.Transparent);
             button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
-            var tip = new ToolTip { Content = name };
+            var tip = new ToolTip { Content = name, Placement = PlacementMode.Mouse, PlacementTarget = button };
             button.ToolTip = tip;
-            button.MouseLeave += delegate { tip.IsOpen = false; };
+            button.MouseEnter += delegate {
+                CloseShortcutHint();
+                shortcutHintOwner = button;
+                shortcutHintDelay.Start();
+            };
+            button.MouseLeave += delegate {
+                if (shortcutHintOwner == button) CloseShortcutHint();
+                else tip.IsOpen = false;
+            };
+            button.PreviewMouseDown += delegate { CloseShortcutHint(); };
+            button.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
+                // Pointer hints have their own timer. WPF still handles keyboard tooltip requests.
+                if (button.IsMouseOver || shortcutHintOwner == button) e.Handled = true;
+            };
             return button;
+        }
+        private void ShowShortcutHint()
+        {
+            shortcutHintDelay.Stop();
+            if (shortcutHintOwner == null || !shortcutHintOwner.IsVisible) {
+                CloseShortcutHint();
+                return;
+            }
+            ((ToolTip)shortcutHintOwner.ToolTip).IsOpen = true;
+            shortcutHintDuration.Interval = TimeSpan.FromMilliseconds(ToolTipService.GetShowDuration(shortcutHintOwner));
+            shortcutHintDuration.Start();
+        }
+        private void CloseShortcutHint()
+        {
+            shortcutHintDelay.Stop();
+            shortcutHintDuration.Stop();
+            if (shortcutHintOwner != null) ((ToolTip)shortcutHintOwner.ToolTip).IsOpen = false;
+            shortcutHintOwner = null;
         }
         internal void RefreshShapeShortcuts()
         {

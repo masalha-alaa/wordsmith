@@ -2338,18 +2338,19 @@ namespace Wordsmith
             Check(((TextBlock)redoButton.Content).Foreground == ThemeColors.ShortcutError &&
                 Equals(((ToolTip)redoButton.ToolTip).Content, UiText.ReservedShortcut) &&
                 clearButton.ToolTip == null, "Only the externally claimed shortcut is red with a conflict tooltip");
-            var clearBlock = FindButton(dialog, UiText.DisableShortcutFor + UiText.ClearScreen);
-            var blockTip = (ToolTip)clearBlock.ToolTip;
-            // Open the tooltip directly because the private desktop has no hardware pointer.
-            blockTip.PlacementTarget = clearBlock;
-            blockTip.IsOpen = true;
-            Pump();
-            Check(blockTip.IsOpen && PresentationSource.FromVisual(blockTip) != null,
-                "The block icon tooltip is visible before leaving the icon");
-            HoverEvent(clearBlock, WpfMouse.MouseLeaveEvent);
-            HoverEvent(clearButton, WpfMouse.MouseEnterEvent);
-            Check(!blockTip.IsOpen, "Moving from the block icon to a green shortcut dismisses the tooltip");
-            blockTip.ClearValue(ToolTip.PlacementTargetProperty);
+            var visibilityButton = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
+            var block = FindButton(dialog, UiText.DisableShortcutFor + UiText.ShowHideInk);
+            var blockTip = (ToolTip)block.ToolTip;
+            for (int visit = 1; visit <= 2; visit++) {
+                HoverEvent(block, WpfMouse.MouseEnterEvent);
+                WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
+                Check(blockTip.IsOpen && PresentationSource.FromVisual(blockTip) != null,
+                    "The block icon tooltip opens on hover visit " + visit);
+                HoverEvent(block, WpfMouse.MouseLeaveEvent);
+                HoverEvent(visibilityButton, WpfMouse.MouseEnterEvent);
+                Check(!blockTip.IsOpen, "Moving from the block icon to a green shortcut dismisses the tooltip on visit " + visit);
+                HoverEvent(visibilityButton, WpfMouse.MouseLeaveEvent);
+            }
             var undoLabel = (TextBlock)FindButton(dialog, UiText.EditShortcutFor + CommandIds.Undo).Content;
             Check(Math.Abs(undoLabel.PointToScreen(new Point()).X -
                 ((TextBlock)redoButton.Content).PointToScreen(new Point()).X) < .01, "Shortcut labels share their left edge");
@@ -2357,7 +2358,6 @@ namespace Wordsmith
             studio.Run(CommandIds.Visible);
             Check(!studio.Visible && Desktop.RegisterHotKey(other, 2, 0, clear) &&
                 !Desktop.RegisterHotKey(other, 3, 0, oldVisibility), "Hidden ink releases Clear and retains Visibility");
-            var visibilityButton = FindButton(dialog, UiText.EditShortcutFor + UiText.ShowHideInk);
             Click(visibilityButton);
             visibilityButton.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F22)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
