@@ -426,6 +426,15 @@ namespace Wordsmith
         internal const string DragToolbar = "Drag to move the toolbar";
         internal const string QuickColorPrefix = "Quick color ";
         internal const string CloseWindow = "Close window";
+#if STORE
+        internal const string CheckForUpdates = "Check for updates";
+        internal const string CheckingForUpdates = "Checking\u2026";
+        internal const string UpToDate = "You\u2019re up to date.";
+        internal const string UpdateAvailable = "An update is available.";
+        internal const string UpdateCheckFailed = "Couldn\u2019t check for updates. Try again.";
+        internal const string OpenMicrosoftStore = "Open Microsoft Store";
+        internal const string OpenStoreFailed = "Couldn\u2019t open Microsoft Store. Try again.";
+#endif
         internal const string InkVisibility = "Ink visibility";
         internal const string HighlightedCursor = "Highlighted cursor";
         internal const string DrawingTools = "Drawing tools";

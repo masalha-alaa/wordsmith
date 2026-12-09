@@ -18,6 +18,9 @@ namespace Wordsmith
         private readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
         private readonly StackPanel body = new StackPanel { Margin = DetailsLayout.BodyMargin };
         private readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+#if STORE
+        private StackPanel storeUpdateControls;
+#endif
         private Button recording;
         private string editingCommand;
         private TextBlock editFeedback;
@@ -163,9 +166,59 @@ namespace Wordsmith
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
                 body.Children.Add(mark); Heading(AppInfo.Name);
-                Paragraph(AppInfo.DisplayVersion); Paragraph(HelpText.About);
+                Paragraph(AppInfo.DisplayVersion);
+#if STORE
+                if (storeUpdateControls == null) storeUpdateControls = CreateStoreUpdateControls();
+                body.Children.Add(storeUpdateControls);
+#endif
+                Paragraph(HelpText.About);
             }
         }
+#if STORE
+        private StackPanel CreateStoreUpdateControls()
+        {
+            var controls = new StackPanel { Margin = DetailsLayout.ParagraphMargin };
+            var check = AboutButton(UiText.CheckForUpdates);
+            var status = Theme.Label(string.Empty, AppFonts.Body, ThemeColors.Muted);
+            status.TextWrapping = TextWrapping.Wrap;
+            status.Margin = DetailsLayout.DescriptionMargin;
+            status.Visibility = Visibility.Collapsed;
+            var openStore = AboutButton(UiText.OpenMicrosoftStore);
+            openStore.Margin = DetailsLayout.DescriptionMargin;
+            openStore.Visibility = Visibility.Collapsed;
+            controls.Children.Add(check);
+            controls.Children.Add(status);
+            controls.Children.Add(openStore);
+
+            check.Click += async delegate {
+                check.IsEnabled = false;
+                status.Text = UiText.CheckingForUpdates;
+                status.Visibility = Visibility.Visible;
+                openStore.Visibility = Visibility.Collapsed;
+                try {
+                    bool? available = await StoreUpdates.CheckAsync(this);
+                    status.Text = available == true ? UiText.UpdateAvailable
+                        : available == false ? UiText.UpToDate : UiText.UpdateCheckFailed;
+                    openStore.Visibility = available == true ? Visibility.Visible : Visibility.Collapsed;
+                } finally { check.IsEnabled = true; }
+            };
+            openStore.Click += async delegate {
+                openStore.IsEnabled = check.IsEnabled = false;
+                try {
+                    status.Text = await StoreUpdates.OpenAsync() ? UiText.UpdateAvailable : UiText.OpenStoreFailed;
+                } finally { openStore.IsEnabled = check.IsEnabled = true; }
+            };
+            return controls;
+        }
+        private static Button AboutButton(string text)
+        {
+            var label = Theme.Label(text, AppFonts.Body, ThemeColors.Ink);
+            var button = Theme.Button(label, text, ThemeColors.Panel, outlined: true);
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            button.Padding = DetailsLayout.TabPadding;
+            return button;
+        }
+#endif
         private void AddShortcutSearch()
         {
             var clear = ShortcutIcon(CommandIds.Close, UiText.ClearShortcutSearch);
