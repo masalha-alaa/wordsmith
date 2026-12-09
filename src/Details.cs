@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -200,9 +201,27 @@ namespace Wordsmith
                 label.Margin = DetailsLayout.HeadingMargin;
                 shortcutRows.Children.Add(label);
             }
-            foreach (var binding in matches) ShortcutRow(binding);
+            foreach (var binding in matches) ShortcutRow(binding, query);
         }
-        private void ShortcutRow(Binding binding)
+        private static TextBlock ShortcutName(string name, string query)
+        {
+            if (query.Length == 0) return Theme.Label(name, AppFonts.ShortcutLabel, ThemeColors.Ink);
+
+            var label = Theme.Label("", AppFonts.ShortcutLabel, ThemeColors.Ink);
+            int start = 0;
+            int match = name.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+            while (match >= 0) {
+                if (match > start) label.Inlines.Add(name.Substring(start, match - start));
+                label.Inlines.Add(new Run(name.Substring(match, query.Length)) {
+                    Background = ThemeColors.Active, Foreground = ThemeColors.Mint
+                });
+                start = match + query.Length;
+                match = name.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
+            }
+            if (start < name.Length) label.Inlines.Add(name.Substring(start));
+            return label;
+        }
+        private void ShortcutRow(Binding binding, string query)
         {
             var row = new Grid { Margin = DetailsLayout.ShortcutRowMargin };
             row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -249,7 +268,7 @@ namespace Wordsmith
             };
             Grid.SetColumn(block, 1); row.Children.Add(block);
             Grid.SetColumn(button, 2); row.Children.Add(button);
-            row.Children.Add(Theme.Label(binding.Name, AppFonts.ShortcutLabel, ThemeColors.Ink));
+            row.Children.Add(ShortcutName(binding.Name, query));
             shortcutRows.Children.Add(row); shortcutRows.Children.Add(feedback);
         }
         private void RefreshShortcutStatus()

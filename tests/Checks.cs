@@ -2289,6 +2289,11 @@ namespace Wordsmith
             var screenshot = FindButton(dialog, UiText.EditShortcutFor + UiText.TakeScreenshot);
             Check(clear != null && screenshot != null && FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen) == null,
                 "Shortcut search trims surrounding spaces and matches action names across tool groups");
+            var clearName = ((Grid)clear.Parent).Children.OfType<TextBlock>().Single();
+            var clearRuns = clearName.Inlines.OfType<Run>().ToArray();
+            Check(clearRuns.Length == 2 && clearRuns[0].Text == "Clear " && clearRuns[0].Background == null &&
+                clearRuns[1].Text == "screen" && clearRuns[1].Background == ThemeColors.Active,
+                "Shortcut search highlights only the matching part of a name");
             var results = (Panel)((Grid)clear.Parent).Parent;
             Check(results.Children.OfType<Border>().Count() == 1 && results.Children[0] is Grid &&
                 results.Children[results.Children.Count - 1] is TextBlock, "Only the two matching groups have a separator between them");
@@ -2296,6 +2301,13 @@ namespace Wordsmith
             dialog.UpdateLayout();
             Check(FindButton(dialog, UiText.EditShortcutFor + UiText.Highlighter) != null &&
                 results.Children.OfType<Border>().Count() == 0, "Name search ignores case and leaves no separator for one group");
+            search.Text = "H";
+            dialog.UpdateLayout();
+            var highlighter = FindButton(dialog, UiText.EditShortcutFor + UiText.Highlighter);
+            var highlighterName = ((Grid)highlighter.Parent).Children.OfType<TextBlock>().Single();
+            Check(highlighterName.Inlines.OfType<Run>().Where(run => run.Background == ThemeColors.Active)
+                .Select(run => run.Text).SequenceEqual(new[] { "H", "h", "h" }),
+                "Shortcut search highlights repeated matches and preserves the original casing");
             search.Text = "shift+1";
             dialog.UpdateLayout();
             Check(FindText(dialog, UiText.NoMatchingShortcuts) && results.Children.Count == 1,
