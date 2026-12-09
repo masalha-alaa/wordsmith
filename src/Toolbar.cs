@@ -415,7 +415,7 @@ namespace Wordsmith
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
                 case CommandIds.Draw:
                     Options(stack, ToolPresets.DrawingTools);
-                    if (pen == Tool.NumberSteps) AddNumberStepControls(stack);
+                    if (studio.Tool == Tool.NumberSteps) AddNumberStepControls(stack);
                     break;
                 case CommandIds.Shape:
                     Options(stack, ToolPresets.Shapes);

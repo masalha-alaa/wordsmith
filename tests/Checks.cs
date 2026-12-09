@@ -1323,6 +1323,13 @@ namespace Wordsmith
             Check(doc.Marks[3].Points[0] == new Point(260, 90) && doc.Marks[3].StepNumber == 1 && doc.NextStepNumber == 2,
                 "A restarted badge can be selected and moved like other ink");
 
+            HoverEvent(FindButton(studio.Rail, UiText.NumberSteps), WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
+            option = PopupButton(UiText.NumberSteps);
+            Check(studio.Tool == Tool.Select && option != null &&
+                LogicalTreeHelper.FindLogicalNode(option.Parent, "NextStepNumber") == null && PopupButton("Restart at 1") == null,
+                "Hovering over the last-used Number steps tool hides its sequence controls while another tool is active");
+
             studio.Run(CommandIds.NumberSteps);
             Click(FindButton(studio.Rail, UiText.NumberSteps));
             flyout = (Panel)PopupButton(UiText.NumberSteps).Parent;
