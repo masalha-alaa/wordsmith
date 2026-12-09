@@ -3,7 +3,7 @@
 ## 1.0.0 – Initial release
 
 - Draw over the Windows desktop with a floating toolbar, or switch to a whiteboard or blackboard. Use **Cursor** to interact with the app underneath while keeping your annotations visible.
-- Draw with **Pen** or **Highlighter**, add text, or place lines, arrows, rectangles, and ellipses. Hold **Shift** for squares, circles, or 15° angles.
+- Draw with **Pen** or **Highlighter**, add text, or place lines, arrows, rectangles, and ellipses. Hold **Shift** for uniform scaling, or 15° angles.
 - Create, edit, and reuse up to five custom shapes. Select and move drawings together, erase whole marks or parts of strokes, and undo or redo edits.
 - Choose quick colors or a custom ink color, adjust the stroke width, and use fading ink for temporary marks.
 - Save annotated screenshots as PNG files or copy them to the clipboard. Customize keyboard shortcuts and hide the toolbar in the Windows notification area.
@@ -26,10 +26,15 @@
 
 ## 1.1.2
 
-- Use **Number steps** to place numbered badges. Restart the sequence from the canvas or the drawing tools menu, and choose whether it starts at 0 or 1.
-- Draw triangles on the desktop or in the custom-shape editor. Hold **Shift** for equilateral triangles. The editor now shows all snap points on the target shape and highlights the nearest one.
-- Group and ungroup drawings, or hold **Ctrl** while drawing to temporarily switch to **Select shapes**. Enable **Snap and attach lines and arrows** to join endpoints or attach them to shapes so they stay connected when moved.
-- Undo with **Ctrl+Z** and redo with **Ctrl+Y** or **Ctrl+Shift+Z** while drawing. Search for actions in **Shortcuts** and see warnings about conflicting bindings. The default shortcut for **Text** is now **Ctrl+Shift+X**.
-- Save four **Quick colors** from the ink palette. The **Highlighter** cursor now shows the current stroke width.
-- Open **Tips** for drawing guidance, or enable **Launch on Windows startup** to open Wordsmith when you sign in.
+- Use **Number steps** to place numbered badges. Restart the sequence using the mouse right-click or using the drawing tools menu, and choose whether it starts at 0 or 1.
+- Draw triangles on the desktop or in the custom-shape editor. The editor now shows all snap points on the target shape and highlights the nearest one.
+- Group and ungroup drawings using the right-click context menu.
+- Hold **Ctrl** while drawing to temporarily switch to **Select shapes**.
+- Enable **Snap and attach lines and arrows** to join endpoints or attach them to shapes so they stay connected when moved.
+- Undo with **Ctrl+Z** and redo with **Ctrl+Y** or **Ctrl+Shift+Z** while drawing.
+- Search for actions in **Shortcuts** and see warnings about conflicting bindings.
+- Save four **Quick colors** from the ink palette.
+- The **Highlighter** cursor now shows the current stroke width.
+- Open **Tips** for drawing guidance.
+- Enable **Launch on Windows startup** in **Settings** to open Wordsmith when you sign in.
 - Fixed Settings jumping back to the top when toggling an option and restricted **Click shape size** to numeric input.
