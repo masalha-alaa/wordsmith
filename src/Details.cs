@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -106,6 +107,7 @@ namespace Wordsmith
             }
             if (page == CommandIds.Settings) {
                 Heading(UiText.Toolbar);
+                Toggle(UiText.LaunchOnStartup, HelpText.LaunchOnStartup, false, StartupRegistration.SetAsync, StartupRegistration.ReadAsync);
                 Toggle(UiText.Tooltips, HelpText.Tooltips, studio.Prefs.Tooltips, v => studio.Prefs.Tooltips = v);
                 Toggle(UiText.GlobalShortcuts, HelpText.GlobalShortcuts, studio.Prefs.Shortcuts,
                     delegate(bool v) { studio.Prefs.Shortcuts = v; studio.RegisterKeys(); });
@@ -462,6 +464,14 @@ namespace Wordsmith
         }
         private void Toggle(string name, string description, bool value, Action<bool> update)
         {
+            Toggle(name, description, value, v => {
+                update(v);
+                studio.SavePreferences();
+                return Task.FromResult(v);
+            });
+        }
+        private void Toggle(string name, string description, bool value, Func<bool, Task<bool>> update, Func<Task<bool>> read = null)
+        {
             var row = new DockPanel { Margin = DetailsLayout.ToggleRowMargin };
             var thumb = new Border { Width = DetailsLayout.ThumbSize, Height = DetailsLayout.ThumbSize,
                 CornerRadius = new CornerRadius(DetailsLayout.ThumbRadius) };
@@ -474,6 +484,8 @@ namespace Wordsmith
             button.Height = DetailsLayout.SwitchHeight;
             button.VerticalAlignment = VerticalAlignment.Top;
             button.Margin = DetailsLayout.SwitchMargin;
+            var labels = LabeledDescription(name, description);
+            var descriptionLabel = (TextBlock)labels.Children[1];
             Action refresh = delegate {
                 thumb.Background = value ? ThemeColors.Mint : ThemeColors.Muted;
                 thumb.HorizontalAlignment = value ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -481,14 +493,34 @@ namespace Wordsmith
                 System.Windows.Automation.AutomationProperties.SetName(button, name + (value ? UiText.OnSuffix : UiText.OffSuffix));
             };
             refresh();
-            button.Click += delegate {
-                value = !value;
-                update(value);
-                studio.SavePreferences();
-                refresh();
+            if (read != null) {
+                button.IsEnabled = false;
+                button.Loaded += async delegate {
+                    try {
+                        value = await read();
+                        refresh();
+                        descriptionLabel.Text = description;
+                        button.IsEnabled = true;
+                    } catch (Exception e) {
+                        if (!StartupRegistration.IsAccessError(e)) throw;
+                        descriptionLabel.Text = HelpText.StartupUnavailable;
+                    }
+                };
+            }
+            button.Click += async delegate {
+                button.IsEnabled = false;
+                try {
+                    bool requested = !value;
+                    value = await update(requested);
+                    descriptionLabel.Text = value == requested ? description : HelpText.StartupChangeFailed;
+                    refresh();
+                } catch (Exception e) {
+                    if (read == null || !StartupRegistration.IsAccessError(e)) throw;
+                    descriptionLabel.Text = HelpText.StartupChangeFailed;
+                } finally { button.IsEnabled = true; }
             };
             DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
-            row.Children.Add(LabeledDescription(name, description)); body.Children.Add(row);
+            row.Children.Add(labels); body.Children.Add(row);
         }
         private void ClickShapeSizeSetting()
         {

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Test, [string]$OutputDirectory)
+param([switch]$Test, [string]$OutputDirectory, [string]$WindowsMetadata)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path "$framework\csc.exe")) {
@@ -12,6 +12,11 @@ $references = @('System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Drawi
     'WPF\PresentationFramework.dll', 'System.Xaml.dll')
 $arguments = @('/nologo', '/optimize+', '/platform:anycpu', '/utf8output', '/warnaserror+')
 $arguments += $references | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
+if ($WindowsMetadata) {
+    $runtimeFacade = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll'
+    $arguments += '/define:STORE', "/reference:$WindowsMetadata", "/reference:$runtimeFacade",
+        "/reference:$framework\System.Runtime.WindowsRuntime.dll"
+}
 foreach ($resource in 'VerticalScroll.xaml','InkColorPicker.xaml','ShapeMenu.xaml') {
     $arguments += '/resource:' + (Join-Path $PSScriptRoot "assets\$resource") + ',' + $resource
 }

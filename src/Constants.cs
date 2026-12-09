@@ -457,6 +457,7 @@ namespace Wordsmith
         internal const string ShowHideInk = "Show / hide ink";
         internal const string CursorModes = "Cycle pointer modes";
         internal const string Toolbar = "Toolbar";
+        internal const string LaunchOnStartup = "Launch on Windows startup";
         internal const string Tooltips = "Tooltips";
         internal const string GlobalShortcuts = "Global shortcuts";
         internal const string Screenshots = "Screenshots";
@@ -509,6 +510,9 @@ namespace Wordsmith
 
     internal static class HelpText
     {
+        internal const string LaunchOnStartup = "Open Wordsmith when you sign in to Windows.";
+        internal const string StartupUnavailable = "Windows could not read the startup setting.";
+        internal const string StartupChangeFailed = "Windows could not change this setting. Check Apps → Startup in Windows Settings.";
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
