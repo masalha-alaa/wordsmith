@@ -2679,9 +2679,33 @@ namespace Wordsmith
                 var moved = dialog.PointToScreen(new Point());
                 Check(Math.Abs(moved.X - dialogOrigin.X + 40) <= 1 && Math.Abs(moved.Y - dialogOrigin.Y - 36) <= 1,
                     "Open Settings follows the toolbar in physical pixels");
+                dialog.Select(CommandIds.Shortcuts); Pump();
+                VerifyBlockIconRendering(dialog);
+                dialog.Select(CommandIds.Settings); Pump();
             }
             dialog.Close();
             Desktop.Place(rail, previous.X, previous.Y); Pump(); rail.KeepOnScreen();
+        }
+        private static void VerifyBlockIconRendering(Details dialog)
+        {
+            var content = (FrameworkElement)dialog.Content;
+            DpiScale dpi = VisualTreeHelper.GetDpi(content);
+            var image = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth * dpi.DpiScaleX),
+                (int)Math.Ceiling(content.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            image.Render(content);
+            int width = (int)Math.Round(DetailsLayout.ShortcutIconSize * dpi.DpiScaleX);
+            int height = (int)Math.Round(DetailsLayout.ShortcutIconSize * dpi.DpiScaleY);
+            var samples = new[] { UiText.ShowHideInk, UiText.CursorModes, UiText.FadingInk }.Select(name => {
+                var icon = (FrameworkElement)FindButton(dialog, UiText.DisableShortcutFor + name).Content;
+                Point origin = icon.TranslatePoint(new Point(), content);
+                var pixels = new byte[width * height * 4];
+                image.CopyPixels(new Int32Rect((int)Math.Round(origin.X * dpi.DpiScaleX),
+                    (int)Math.Round(origin.Y * dpi.DpiScaleY), width, height), pixels, width * 4, 0);
+                return pixels;
+            }).ToArray();
+            Check(samples[0].Where((value, index) => index % 4 == 1).Distinct().Count() > 1 &&
+                samples.Skip(1).All(pixels => pixels.SequenceEqual(samples[0])),
+                "Block icons render identically across rows at " + dpi.DpiScaleX * 100 + "%");
         }
         private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)
         {

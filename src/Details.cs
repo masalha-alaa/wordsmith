@@ -84,6 +84,7 @@ namespace Wordsmith
             CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
+            UseLayoutRounding = page == CommandIds.Shortcuts;
             shortcutButtons.Clear();
             shortcutSearch = null;
             shortcutRows = null;
