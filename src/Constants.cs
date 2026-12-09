@@ -420,7 +420,7 @@ namespace Wordsmith
         internal const string CurrentMonitor = "Current monitor";
         internal const string SelectArea = "Select an area";
         internal const string CloseToolbar = "Exit";
-        internal const string CustomColor = "Custom color…";
+        internal const string CustomColor = "Custom colorï¿½";
         internal const string InkColors = "Ink colors";
         internal const string ShowHideInk = "Show / hide ink";
         internal const string CursorModes = "Cycle pointer modes";
@@ -433,7 +433,7 @@ namespace Wordsmith
         internal const string ClickShapeSize = "Click shape size";
         internal const string EditShortcuts = "Select a shortcut to change it.";
         internal const string CancelShortcut = "Press a new shortcut, or Esc to cancel.";
-        internal const string PressShortcut = "Press keys…";
+        internal const string PressShortcut = "Press keysï¿½";
         internal const string InvalidShortcut = "Include Ctrl, Alt, Shift, or Win, or use a function key.";
         internal const string ReservedShortcut = "Shortcut already registered by Windows or another app.";
         internal const string UnavailableShortcut = "Windows could not register this global shortcut.";
@@ -473,7 +473,7 @@ namespace Wordsmith
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
-        internal const string RestartNumberStepsAtZero = "Applies to the Number steps Restart button and to right-clicking the canvas while the tool is active. Turn this off to restart at 1.";
+        internal const string RestartNumberStepsAtZero = "Enable to restart the Number Steps tool at 0 when clicking the Restart button or right-clicking the canvas while the tool is active. Disable to restart at 1.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";
         internal const string InkSettings = "Pen width and ink color are remembered when you close the toolbar. With Pen or Highlighter selected, roll the wheel up to thicken the stroke or down to narrow it.";
         internal const string About = "A desktop annotation tool for Windows. Draw over the screen, mark up a presentation, or sketch on a whiteboard or blackboard.";
