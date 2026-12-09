@@ -151,8 +151,7 @@ namespace Wordsmith
                 RefreshShortcutRows();
             } else if (page == CommandIds.Tips) {
                 Tip("Temporary selection", "Hold Ctrl while using a drawing tool or a shape tool to select ink temporarily. Release Ctrl to resume drawing.");
-                Tip("Proportional scaling", "Hold Shift while dragging to lock the shape's proportions. Rectangles become squares, " +
-                    "ellipses become circles, and triangles become equilateral. For lines and arrows, Shift snaps the angle in " +
+                Tip("Proportional scaling", "Hold Shift while placing a shape to apply proportional scaling and snap lines and arrows in " +
                     ShapeSettings.AngleStepDegrees + "\u00B0 steps.");
                 Tip("Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
                 Tip("Selection context menu", "Right-click inside a selection for more editing tools.");
