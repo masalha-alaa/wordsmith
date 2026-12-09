@@ -2303,6 +2303,7 @@ namespace Wordsmith
             dialog.UpdateLayout();
             var button = FindButton(dialog, "Edit shortcut for Pen");
             Click(button);
+            Check(((TextBlock)button.Content).Text == "Press keys\u2026", "Shortcut recording prompt ends with an ellipsis");
             var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog), 0, Key.F9)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent };
             button.RaiseEvent(input);

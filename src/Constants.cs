@@ -437,7 +437,7 @@ namespace Wordsmith
         internal const string ClickShapeSize = "Click shape size";
         internal const string EditShortcuts = "Select a shortcut to change it.";
         internal const string CancelShortcut = "Press a new shortcut, or Esc to cancel.";
-        internal const string PressShortcut = "Press keys�";
+        internal const string PressShortcut = "Press keys…";
         internal const string InvalidShortcut = "Include Ctrl, Alt, Shift, or Win, or use a function key.";
         internal const string ReservedShortcut = "Shortcut already registered by Windows or another app.";
         internal const string UnavailableShortcut = "Windows could not register this global shortcut.";
