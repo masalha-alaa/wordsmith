@@ -1,4 +1,4 @@
-- Always work on a new branch when starting a new task, and commit your changes at the end of the task with a meaningful commit message. Do not leave uncommitted changes.
+- When starting a new task, work on a new branch from `develop`, and commit your changes at the end of the task with a meaningful commit message. However, if `develop` is behind `master`, or there are other active/unmerged branches ahead of `develop`, pause and ask which branch to branch from.
 
 - Add appropriate prefixes to branches such as `fix/` `feature/` etc. 
 
