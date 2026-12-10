@@ -44,7 +44,7 @@ Mark up a presentation, guide someone through an app, or sketch an idea on a bla
 - Save the current monitor, all monitors, or a selected area as a PNG. Include the background or export just the ink on a transparent background. You can also copy captures to the clipboard.
 - Customize keyboard shortcuts and Quick colors. Hide the toolbar in the notification area or choose to launch Wordsmith when you sign in to Windows.
 
-**Desktop screenshot** Upload `store/listing/blackboard.png`. Suggested caption: “Plan a release on the blackboard with text, shapes, and arrows.”
+**Desktop listing image** Upload `store/listing/blackboard.png`. Suggested caption: “Draw directly over your desktop and across app windows.”
 
 ### What's new in 1.1.2
 
