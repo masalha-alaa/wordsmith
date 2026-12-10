@@ -1751,6 +1751,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, 60,65, 65,70);
             Check(doc.Marks[0].Points[0] == new Point(45,47) && doc.Marks[1].Points[0] == new Point(55,70),
                 "A click without dragging can still select the overlapping drawing");
+            VerifyTemporarySelectionMenuHover(studio, hwnd);
             VerifyTextEditing(studio, hwnd);
             VerifySelectionLayerAndDelete(studio, hwnd);
             VerifySelectionMenu(studio, hwnd);
@@ -1761,6 +1762,43 @@ namespace Wordsmith
             VerifyTemporaryShapeSelection(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifyTemporarySelectionMenuHover(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            doc.Clear();
+            var back = Draw(Tool.Line, new Point(20, 25), new Point(60, 25), 2);
+            var selected = Draw(Tool.Rectangle, new Point(20, 40), new Point(60, 80), 2);
+            var front = Draw(Tool.Line, new Point(20, 90), new Point(60, 90), 2);
+            foreach (var mark in new[] { back, selected, front }) doc.Add(mark);
+
+            studio.Run(CommandIds.Pen);
+            WithModifier(0x11, 0xA2, delegate {
+                DragOnOverlay(hwnd, 40, 60, 40, 60);
+                var menu = RightClickOverlay(studio, hwnd, 40, 60);
+                Check(menu != null && menu.IsOpen, "Ctrl with Pen opens the selection menu");
+                var forward = SelectionAction(menu, "Bring forward");
+                var backward = SelectionAction(menu, "Bring backward");
+                var source = PresentationSource.FromVisual(menu);
+                Action<MenuItem> hover = item => item.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0)
+                    { RoutedEvent = UIElement.MouseEnterEvent });
+                hover(forward);
+                Check(forward.IsHighlighted, "The available forward action highlights on hover");
+                // Keep the Ctrl keydown and pointer transition in the same dispatcher turn.
+                var ctrl = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.LeftCtrl)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                forward.RaiseEvent(ctrl);
+                if (!ctrl.Handled) {
+                    ctrl.RoutedEvent = Keyboard.KeyDownEvent;
+                    forward.RaiseEvent(ctrl);
+                }
+                forward.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
+                hover(backward);
+                Check(backward.IsHighlighted && !forward.IsHighlighted, "Holding Ctrl lets the highlight follow the pointer to Bring backward");
+                Choose(menu, "Bring backward");
+                Check(doc.Marks.SequenceEqual(new[] { selected, back, front }), "The temporarily selected shape moves back one layer");
+            });
+            studio.Run(CommandIds.Select);
         }
         private static void VerifyTemporaryShapeSelection(Studio studio, IntPtr hwnd)
         {
