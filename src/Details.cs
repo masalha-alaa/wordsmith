@@ -178,45 +178,25 @@ namespace Wordsmith
         private StackPanel CreateStoreUpdateControls()
         {
             var controls = new StackPanel { Margin = DetailsLayout.ParagraphMargin };
-            var check = AboutButton(UiText.CheckForUpdates);
-            var status = Theme.Label(string.Empty, AppFonts.Body, ThemeColors.Muted);
+            var label = Theme.Label(UiText.CheckForUpdatesInStore, AppFonts.Body, ThemeColors.Ink);
+            var openStore = Theme.Button(label, UiText.CheckForUpdatesInStore, ThemeColors.Panel, outlined: true);
+            openStore.HorizontalAlignment = HorizontalAlignment.Left;
+            openStore.Padding = DetailsLayout.TabPadding;
+            var status = Theme.Label(UiText.OpenStoreFailed, AppFonts.Body, ThemeColors.Muted);
             status.TextWrapping = TextWrapping.Wrap;
             status.Margin = DetailsLayout.DescriptionMargin;
             status.Visibility = Visibility.Collapsed;
-            var openStore = AboutButton(UiText.OpenMicrosoftStore);
-            openStore.Margin = DetailsLayout.DescriptionMargin;
-            openStore.Visibility = Visibility.Collapsed;
-            controls.Children.Add(check);
-            controls.Children.Add(status);
             controls.Children.Add(openStore);
+            controls.Children.Add(status);
 
-            check.Click += async delegate {
-                check.IsEnabled = false;
-                status.Text = UiText.CheckingForUpdates;
-                status.Visibility = Visibility.Visible;
-                openStore.Visibility = Visibility.Collapsed;
-                try {
-                    bool? available = await StoreUpdates.CheckAsync(this);
-                    status.Text = available == true ? UiText.UpdateAvailable
-                        : available == false ? UiText.UpToDate : UiText.UpdateCheckFailed;
-                    openStore.Visibility = available == true ? Visibility.Visible : Visibility.Collapsed;
-                } finally { check.IsEnabled = true; }
-            };
             openStore.Click += async delegate {
-                openStore.IsEnabled = check.IsEnabled = false;
+                openStore.IsEnabled = false;
+                status.Visibility = Visibility.Collapsed;
                 try {
-                    status.Text = await StoreUpdates.OpenAsync() ? UiText.UpdateAvailable : UiText.OpenStoreFailed;
-                } finally { openStore.IsEnabled = check.IsEnabled = true; }
+                    if (!await StoreUpdates.OpenAsync()) status.Visibility = Visibility.Visible;
+                } finally { openStore.IsEnabled = true; }
             };
             return controls;
-        }
-        private static Button AboutButton(string text)
-        {
-            var label = Theme.Label(text, AppFonts.Body, ThemeColors.Ink);
-            var button = Theme.Button(label, text, ThemeColors.Panel, outlined: true);
-            button.HorizontalAlignment = HorizontalAlignment.Left;
-            button.Padding = DetailsLayout.TabPadding;
-            return button;
         }
 #endif
         private void AddShortcutSearch()
