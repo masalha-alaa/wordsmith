@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -51,6 +52,10 @@ namespace Wordsmith
             menu.Background = ThemeColors.Panel; menu.Foreground = ThemeColors.Ink;
             menu.BorderBrush = ThemeColors.Edge; menu.FontFamily = AppFonts.Family; menu.FontSize = AppFonts.MenuLabel;
             menu.Resources["RowHover"] = ThemeColors.Hover;
+            menu.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                // WPF temporarily ignores mouse entry after a menu item receives a keydown.
+                if (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl) e.Handled = true;
+            };
             return menu;
         }
         public static Border Box(Brush background, double radius, double padding)

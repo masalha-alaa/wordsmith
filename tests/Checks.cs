@@ -428,6 +428,7 @@ namespace Wordsmith
             var menu = grip.ContextMenu;
             var hide = (MenuItem)menu.Items[0];
             Check(menu.IsOpen && menu.Items.Count == 1 && Equals(hide.Header, "Hide toolbar"), "Right-clicking the nib opens Hide toolbar");
+            VerifyMenuHoverWithCtrl(hide, hide, Key.LeftCtrl);
             menu.IsOpen = false;
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
             Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible, "Hide toolbar leaves only the tray icon");
@@ -541,6 +542,7 @@ namespace Wordsmith
                 { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
             WaitForUi(Timing.DismissDelay);
             Check(row.ContextMenu.IsOpen && PopupButton("Corner") == row, "Right-click keeps the custom shape menu open past the flyout dismissal delay");
+            VerifyMenuHoverWithCtrl(SelectionAction(row.ContextMenu, "Edit"), SelectionAction(row.ContextMenu, "Delete"), Key.RightCtrl);
             row.ContextMenu.IsOpen = false;
             Click(row);
             Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry && FindButton(studio.Rail, "Corner") != null,
@@ -1777,24 +1779,7 @@ namespace Wordsmith
                 DragOnOverlay(hwnd, 40, 60, 40, 60);
                 var menu = RightClickOverlay(studio, hwnd, 40, 60);
                 Check(menu != null && menu.IsOpen, "Ctrl with Pen opens the selection menu");
-                var forward = SelectionAction(menu, "Bring forward");
-                var backward = SelectionAction(menu, "Bring backward");
-                var source = PresentationSource.FromVisual(menu);
-                Action<MenuItem> hover = item => item.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0)
-                    { RoutedEvent = UIElement.MouseEnterEvent });
-                hover(forward);
-                Check(forward.IsHighlighted, "The available forward action highlights on hover");
-                // Keep the Ctrl keydown and pointer transition in the same dispatcher turn.
-                var ctrl = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.LeftCtrl)
-                    { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-                forward.RaiseEvent(ctrl);
-                if (!ctrl.Handled) {
-                    ctrl.RoutedEvent = Keyboard.KeyDownEvent;
-                    forward.RaiseEvent(ctrl);
-                }
-                forward.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
-                hover(backward);
-                Check(backward.IsHighlighted && !forward.IsHighlighted, "Holding Ctrl lets the highlight follow the pointer to Bring backward");
+                VerifyMenuHoverWithCtrl(SelectionAction(menu, "Bring forward"), SelectionAction(menu, "Bring backward"), Key.LeftCtrl);
                 Choose(menu, "Bring backward");
                 Check(doc.Marks.SequenceEqual(new[] { selected, back, front }), "The temporarily selected shape moves back one layer");
             });
@@ -2019,6 +2004,22 @@ namespace Wordsmith
         private static MenuItem SelectionAction(ContextMenu menu, string label)
         {
             return menu.Items.OfType<MenuItem>().Single(i => (string)i.Header == label);
+        }
+        private static void VerifyMenuHoverWithCtrl(MenuItem from, MenuItem to, Key key)
+        {
+            HoverEvent(from, WpfMouse.MouseEnterEvent);
+            Check(from.IsHighlighted, from.Header + " highlights on initial hover");
+            // Keep the Ctrl keydown and pointer transition in the same dispatcher turn.
+            var ctrl = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(from), 0, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            from.RaiseEvent(ctrl);
+            if (!ctrl.Handled) {
+                ctrl.RoutedEvent = Keyboard.KeyDownEvent;
+                from.RaiseEvent(ctrl);
+            }
+            HoverEvent(from, WpfMouse.MouseLeaveEvent);
+            HoverEvent(to, WpfMouse.MouseEnterEvent);
+            Check(to.IsHighlighted && (from == to || !from.IsHighlighted), to.Header + " highlights on hover after Ctrl keydown");
         }
         private static void VerifyTextEditing(Studio studio, IntPtr hwnd)
         {
@@ -2919,9 +2920,9 @@ namespace Wordsmith
             WaitForUi(Timing.DismissDelay);
             Check(PopupButton("Highlighter") == null && PopupButton("Ellipse") == null, "Leaving cancels a pending hover and dismisses the old flyout");
         }
-        private static void HoverEvent(Button tool, RoutedEvent hoverEvent)
+        private static void HoverEvent(UIElement element, RoutedEvent hoverEvent)
         {
-            tool.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0) { RoutedEvent = hoverEvent });
+            element.RaiseEvent(new MouseEventArgs(WpfMouse.PrimaryDevice, 0) { RoutedEvent = hoverEvent });
         }
         private static void VerifyPenSizeBadge(Studio studio, double scale)
         {

@@ -55,10 +55,6 @@ namespace Wordsmith
             surface.MouseRightButtonDown += delegate { CommitTextEdit(); UpdateSelectionMode(); };
             surface.MouseRightButtonUp += RestartSteps;
             surface.ContextMenuOpening += OpenSelectionMenu;
-            selectionMenu.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
-                // WPF temporarily ignores mouse entry after a menu item receives a keydown.
-                if (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl) e.Handled = true;
-            };
             surface.LostMouseCapture += delegate { if (preview != null || erasing || selection.Active) FinishGesture(); };
             surface.MouseLeave += delegate { pointerInside = false; drawingAnchor = null; Redraw(); };
             PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { if (studio.Wheel(e.Delta)) e.Handled = true; };
