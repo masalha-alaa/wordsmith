@@ -206,6 +206,7 @@ namespace Wordsmith
         {
             current = point;
             attachmentGuideTargets.Clear(); adjustments = null; adjustedFrame = null;
+            bool snap = SnapAttachments && gesture == Gesture.Move && selected.Count == 1;
             if (gesture == Gesture.Marquee) {
                 var region = new Rect(start, current);
                 selected.Clear();
@@ -214,11 +215,13 @@ namespace Wordsmith
                 ExpandGroups();
                 Reframe();
             } else if (point == start) preview = null;
-            else if (gesture == Gesture.Move) preview = frame.Moved(point - start);
-            else if (gesture == Gesture.Resize) preview = frame.Resized(handle, point - start, shift);
+            else if (gesture == Gesture.Move) {
+                Vector drag = point - start;
+                if (snap) drag += ShapeAttachments.CustomShapeSnapOffset(document.Marks, selected.First(), drag, now, attachmentGuideTargets);
+                preview = frame.Moved(drag);
+            } else if (gesture == Gesture.Resize) preview = frame.Resized(handle, point - start, shift);
             else if (gesture == Gesture.Rotate) preview = frame.Rotated(start, point, shift);
             else if (gesture == Gesture.ConnectorEnd) UpdateConnectorEnd(point, shift, now);
-            bool snap = SnapAttachments && gesture == Gesture.Move && selected.Count == 1;
             if (preview == null || (!followAttachments && !snap)) return;
             Matrix change = frame.TransformTo(preview);
             adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuideTargets);

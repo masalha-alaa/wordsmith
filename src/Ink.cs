@@ -104,6 +104,15 @@ namespace Wordsmith
         }
         internal bool HasInkAtAnchor(Point local) { return eraseClip == null || eraseClip.FillContains(local); }
 
+        internal IEnumerable<Point> OpenCustomConnectorEnds()
+        {
+            if (Tool != Tool.Custom || ShapeTemplate == null || points.Count < 2) return Array.Empty<Point>();
+            var stamp = CustomShape.Placement(CustomOutline, points[0], points[1]);
+            return stamp.HasValue
+                ? ShapeTemplate.OpenConnectorEnds.Select(stamp.Value.Transform).Where(HasInkAtAnchor)
+                : Array.Empty<Point>();
+        }
+
         internal Mark WithEndpoint(int end, Point position, EndpointAttachment attachment)
         {
             return end == 0 ? WithConnectorEndpoints(position, Endpoint(1), attachment, EndAttachment) :
