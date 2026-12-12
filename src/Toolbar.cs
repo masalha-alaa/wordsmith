@@ -439,7 +439,7 @@ namespace Wordsmith
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
                     foreach (var entry in studio.Prefs.CustomShapes) {
                         var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
-                        AttachContextMenu(row, ShapeMenu(entry, wrap), PlacementMode.MousePoint);
+                        AttachContextMenu(row, ShapeMenu(entry, wrap, row), PlacementMode.MousePoint);
                     }
                     Divider(stack);
                     var fill = Theme.MenuCheckBox("Fill", studio.FillShapes);
@@ -573,7 +573,7 @@ namespace Wordsmith
             controls.Children.Add(restart);
             stack.Children.Add(controls);
         }
-        private ContextMenu ShapeMenu(CustomShape shapeToManage, FrameworkElement panel)
+        private ContextMenu ShapeMenu(CustomShape shapeToManage, FrameworkElement panel, Button row)
         {
             var menu = Theme.ContextMenu();
             var edit = new MenuItem { Header = "Edit" };
@@ -584,8 +584,17 @@ namespace Wordsmith
                 studio.DeleteShape(shapeToManage, topRight);
             };
             menu.Items.Add(edit); menu.Items.Add(delete);
-            menu.Opened += delegate { shapeMenuOpen = true; hover.Stop(); dismiss.Stop(); };
-            menu.Closed += delegate { shapeMenuOpen = false; if (opened != null) dismiss.Start(); };
+            var normalBackground = row.Background;
+            menu.Opened += delegate {
+                shapeMenuOpen = true;
+                row.Background = ThemeColors.Hover;
+                hover.Stop(); dismiss.Stop();
+            };
+            menu.Closed += delegate {
+                shapeMenuOpen = false;
+                row.Background = normalBackground;
+                if (opened != null) dismiss.Start();
+            };
             return menu;
         }
         private static void AttachContextMenu(FrameworkElement target, ContextMenu menu, PlacementMode placement)

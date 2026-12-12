@@ -545,13 +545,18 @@ namespace Wordsmith
             Click(FindButton(studio.Rail, "Line"));
             var row = PopupButton("Corner");
             Check(FindText(row, "F19") && row.ContextMenu.Items.Count == 2, "Shape row shows its assigned shortcut and edit/delete actions");
+            var normalBackground = row.Background;
+            var frame = (Border)row.Template.FindName(ControlLayout.ButtonFrame, row);
             row.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
                 { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
             WaitForUi(Timing.DismissDelay);
             Check(row.ContextMenu.IsOpen && PopupButton("Corner") == row, "Right-click keeps the custom shape menu open past the flyout dismissal delay");
             Check(row.ContextMenu.Placement == PlacementMode.MousePoint, "The custom shape menu opens at the cursor");
             VerifyMenuHoverWithCtrl(SelectionAction(row.ContextMenu, "Edit"), SelectionAction(row.ContextMenu, "Delete"), Key.RightCtrl);
+            Check(frame.Background == ThemeColors.Hover, "The custom shape row stays highlighted while hovering the Edit/Delete menu");
             row.ContextMenu.IsOpen = false;
+            WaitForUi(Timing.DismissDelay);
+            Check(row.Background == normalBackground, "Closing the Edit/Delete menu restores the custom shape row background");
             Click(row);
             Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry && FindButton(studio.Rail, "Corner") != null,
                 "Selecting the shape activates its toolbar icon");
