@@ -38,3 +38,9 @@
 - Open **Tips** for drawing guidance.
 - Enable **Launch on Windows startup** in **Settings** to open Wordsmith when you sign in.
 - Fixed Settings jumping back to the top when toggling an option and restricted **Click shape size** to numeric input.
+
+## 1.1.3
+
+- Lines and arrows now snap and attach to shapes by default. You can change this under **Settings → Ink**.
+- Fixed menu items losing their hover highlight while holding **Ctrl**.
+- Check for updates in the **About** tab.
