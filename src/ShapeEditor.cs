@@ -27,8 +27,10 @@ namespace Wordsmith
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.Manual; Topmost = true; ShowInTaskbar = false;
             Background = ThemeColors.Blackboard;
-            var area = Desktop.WorkArea(Owner.PointToScreen(new Point()));
-            SourceInitialized += delegate { Desktop.Place(this, area.X, area.Y, (int)area.Width, (int)area.Height); };
+            SourceInitialized += delegate { FitWorkArea(); };
+            // Window startup and a monitor DPI change can resize the native window after placement.
+            Loaded += delegate { FitWorkArea(); };
+            DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(delegate { if (IsVisible) FitWorkArea(); })); };
 
             var content = new StackPanel { Width = ShapeSettings.PadSize + 2 };
             Content = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
@@ -117,6 +119,11 @@ namespace Wordsmith
             name.TextChanged += delegate { Validate(); };
             pad.Strokes.StrokesChanged += delegate { Validate(); };
             Validate();
+        }
+        private void FitWorkArea()
+        {
+            Rect area = Desktop.WorkArea(Owner.PointToScreen(new Point()));
+            Desktop.Place(this, area.Left, area.Top, (int)area.Width, (int)area.Height);
         }
         private string NextName()
         {

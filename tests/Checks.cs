@@ -8,6 +8,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -114,6 +115,7 @@ namespace Wordsmith
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyShapeEditorMonitors(studio);
             VerifyBoards(studio);
             Save(Render(studio.Rail), "toolbar-check.png");
             var penButton = FindButton(studio.Rail, "Pen");
@@ -466,6 +468,43 @@ namespace Wordsmith
             }), DispatcherPriority.ApplicationIdle);
             open();
             if (failure != null) throw new InvalidOperationException("Custom shape editor check failed", failure);
+        }
+        private static void VerifyShapeEditorMonitors(Studio studio)
+        {
+            var shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Monitor check",
+                new StrokeCollection { new Stroke(new StylusPointCollection(new[] { new Point(10, 10), new Point(40, 20) })) });
+            Point previous = studio.Rail.PointToScreen(new Point());
+            var screens = Forms.Screen.AllScreens;
+            studio.Prefs.CustomShapes.Add(shape);
+            try {
+                foreach (var screen in screens) {
+                    var area = screen.WorkingArea;
+                    Desktop.Place(studio.Rail, area.Left + 40, area.Top + 40); Pump();
+                    var topLeft = new Point(area.Left, area.Top);
+                    var bottomRight = new Point(area.Right, area.Bottom);
+                    double scale = Desktop.MonitorScale(topLeft);
+                    var other = screens.FirstOrDefault(s => Desktop.MonitorScale(new Point(s.Bounds.Left, s.Bounds.Top)) != scale);
+                    WithShapeEditor(() => studio.EditShape(shape), (editor, pad, name) => {
+                        Action<string> verifyBounds = description => {
+                            Point editorStart = editor.PointToScreen(new Point());
+                            Point editorEnd = editor.PointToScreen(new Point(editor.ActualWidth, editor.ActualHeight));
+                            Check((editorStart - topLeft).Length <= 1 && (editorEnd - bottomRight).Length <= 2 &&
+                                VisualTreeHelper.GetDpi(editor).DpiScaleX == scale,
+                                description + " at " + scale * 100 + "% on " + screen.DeviceName +
+                                " (editor " + editorStart + " to " + editorEnd + ", work area " + area + ")");
+                        };
+                        verifyBounds("Edit Custom Shape fills the work area");
+                        if (other != null) {
+                            // A native move to a differently scaled monitor makes Windows send a real DPI change.
+                            Desktop.Place(editor, other.Bounds.Left + 40, other.Bounds.Top + 40, 200, 200); Pump();
+                            verifyBounds("Edit Custom Shape refits the toolbar monitor after a DPI change");
+                        }
+                    });
+                }
+            } finally {
+                studio.Prefs.CustomShapes.Remove(shape);
+                Desktop.Place(studio.Rail, previous.X, previous.Y); Pump();
+            }
         }
         private static void VerifyCustomShapes(Studio studio)
         {
