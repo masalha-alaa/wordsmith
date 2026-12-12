@@ -12,7 +12,7 @@ namespace Wordsmith
         public string Id, Name;
         public byte[] Ink;
         private Geometry outline, fill, savedFill;
-        private Point[] anchors, openConnectorEnds;
+        private Point[] anchors;
         internal string Command { get { return "CustomShape/" + Id; } }
 
         internal StrokeCollection OpenDrawing()
@@ -96,22 +96,6 @@ namespace Wordsmith
                     anchors = OpenDrawing().SelectMany(ShapeDrawingPad.Anchors).Where(frame.Contains).Distinct().ToArray();
                 }
                 return anchors;
-            }
-        }
-        internal Point[] OpenConnectorEnds
-        {
-            get {
-                if (openConnectorEnds != null) return openConnectorEnds;
-                var drawing = OpenDrawing();
-                var frame = new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
-                // A small probe catches ends joined anywhere along the ink of another stroke.
-                openConnectorEnds = drawing.Where(stroke => {
-                    var kind = ShapeDrawingPad.StrokeTool(stroke);
-                    return kind == Tool.Line || kind == Tool.Arrow;
-                }).SelectMany(stroke => stroke.StylusPoints.Take(2).Select(p => p.ToPoint())
-                    .Where(end => frame.Contains(end) && !drawing.Any(other => other != stroke && other.HitTest(end, 1))))
-                    .Distinct().ToArray();
-                return openConnectorEnds;
             }
         }
         internal static Matrix? Placement(Geometry outline, Point start, Point end)

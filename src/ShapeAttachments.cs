@@ -30,14 +30,12 @@ namespace Wordsmith
             Mark excluded = null, Dictionary<Mark, Mark> adjustments = null)
         {
             Anchor? nearest = null;
-            object movedTarget = excluded != null && excluded.IsAttachmentTarget ? excluded.AttachmentId : null;
             for (int i = marks.Count - 1; i >= 0; i--) {
                 var original = marks[i];
                 if (original == excluded || (!original.IsConnector && !original.IsAttachmentTarget) || original.Alpha(now) <= 0) continue;
                 var mark = Adjusted(original, adjustments);
                 if (mark.IsConnector) {
                     for (int end = 0; end < 2; end++) {
-                        if (movedTarget != null && mark.AttachmentAt(end).Target == movedTarget) continue;
                         var candidate = new Anchor(original, mark.Endpoint(end), end);
                         if (IsNearer(candidate, nearest, point, fixedEnd, shift) && mark.HasEndpointInk(end)) nearest = candidate;
                     }
@@ -54,24 +52,6 @@ namespace Wordsmith
                 }
             }
             return nearest;
-        }
-
-        internal static Vector CustomShapeSnapOffset(List<Mark> marks, Mark shape, Vector drag, double now, HashSet<Mark> guideTargets)
-        {
-            Vector offset = new Vector();
-            Anchor? nearest = null;
-            Matrix placement = shape.Placement;
-            foreach (Point end in shape.OpenCustomConnectorEnds()) {
-                Point moved = placement.Transform(end) + drag;
-                var hit = FindAnchor(marks, moved, now, excluded: shape);
-                if (!hit.HasValue) continue;
-                Vector correction = hit.Value.Position - moved;
-                if (nearest.HasValue && correction.LengthSquared >= offset.LengthSquared) continue;
-                nearest = hit;
-                offset = correction;
-            }
-            if (nearest.HasValue) guideTargets.Add(nearest.Value.Mark);
-            return offset;
         }
 
         private static bool IsNearer(Anchor candidate, Anchor? nearest, Point point, Point? fixedEnd, bool shift)

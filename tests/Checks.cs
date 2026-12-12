@@ -1798,7 +1798,6 @@ namespace Wordsmith
             Check(doc.Marks.Contains(movedRight) && doc.Marks.Contains(reattached), "Undoing a target deletion restores its attachment");
 
             VerifyConnectorJoints(studio, hwnd, surface);
-            VerifyCustomShapeEndpointSnapping(studio, hwnd, surface);
             studio.Prefs.SnapShapeAttachments = false;
             studio.Prefs.FadeEnabled = fading;
             doc.Clear();
@@ -1888,71 +1887,6 @@ namespace Wordsmith
             doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { doc.Marks[0] });
             Check(doc.Marks.All(mark => mark.StartAttachment.Joint == joint && mark.StartAttachment.Target == null),
                 "Removing the shape leaves the two connectors joined");
-        }
-        private static void VerifyCustomShapeEndpointSnapping(Studio studio, IntPtr hwnd, FrameworkElement surface)
-        {
-            var doc = studio.Document;
-            doc.Clear();
-            CustomShape shape = null;
-            WithShapeEditor(() => studio.EditShape(null), (editor, pad, name) => {
-                Click(FindButton(editor, "Rectangle"));
-                EditorDrag(editor, pad, new Point(40, 90), new Point(110, 150));
-                Click(FindButton(editor, "Line"));
-                EditorDrag(editor, pad, new Point(110, 120), new Point(170, 120));
-                Click(FindButton(editor, "Arrow"));
-                EditorDrag(editor, pad, new Point(75, 150), new Point(75, 210));
-                shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Open connectors", pad.Strokes);
-            });
-            var strokes = shape.OpenDrawing();
-            var ends = strokes.Skip(1).Select(stroke => stroke.StylusPoints[1].ToPoint()).ToArray();
-            Check(shape.OpenConnectorEnds.SequenceEqual(ends),
-                "Saved custom shapes expose the open line end and arrow tip while keeping their joined ends internal");
-
-            var mark = Draw(Tool.Custom, new Point(110, 100), new Point(250, 220), 2);
-            mark.CustomOutline = shape.Outline; mark.ShapeTemplate = shape;
-            Matrix rotation = Matrix.Identity;
-            rotation.RotateAt(20, 110, 100);
-            mark = mark.Transformed(rotation);
-            var placement = CustomShape.Placement(shape.Outline, new Point(110, 100), new Point(250, 220)).Value;
-            Point grab = (placement * rotation).Transform(strokes[0].StylusPoints[0].ToPoint());
-            int x = (int)Math.Round(grab.X), y = (int)Math.Round(grab.Y);
-            var drag = new Vector(80, 40);
-            var correction = new Vector(3, 2);
-            studio.Run(CommandIds.Select);
-            foreach (Point end in ends) {
-                doc.Clear();
-                Point local = placement.Transform(end);
-                Point original = rotation.Transform(local);
-                Point anchor = original + drag + correction;
-                var target = Draw(Tool.Rectangle, anchor - new Vector(0, 20), anchor + new Vector(40, 20), 2);
-                doc.Add(mark); doc.Add(target);
-                var follower = Draw(Tool.Line, original, original + new Vector(-40, 40), 2);
-                doc.Add(follower, start: new ShapeAttachments.Anchor(mark, original));
-
-                Mouse(hwnd, 0x0201, 1, x, y);
-                Mouse(hwnd, 0x0200, 1, x + (int)drag.X, y + (int)drag.Y);
-                var drawing = VisualTreeHelper.GetDrawing(surface);
-                Check(doc.Marks[0] == mark && drawing.Children.OfType<GeometryDrawing>().Any(item =>
-                    item.Geometry is EllipseGeometry && (((EllipseGeometry)item.Geometry).Center - anchor).Length < .01),
-                    "Moving an open custom shape end shows the target's mint anchor before committing");
-                Mouse(hwnd, 0x0202, 0, x + (int)drag.X, y + (int)drag.Y);
-                var moved = doc.Marks[0];
-                Check((moved.Placement.Transform(local) - anchor).Length < .01 &&
-                    moved.Placement.Transform(new Vector(1, 1)) == rotation.Transform(new Vector(1, 1)) &&
-                    doc.Marks[1] == target && (doc.Marks[2].Endpoint(0) - anchor).Length < .01,
-                    "The open end snaps by translating the rotated stamp and its attached endpoint");
-                studio.Run("Undo");
-                Check(doc.Marks[0] == mark && doc.Marks[2] == follower, "Undo restores the custom shape and its attached line");
-                studio.Run("Redo");
-                Check(doc.Marks[0] == moved, "Redo restores the snapped custom shape");
-            }
-
-            studio.Run("Undo");
-            studio.Prefs.SnapShapeAttachments = false;
-            studio.Overlay.RefreshMode();
-            DragOnOverlay(hwnd, x, y, x + (int)drag.X, y + (int)drag.Y);
-            Check((doc.Marks[0].Placement.Transform(new Point()) - rotation.Transform(new Point()) - drag).Length < .01,
-                "Turning attachment snapping off lets a custom shape move freely");
         }
         private static void VerifyShapeSelection(Studio studio, IntPtr hwnd)
         {
