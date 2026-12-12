@@ -3207,11 +3207,13 @@ namespace Wordsmith
                         !last.IsEmpty && last.Right < box.ActualWidth - 2, channel + " displays all three digits at " + scale * 100 + "%");
                 }
                 var hex = (TextBox)pickerRoot.FindName("Hex");
-                hex.Text = "#FFFFFF80";
-                hex.Focus(); hex.CaretIndex = hex.Text.Length; Pump();
-                var hexEnd = hex.GetRectFromCharacterIndex(hex.Text.Length - 1, true);
-                Check(hex.HorizontalOffset == 0 && !hexEnd.IsEmpty && hexEnd.Right < hex.ActualWidth - 2,
-                    "Hex displays all eight RGBA digits at " + scale * 100 + "%");
+                foreach (string value in new[] { "#8D8092C6", "#DDDDDDDD" }) {
+                    hex.Text = value;
+                    hex.Focus(); hex.CaretIndex = hex.Text.Length; Pump();
+                    var hexEnd = hex.GetRectFromCharacterIndex(hex.Text.Length - 1, true);
+                    Check(hex.HorizontalOffset == 0 && !hexEnd.IsEmpty && hexEnd.Right + hex.Padding.Right + 1 <= hex.ActualWidth,
+                        "Hex fully displays " + value + " at " + scale * 100 + "%");
+                }
                 double gap = ToolbarLayout.DialogGap * scale;
                 var selection = new Rect(area.Left + area.Width / 2.0, area.Top + 40, 30, 30);
                 Desktop.PlaceBesideSelection(picker, selection); Pump();

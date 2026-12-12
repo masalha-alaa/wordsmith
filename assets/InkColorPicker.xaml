@@ -15,7 +15,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
-      <Setter Property="Padding" Value="6,5"/>
+      <Setter Property="Padding" Value="4,5"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
@@ -79,7 +79,7 @@
     </Grid>
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="2*"/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/>
+        <ColumnDefinition Width="2.8*"/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/>
       </Grid.ColumnDefinitions>
       <StackPanel><TextBlock Text="Hex"/><TextBox x:Name="Hex" MaxLength="9" AutomationProperties.Name="Hex color"/></StackPanel>
       <StackPanel Grid.Column="2"><TextBlock Text="R"/><TextBox x:Name="Red" MaxLength="3" AutomationProperties.Name="Red"/></StackPanel>
