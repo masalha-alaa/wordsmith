@@ -56,7 +56,7 @@ namespace Wordsmith
             hide.Click += delegate { studio.HideToTray(); };
             gripMenu.Items.Add(hide);
             gripMenu.Opened += delegate { CloseHoverHint(); HideFlyout(); };
-            AttachContextMenu(grip, gripMenu);
+            AttachContextMenu(grip, gripMenu, PlacementMode.Right);
             rail.Children.Add(grip);
             Divider(rail);
             Row(rail, CommandIds.Visible);
@@ -439,7 +439,7 @@ namespace Wordsmith
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
                     foreach (var entry in studio.Prefs.CustomShapes) {
                         var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
-                        AttachContextMenu(row, ShapeMenu(entry, wrap));
+                        AttachContextMenu(row, ShapeMenu(entry, wrap), PlacementMode.MousePoint);
                     }
                     Divider(stack);
                     var fill = Theme.MenuCheckBox("Fill", studio.FillShapes);
@@ -588,11 +588,11 @@ namespace Wordsmith
             menu.Closed += delegate { shapeMenuOpen = false; if (opened != null) dismiss.Start(); };
             return menu;
         }
-        private static void AttachContextMenu(FrameworkElement target, ContextMenu menu)
+        private static void AttachContextMenu(FrameworkElement target, ContextMenu menu, PlacementMode placement)
         {
             target.ContextMenu = menu;
             menu.PlacementTarget = target;
-            menu.Placement = PlacementMode.Right;
+            menu.Placement = placement;
             target.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 menu.IsOpen = true;
                 e.Handled = true;
