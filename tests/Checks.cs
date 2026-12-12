@@ -1393,6 +1393,10 @@ namespace Wordsmith
                 var fill = (CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeEditorFill");
                 Click(FindButton(editor, CommandIds.Rectangle));
                 fill.IsChecked = true;
+                fill.Focus();
+                var frame = (Border)fill.Template.FindName(ControlLayout.ButtonFrame, fill);
+                Check(fill.IsKeyboardFocused && frame.Background == ThemeColors.Hover && frame.BorderBrush == Brushes.Transparent,
+                    "The editor's Fill row uses a dark focus highlight without an outline");
                 EditorDrag(editor, pad, new Point(20, 20), new Point(100, 100));
                 var guides = ((ShapeDrawingPad)pad).Guides;
                 Check(Pixel(Render(guides), 60, 60)[3] == 64, "The editor shows the translucent fill inside a completed shape");
