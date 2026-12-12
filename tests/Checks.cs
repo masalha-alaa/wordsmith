@@ -1320,6 +1320,9 @@ namespace Wordsmith
             studio.Run(CommandIds.Clear);
             Click(FindButton(studio.Rail, CommandIds.Rectangle));
             toggle = (CheckBox)LogicalTreeHelper.FindLogicalNode(PopupButton(CommandIds.Triangle).Parent, "FillShapes");
+            Check(toggle.IsChecked == true, "The Fill option stays on when reopened in the same session");
+            prefs.Save();
+            Check(!File.ReadAllText(prefs.StoragePath).Contains("<FillShapes>"), "Preferences omit the session-only Fill option");
             toggle.IsChecked = false;
             DragOnOverlay(hwnd, 150, 90, 220, 150);
             var outline = studio.Document.Marks.Single();
@@ -1410,11 +1413,11 @@ namespace Wordsmith
             var last = new EllipseGeometry(new Point(300, 70), 1, 1);
             Check(mark.FillColor == studio.InkColor && mark.Intersects(first) && !mark.Intersects(last),
                 "Stamping a custom shape uses the saved fill regions at the same scale as its outline");
-            studio.Prefs.FillShapes = true;
+            studio.FillShapes = true;
             DragOnOverlay(hwnd, 20, 180, 340, 300);
             Check(studio.Document.Marks.Last().Intersects(new EllipseGeometry(new Point(300, 220), 1, 1)),
                 "The Shapes checkbox fills all closed parts of a custom stamp");
-            studio.Prefs.FillShapes = false;
+            studio.FillShapes = false;
             studio.Run(CommandIds.Line);
             studio.Prefs.CustomShapes.Remove(entry);
             studio.Run(CommandIds.Clear);

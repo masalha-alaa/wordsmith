@@ -34,7 +34,6 @@ namespace Wordsmith
         public bool SnapShapeAttachments = true;
         public bool ShapeLengthSnapping = true;
         public bool ShapeGridSnapping;
-        public bool FillShapes;
         public List<CustomShape> CustomShapes = new List<CustomShape>();
         public List<ShortcutOverride> ShortcutOverrides = new List<ShortcutOverride>();
         public List<string> DisabledShortcuts = new List<string>();

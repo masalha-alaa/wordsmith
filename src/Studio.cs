@@ -29,6 +29,7 @@ namespace Wordsmith
         internal Tool Tool = Defaults.PointerTool;
         internal Board Board = Defaults.Surface;
         internal bool Visible = Defaults.Visible;
+        internal bool FillShapes;
         internal Color InkColor { get { return Theme.ColorOf(Prefs.Color); } }
         private readonly Stopwatch clock = Stopwatch.StartNew();
         internal double Now { get { return clock.Elapsed.TotalSeconds; } }

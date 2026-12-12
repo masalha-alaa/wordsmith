@@ -288,7 +288,7 @@ namespace Wordsmith
                 CustomOutline = studio.Tool == Tool.Custom ? studio.SelectedShape.Outline : null,
                 ShapeTemplate = studio.Tool == Tool.Custom ? studio.SelectedShape : null,
                 Width = StrokeWidth };
-            mark.UseShapeFill(studio.Prefs.FillShapes);
+            mark.UseShapeFill(studio.FillShapes);
             mark.Move(p);
             return mark;
         }

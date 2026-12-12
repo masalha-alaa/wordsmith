@@ -87,7 +87,7 @@ namespace Wordsmith
             canvas.Children.Add(path);
             return new Viewbox { Width = size, Height = size, Child = canvas, IsHitTestVisible = false };
         }
-        internal static CheckBox MenuCheckBox(string label, bool isChecked)
+        internal static CheckBox MenuCheckBox(string label, bool isChecked, bool outlineFocus = true)
         {
             var checkbox = new CheckBox {
                 Content = label, IsChecked = isChecked, Foreground = ThemeColors.Ink,
@@ -146,7 +146,9 @@ namespace Wordsmith
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
             hover.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Hover, ControlLayout.ButtonFrame));
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ThemeColors.Mint, ControlLayout.ButtonFrame));
+            focus.Setters.Add(outlineFocus
+                ? new Setter(Border.BorderBrushProperty, ThemeColors.Mint, ControlLayout.ButtonFrame)
+                : new Setter(Border.BackgroundProperty, ThemeColors.Hover, ControlLayout.ButtonFrame));
             template.Triggers.Add(checkedState);
             template.Triggers.Add(hover);
             template.Triggers.Add(focus);
