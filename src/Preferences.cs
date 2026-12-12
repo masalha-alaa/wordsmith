@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Windows.Input;
 using System.Xml.Serialization;
@@ -70,20 +69,20 @@ namespace Wordsmith
         }
         private void ValidateQuickColors()
         {
-            if (QuickColors != null && QuickColors.Length == ToolPresets.Quick.Length && QuickColors.All(IsHexColor)) {
-                var colors = QuickColors.Select(color => color.ToUpperInvariant()).ToArray();
-                if (colors.Distinct().Count() == colors.Length && colors.Count(color => !ToolPresets.Palette.Contains(color)) <= 1) {
+            if (QuickColors != null && QuickColors.Length == ToolPresets.Quick.Length) {
+                var colors = QuickColors.Select(NormalizeQuickColor).ToArray();
+                if (colors.All(color => color != null) && colors.Distinct().Count() == colors.Length &&
+                    colors.Count(color => !ToolPresets.Palette.Contains(color)) <= 1) {
                     QuickColors = colors;
                     return;
                 }
             }
             QuickColors = (string[])ToolPresets.Quick.Clone();
         }
-        private static bool IsHexColor(string color)
+        private static string NormalizeQuickColor(string hex)
         {
-            uint value;
-            return color != null && color.Length == 7 && color[0] == '#' &&
-                uint.TryParse(color.Substring(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
+            Color color;
+            return Theme.TryHexColor(hex, out color) ? Theme.HexColor(color) : null;
         }
         internal void Save()
         {

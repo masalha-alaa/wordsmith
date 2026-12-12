@@ -62,6 +62,7 @@ namespace Wordsmith
             return frame.CursorFor(frame.HitHandle(point, Viewport));
         }
         internal bool Contains(Point point) { return frame != null && frame.Contains(point); }
+        internal Rect Bounds { get { return frame == null ? Rect.Empty : frame.Bounds; } }
         internal string LayerLabel
         {
             get {

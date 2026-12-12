@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,26 +8,27 @@ namespace Wordsmith
 {
     internal sealed class InkColorPicker : Window
     {
-        private readonly Border root, preview;
-        private readonly Grid field, hueStrip;
+        private readonly Border preview, alphaGradient;
+        private readonly Grid field, hueStrip, alphaStrip;
         private readonly TextBox hex, red, green, blue;
         private readonly Button apply;
-        private readonly TextBlock error;
+        private readonly TextBlock error, alphaValue;
         private readonly InkPalette swatches;
-        private readonly Border hueMarker, fieldMarker;
+        private readonly Border hueMarker, fieldMarker, alphaMarker;
         private double hue, saturation, brightness;
+        private byte alpha;
         private bool updating;
         internal string SelectedHex { get; private set; }
 
-        internal InkColorPicker(Toolbar rail, Color initial, Point? shapeAnchor = null)
+        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null)
         {
-            Owner = rail; Title = shapeAnchor.HasValue ? "Fill color" : "Custom color";
+            Owner = rail; Title = selectionBounds.HasValue ? "Fill color" : "Custom color";
             WindowStartupLocation = WindowStartupLocation.Manual;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true; Background = Brushes.Transparent;
             ShowInTaskbar = false; Topmost = true; Width = ColorPickerLayout.Width; SizeToContent = SizeToContent.Height;
             FontFamily = AppFonts.Family; FontSize = AppFonts.MenuLabel;
-            root = (Border)Theme.LoadMarkup("InkColorPicker.xaml");
+            var root = (Border)Theme.LoadMarkup("InkColorPicker.xaml");
             root.Resources["Surface"] = ThemeColors.Surface;
             root.Resources["Panel"] = ThemeColors.Panel;
             root.Resources["Edge"] = ThemeColors.Edge;
@@ -37,14 +37,20 @@ namespace Wordsmith
             root.Resources["HeadingSize"] = AppFonts.WindowTitle;
             Content = root;
             ((TextBlock)root.FindName("PickerTitle")).Text = Title;
-            if (shapeAnchor.HasValue) {
+            if (selectionBounds.HasValue) {
                 swatches = new InkPalette(initial) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
-                swatches.ColorChosen += value => SetRgb(Theme.ColorOf(value), null);
+                swatches.ColorChosen += value => {
+                    var color = Theme.ColorOf(value);
+                    color.A = alpha;
+                    SetColor(color, null);
+                };
                 ((ContentPresenter)root.FindName("Swatches")).Content = swatches;
             }
             preview = (Border)root.FindName("Preview"); error = (TextBlock)root.FindName("Error");
             fieldMarker = (Border)root.FindName("FieldMarker"); hueMarker = (Border)root.FindName("HueMarker");
             field = (Grid)root.FindName("Field"); hueStrip = (Grid)root.FindName("Hue");
+            alphaStrip = (Grid)root.FindName("Alpha"); alphaGradient = (Border)root.FindName("AlphaGradient");
+            alphaMarker = (Border)root.FindName("AlphaMarker"); alphaValue = (TextBlock)root.FindName("AlphaValue");
             hex = (TextBox)root.FindName("Hex"); red = (TextBox)root.FindName("Red");
             green = (TextBox)root.FindName("Green"); blue = (TextBox)root.FindName("Blue");
             var actions = (StackPanel)root.FindName("Actions");
@@ -53,9 +59,9 @@ namespace Wordsmith
             cancel.IsCancel = true; actions.Children.Add(cancel);
             apply = ActionButton("Apply", true); apply.IsDefault = true;
             apply.Click += delegate { DialogResult = true; }; actions.Children.Add(apply);
-            ((DockPanel)root.FindName("TitleBar")).MouseLeftButtonDown += delegate { DragMove(); };
+            root.MouseLeftButtonDown += DragFromBackground;
             foreach (var input in new[] { hex, red, green, blue }) input.TextChanged += ReadFields;
-            foreach (var target in new[] { field, hueStrip }) {
+            foreach (var target in new[] { field, hueStrip, alphaStrip }) {
                 target.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
                     target.Focus(); target.CaptureMouse(); Pick(target, e.GetPosition(target)); e.Handled = true;
                 };
@@ -66,11 +72,24 @@ namespace Wordsmith
                 target.KeyDown += Adjust;
                 target.SizeChanged += delegate { PositionMarkers(); };
             }
-            SetRgb(initial, null);
+            SetColor(initial, null);
             Loaded += delegate {
-                if (shapeAnchor.HasValue) Desktop.PlaceNearPoint(this, shapeAnchor.Value);
+                if (selectionBounds.HasValue) Desktop.PlaceBesideSelection(this, selectionBounds.Value);
                 else Desktop.PlaceAtToolbarBottom(this, rail);
             };
+        }
+        private void DragFromBackground(object sender, MouseButtonEventArgs e)
+        {
+            var hit = e.OriginalSource as Visual ?? e.Source as Visual;
+            if (!CanDragFrom(hit) || e.ButtonState != MouseButtonState.Pressed) return;
+            e.Handled = true;
+            DragMove();
+        }
+        internal bool CanDragFrom(Visual hit)
+        {
+            for (; hit != null && hit != Content; hit = VisualTreeHelper.GetParent(hit) as Visual)
+                if (hit is Control || hit == field || hit == hueStrip || hit == alphaStrip) return false;
+            return hit != null;
         }
         private static Button ActionButton(string name, bool primary)
         {
@@ -84,40 +103,39 @@ namespace Wordsmith
             if (updating) return;
             Color color;
             if (sender == hex) {
-                uint rgb;
                 string value = hex.Text.Trim();
-                if (value.StartsWith("#")) value = value.Substring(1);
-                if (value.Length != 6 || !uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out rgb)) {
-                    Invalid("Enter a six-digit hex color."); return;
+                if (!value.StartsWith("#", StringComparison.Ordinal)) value = "#" + value;
+                if (!Theme.TryHexColor(value, out color)) {
+                    Invalid("Enter RRGGBB or AARRGGBB."); return;
                 }
-                color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
             } else {
                 byte r, g, b;
                 if (!byte.TryParse(red.Text, out r) || !byte.TryParse(green.Text, out g) || !byte.TryParse(blue.Text, out b)) {
                     Invalid("Enter RGB values from 0 to 255."); return;
                 }
-                color = Color.FromRgb(r, g, b);
+                color = Color.FromArgb(alpha, r, g, b);
             }
-            SetRgb(color, (TextBox)sender);
+            SetColor(color, (TextBox)sender);
         }
         private void Invalid(string message)
         {
             apply.IsEnabled = false; apply.Opacity = .5;
             error.Text = message; error.Visibility = Visibility.Visible;
         }
-        private void SetRgb(Color color, TextBox source)
+        private void SetColor(Color color, TextBox source)
         {
             int high = Math.Max(color.R, Math.Max(color.G, color.B));
             int low = Math.Min(color.R, Math.Min(color.G, color.B));
             if (high != low) hue = System.Drawing.Color.FromArgb(color.R, color.G, color.B).GetHue();
             saturation = high == 0 ? 0 : (high - low) / (double)high;
             brightness = high / 255.0;
+            alpha = color.A;
             Refresh(color, source);
         }
         private void Refresh(Color color, TextBox source)
         {
             updating = true;
-            SelectedHex = string.Format("#{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B);
+            SelectedHex = Theme.HexColor(color);
             if (hex != source) hex.Text = SelectedHex;
             if (red != source) red.Text = color.R.ToString();
             if (green != source) green.Text = color.G.ToString();
@@ -126,7 +144,10 @@ namespace Wordsmith
             error.Visibility = Visibility.Collapsed; apply.IsEnabled = true; apply.Opacity = 1;
             preview.Background = new SolidColorBrush(color);
             field.Background = new SolidColorBrush(FromHsv(hue, 1, 1));
-            if (swatches != null) swatches.Highlight(color);
+            var opaque = Color.FromRgb(color.R, color.G, color.B);
+            alphaGradient.Background = new LinearGradientBrush(Color.FromArgb(0, color.R, color.G, color.B), opaque, 0);
+            alphaValue.Text = Math.Round(alpha * (100.0 / byte.MaxValue)) + "%";
+            if (swatches != null) swatches.Highlight(opaque);
             PositionMarkers();
         }
         private void PositionMarkers()
@@ -134,6 +155,7 @@ namespace Wordsmith
             Canvas.SetLeft(fieldMarker, MarkerOffset(saturation, field.ActualWidth, fieldMarker.Width));
             Canvas.SetTop(fieldMarker, MarkerOffset(1 - brightness, field.ActualHeight, fieldMarker.Height));
             Canvas.SetLeft(hueMarker, MarkerOffset(hue / 360, hueStrip.ActualWidth, hueMarker.Width));
+            Canvas.SetLeft(alphaMarker, MarkerOffset(alpha / (double)byte.MaxValue, alphaStrip.ActualWidth, alphaMarker.Width));
         }
         private static double MarkerOffset(double fraction, double length, double marker)
         {
@@ -143,8 +165,9 @@ namespace Wordsmith
         {
             double x = Desktop.Clamp(p.X / target.ActualWidth, 0, 1);
             if (target == hueStrip) hue = 360 * x;
+            else if (target == alphaStrip) alpha = (byte)Math.Round(x * byte.MaxValue);
             else { saturation = x; brightness = 1 - Desktop.Clamp(p.Y / target.ActualHeight, 0, 1); }
-            Refresh(FromHsv(hue, saturation, brightness), null);
+            Refresh(FromHsv(hue, saturation, brightness, alpha), null);
         }
         private void Adjust(object sender, KeyEventArgs e)
         {
@@ -152,10 +175,14 @@ namespace Wordsmith
             int dy = e.Key == Key.Down ? -1 : e.Key == Key.Up ? 1 : 0;
             if (dx == 0 && dy == 0) return;
             if (sender == hueStrip) hue = (hue + dx + dy + 360) % 360;
+            else if (sender == alphaStrip) {
+                double percent = Math.Round(alpha * (100.0 / byte.MaxValue));
+                alpha = (byte)Math.Round(Desktop.Clamp(percent + dx + dy, 0, 100) * byte.MaxValue / 100);
+            }
             else { saturation = Desktop.Clamp(saturation + dx * .01, 0, 1); brightness = Desktop.Clamp(brightness + dy * .01, 0, 1); }
-            Refresh(FromHsv(hue, saturation, brightness), null); e.Handled = true;
+            Refresh(FromHsv(hue, saturation, brightness, alpha), null); e.Handled = true;
         }
-        private static Color FromHsv(double hue, double s, double v)
+        private static Color FromHsv(double hue, double s, double v, byte alpha = byte.MaxValue)
         {
             double h = hue % 360 / 60, chroma = v * s, x = chroma * (1 - Math.Abs(h % 2 - 1));
             double r = 0, g = 0, b = 0;
@@ -168,7 +195,7 @@ namespace Wordsmith
                 case 5: r = chroma; b = x; break;
             }
             double m = v - chroma;
-            return Color.FromRgb((byte)Math.Round((r+m)*255), (byte)Math.Round((g+m)*255), (byte)Math.Round((b+m)*255));
+            return Color.FromArgb(alpha, (byte)Math.Round((r+m)*255), (byte)Math.Round((g+m)*255), (byte)Math.Round((b+m)*255));
         }
     }
 }

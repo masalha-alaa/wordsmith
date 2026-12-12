@@ -35,6 +35,9 @@ namespace Wordsmith
 
         internal void Draw(DrawingContext dc, Geometry outline, Point center, Color color, double opacity)
         {
+            opacity *= color.A / (double)byte.MaxValue;
+            if (opacity <= 0) return;
+            color.A = byte.MaxValue;
             // ScRGB channels are linear. This threshold selects the higher contrast against the fill.
             double luminance = .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
             var foreground = luminance < .179 ? Brushes.White : Brushes.Black;

@@ -254,8 +254,10 @@ namespace Wordsmith
             if (numberBadge != null) numberBadge.Draw(dc, path, points[0], Color, alpha);
             else {
                 var brush = new SolidColorBrush(Color) { Opacity = alpha };
-                if (!fillOnly && FillColor.HasValue)
-                    dc.DrawGeometry(ShapeFill.Brush(FillColor.Value, alpha), null, PaintedFill(path));
+                if (!fillOnly && FillColor.HasValue) {
+                    var fill = new SolidColorBrush(FillColor.Value) { Opacity = alpha };
+                    dc.DrawGeometry(fill, null, PaintedFill(path));
+                }
                 dc.DrawGeometry(fillOnly ? brush : null, fillOnly ? null : Stroke(brush), path);
             }
             if (eraseClip != null) dc.Pop();

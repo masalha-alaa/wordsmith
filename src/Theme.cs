@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,21 @@ namespace Wordsmith
     internal static class Theme
     {
         public static Color ColorOf(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
+        internal static bool TryHexColor(string hex, out Color color)
+        {
+            color = default(Color);
+            uint value;
+            if (hex == null || (hex.Length != 7 && hex.Length != 9) || hex[0] != '#' ||
+                !uint.TryParse(hex.Substring(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)) return false;
+            byte alpha = hex.Length == 9 ? (byte)(value >> 24) : byte.MaxValue;
+            color = Color.FromArgb(alpha, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
+            return true;
+        }
+        internal static string HexColor(Color color)
+        {
+            string rgb = string.Format(CultureInfo.InvariantCulture, "{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B);
+            return color.A == byte.MaxValue ? "#" + rgb : "#" + color.A.ToString("X2", CultureInfo.InvariantCulture) + rgb;
+        }
         public static SolidColorBrush Brush(string hex)
         {
             var brush = new SolidColorBrush(ColorOf(hex));

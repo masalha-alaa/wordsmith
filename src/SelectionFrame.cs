@@ -22,6 +22,7 @@ namespace Wordsmith
         private static readonly Geometry Arrow = Geometry.Parse("M 0,5 A 5,5 0 1 1 5,0 M 2,-2 L 5,1 L 8,-2");
         internal readonly Point Center;
         internal readonly double Angle;
+        internal Rect Bounds { get { return Rect.Transform(new Rect(HandlePosition(0), HandlePosition(4)), axes); } }
         private readonly double width, height;
         private readonly Matrix axes, inverse;
 

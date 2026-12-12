@@ -1301,11 +1301,11 @@ namespace Wordsmith
             var center = new Point(185, 120);
             var probe = new EllipseGeometry(center, 1, 1);
             Mouse(hwnd, 0x0201, 1, 150, 90); Mouse(hwnd, 0x0200, 1, 220, 150);
-            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var surface = (FrameworkElement)((Canvas)studio.Overlay.Content).Children[0];
             var preview = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
                 .Single(drawing => drawing.Brush is SolidColorBrush && ((SolidColorBrush)drawing.Brush).Color == Colors.Red);
-            Check(preview.Brush.Opacity == ShapeFill.Opacity && preview.Geometry.FillContains(center),
-                "Fill previews the current ink color during a drag");
+            Check(preview.Brush.Opacity == 1 && preview.Geometry.FillContains(center),
+                "Fill previews the current ink color at full opacity by default");
             Mouse(hwnd, 0x0202, 0, 220, 150);
             var filled = studio.Document.Marks.Single();
             Check(filled.FillColor == Colors.Red && filled.Intersects(probe), "Filled ink includes the shape interior");
@@ -1323,6 +1323,7 @@ namespace Wordsmith
             Check(!outline.FillColor.HasValue && !outline.Intersects(probe), "Turning off Fill places an outline");
             studio.Run(CommandIds.Select);
             var menu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            var selectionTop = surface.PointToScreen(new Point(0, outline.VisibleBounds.Top - InkSettings.SelectionPadding)).Y;
             Exception failure = null;
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                 var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
@@ -1331,17 +1332,29 @@ namespace Wordsmith
                     Check(picker.Title == "Fill color" && green != null &&
                         ((Grid)green.Content).Children.Count == 1 && FindButton(picker, UiText.ApplyQuickColors) == null,
                         "The fill picker reuses the ink swatches without pin checkmarks or Quick colors controls");
+                    Check(Math.Abs(picker.PointToScreen(new Point()).Y - selectionTop) <= 1,
+                        "The fill picker aligns with the top of the selection frame");
                     Click(green);
                     Check(picker.SelectedHex == "#29BF69", "A fill swatch updates the picker color");
-                    Save(Render((Border)picker.Content), "fill-color-picker-check.png");
+                    var root = (Border)picker.Content;
+                    CheckPickerControls(root);
+                    ((TextBox)root.FindName("Hex")).Text = "#8029BF69";
+                    Click(FindButton(picker, "#0CBBE4"));
+                    Click(green);
+                    Check(picker.SelectedHex == "#8029BF69" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
+                        "Fill swatches preserve the selected alpha channel");
+                    Save(Render(root), "fill-color-picker-check.png");
                     Click(FindButton(picker, "Apply"));
                 } catch (Exception e) { failure = e; picker.Close(); }
             }), DispatcherPriority.ApplicationIdle);
             Choose(menu, fillAction);
             if (failure != null) throw new InvalidOperationException("Fill color picker check failed", failure);
             var recolored = studio.Document.Marks.Single();
-            Check(recolored.Color == Colors.Red && recolored.FillColor == Theme.ColorOf("#29BF69") &&
+            Check(recolored.Color == Colors.Red && recolored.FillColor == Theme.ColorOf("#8029BF69") &&
                 prefs.Color == "#FF0000", "Right-click Fill changes the interior and preserves the border and current ink color");
+            var screen = Forms.SystemInformation.VirtualScreen;
+            var capture = studio.Compose(null, new Drawing.Rectangle(screen.Left, screen.Top, 250, 160), false);
+            Check(Pixel(capture, (int)center.X, (int)center.Y)[3] == 128, "The fill alpha reaches the canvas and screenshot");
             studio.SetColor("#FF0000");
             Check(studio.Document.Marks.Single().FillColor == Colors.Red, "Choosing the existing border color still recolors a different fill");
             studio.Run(CommandIds.Undo);
@@ -2125,6 +2138,10 @@ namespace Wordsmith
         {
             return menu.Items.OfType<MenuItem>().Single(i => (string)i.Header == label);
         }
+        private static string[] SelectionActions(ContextMenu menu)
+        {
+            return menu.Items.Cast<object>().Skip(1).Select(item => item is Separator ? "|" : (string)((MenuItem)item).Header).ToArray();
+        }
         private static void VerifyMenuHoverWithCtrl(MenuItem from, MenuItem to, Key key)
         {
             HoverEvent(from, WpfMouse.MouseEnterEvent);
@@ -2157,9 +2174,10 @@ namespace Wordsmith
             DragOnOverlay(hwnd, (int)bounds.Left - 16, (int)bounds.Top - 16, (int)bounds.Right + 16, (int)bounds.Bottom + 16);
             var center = bounds.TopLeft + new Vector(bounds.Width / 2, bounds.Height / 2);
             var textMenu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
-            Check(textMenu.Items[textMenu.Items.Count - 2] == SelectionAction(textMenu, "Edit text") &&
+            Check(textMenu.Items[textMenu.Items.Count - 3] == SelectionAction(textMenu, "Edit text") &&
+                textMenu.Items[textMenu.Items.Count - 2] is Separator &&
                 textMenu.Items[textMenu.Items.Count - 1] == SelectionAction(textMenu, "Delete"),
-                "Edit text appears immediately before the final Delete command");
+                "Edit text and the final Delete command have separate sections");
             Choose(textMenu, "Edit text");
             var editor = Keyboard.FocusedElement as TextBox;
             var layer = (Canvas)studio.Overlay.Content;
@@ -2355,9 +2373,8 @@ namespace Wordsmith
             text.Move(new Point(40, 40)); doc.Add(text);
             DragOnOverlay(hwnd, 20, 20, 145, 95);
             menu = RightClickOverlay(studio, hwnd, 65, 55);
-            Check(menu.IsOpen && menu.Items[menu.Items.Count - 2] == SelectionAction(menu, "Edit text") &&
-                menu.Items[menu.Items.Count - 1] == SelectionAction(menu, "Paste"),
-                "Edit text stays second to last when Paste is available");
+            Check(menu.IsOpen && SelectionActions(menu).SequenceEqual(new[] { "|", "Copy", "Duplicate", "Paste", "|", "Bring forward",
+                "Bring backward", "|", "Edit text", "|", "Delete" }), "Paste appears with the other clipboard commands");
             menu.IsOpen = false;
         }
         private static void VerifySelectionGrouping(Studio studio, IntPtr hwnd)
@@ -2376,8 +2393,8 @@ namespace Wordsmith
             menu.IsOpen = false;
             DragOnOverlay(hwnd, 10, 20, 200, 95);
             menu = RightClickOverlay(studio, hwnd, 95, 55);
-            Check(menu.Items.IndexOf(SelectionAction(menu, "Group")) + 1 == menu.Items.IndexOf(SelectionAction(menu, "Delete")),
-                "Group appears directly above Delete even when Paste is available");
+            Check(SelectionActions(menu).SequenceEqual(new[] { "|", "Copy", "Duplicate", "Paste", "|", "Bring forward", "Bring backward",
+                "|", "Group", "|", "Fill\u2026", "|", "Delete" }), "The selection menu separates clipboard, layering, grouping, fill, and delete");
             Choose(menu, "Group");
             var grouped = doc.Marks.ToArray();
             var group = grouped[0].GroupId;
@@ -2391,8 +2408,8 @@ namespace Wordsmith
 
             DragOnOverlay(hwnd, 10, 20, 95, 95);
             menu = RightClickOverlay(studio, hwnd, 100, 55);
-            Check(menu.Items.IndexOf(SelectionAction(menu, "Ungroup")) + 1 == menu.Items.IndexOf(SelectionAction(menu, "Delete")),
-                "A marquee around one member selects the group and shows Ungroup directly above Delete");
+            Check(SelectionActions(menu).Reverse().Take(5).SequenceEqual(new[] { "Delete", "|", "Fill\u2026", "|", "Ungroup" }),
+                "A marquee around one group member shows Ungroup above Fill and Delete");
             menu.IsOpen = false;
             DragOnOverlay(hwnd, 190, 120, 190, 120);
             DragOnOverlay(hwnd, 50, 55, 50, 85);
@@ -2533,14 +2550,17 @@ namespace Wordsmith
                     if (cancel) {
                         hex.Text = "#112233";
                     } else {
+                        CheckPickerControls(root);
+                        CheckPickerDrag(picker, root);
                         hex.Text = "#ZZ";
                         Check(!apply.IsEnabled, "Picker rejects incomplete or invalid hex");
-                        hex.Text = "#12ABEF";
-                        Check(((TextBox)root.FindName("Green")).Text == "171", "Hex edit updates RGB");
+                        hex.Text = "#8012ABEF";
+                        Check(((TextBox)root.FindName("Green")).Text == "171" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
+                            "ARGB hex updates RGB and the opacity shown in the picker");
                         ((TextBox)root.FindName("Red")).Text = "17";
                         ((TextBox)root.FindName("Green")).Text = "34";
                         ((TextBox)root.FindName("Blue")).Text = "51";
-                        Check(hex.Text == "#112233" && apply.IsEnabled, "RGB edit updates hex and preview");
+                        Check(hex.Text == "#80112233" && apply.IsEnabled, "RGB edits update the preview and preserve alpha");
                     }
                     Pump();
                     if (!cancel) Save(Render(root), "color-picker-check.png");
@@ -2550,12 +2570,32 @@ namespace Wordsmith
             }), DispatcherPriority.ApplicationIdle);
             Click(customColor);
             if (failure != null) throw new InvalidOperationException("Color picker check failed",failure);
-            Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#112233"),
-                cancel ? "Canceling the custom picker preserves the ink color" : "Custom RGB color reaches the ink and toolbar");
+            Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#80112233"),
+                cancel ? "Canceling the custom picker preserves the ink color" : "Custom ink color and alpha reach the ink and toolbar");
             var custom = PopupButton(UiText.CustomColorSwatch);
             Check(custom != null && custom.IsVisible && custom.Parent == PopupButton(UiText.CustomColor).Parent,
                 "The custom swatch stays beside the picker button after confirming or canceling the picker");
             studio.Rail.HideFlyout();
+        }
+        private static void CheckPickerControls(Border root)
+        {
+            var strip = (Grid)root.FindName("Alpha");
+            var value = (TextBlock)root.FindName("AlphaValue");
+            Check(((FrameworkElement)root.FindName("Field")).ToolTip == null && ((FrameworkElement)root.FindName("Hue")).ToolTip == null,
+                "The saturation and hue controls have no hover tooltips");
+            Check(value.Text == "100%", "New colors start at 100% alpha");
+            strip.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(strip), 0, Key.Left)
+                { RoutedEvent = Keyboard.KeyDownEvent });
+            Check(value.Text == "99%", "Arrow keys adjust alpha");
+            strip.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(strip), 0, Key.Right)
+                { RoutedEvent = Keyboard.KeyDownEvent });
+        }
+        private static void CheckPickerDrag(InkColorPicker picker, Border root)
+        {
+            var padding = root.InputHitTest(new Point(10, root.ActualHeight / 2)) as Visual;
+            Check(picker.CanDragFrom(padding), "Empty picker padding is a window drag target");
+            Check(!picker.CanDragFrom((Visual)root.FindName("AlphaGradient")) && !picker.CanDragFrom((Visual)root.FindName("Hex")) &&
+                !picker.CanDragFrom(FindButton(picker, "Apply")), "Color controls and buttons keep their own mouse gestures");
         }
         private static void VerifyQuickColors(Studio studio)
         {
@@ -2589,13 +2629,13 @@ namespace Wordsmith
             var custom = PopupButton(UiText.CustomColorSwatch);
             RightClickSwatch(custom);
             Click(PopupButton(UiText.ApplyQuickColors));
-            Check(studio.Prefs.QuickColors.SequenceEqual(new[] { "#112233", InkColors.Yellow, InkColors.Magenta, InkColors.Gray }),
-                "Applying a custom pin replaces the freed slot and preserves the other shortcut slots");
+            Check(studio.Prefs.QuickColors.SequenceEqual(new[] { "#80112233", InkColors.Yellow, InkColors.Magenta, InkColors.Gray }),
+                "Applying a custom pin saves its alpha and preserves the other shortcut slots");
             var quick = FindButton(studio.Rail, "Quick color 1");
-            Check(((SolidColorBrush)((System.Windows.Shapes.Ellipse)quick.Content).Fill).Color == Theme.ColorOf("#112233"),
+            Check(((SolidColorBrush)((System.Windows.Shapes.Ellipse)quick.Content).Fill).Color == Theme.ColorOf("#80112233"),
                 "Applying a pin updates the matching toolbar dot immediately");
             studio.Run("Quick0");
-            Check(studio.Prefs.Color == "#112233", "The quick-color shortcut selects the custom pin");
+            Check(studio.Prefs.Color == "#80112233", "The quick-color shortcut selects the custom pin with its alpha");
 
             Click(inkColors);
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
@@ -2606,7 +2646,7 @@ namespace Wordsmith
             Click(PopupButton(UiText.CustomColor));
             custom = PopupButton(UiText.CustomColorSwatch);
             apply = PopupButton(UiText.ApplyQuickColors);
-            Check(studio.Prefs.QuickColors[0] == "#112233" && apply.IsEnabled &&
+            Check(studio.Prefs.QuickColors[0] == "#80112233" && apply.IsEnabled &&
                 AutomationProperties.GetItemStatus(custom) == "Quick color 1",
                 "Editing a pinned custom color stages its replacement in the same slot");
             var palette = (FrameworkElement)((DockPanel)custom.Parent).Parent;
@@ -3161,6 +3201,12 @@ namespace Wordsmith
                     Check(box.ActualWidth <= 50 && box.Text == "255" && box.HorizontalOffset == 0 && first.Left >= 0 &&
                         !last.IsEmpty && last.Right < box.ActualWidth - 2, channel + " displays all three digits at " + scale * 100 + "%");
                 }
+                var hex = (TextBox)pickerRoot.FindName("Hex");
+                hex.Text = "#80FFFFFF";
+                hex.Focus(); hex.CaretIndex = hex.Text.Length; Pump();
+                var hexEnd = hex.GetRectFromCharacterIndex(hex.Text.Length - 1, true);
+                Check(hex.HorizontalOffset == 0 && !hexEnd.IsEmpty && hexEnd.Right < hex.ActualWidth - 2,
+                    "Hex displays all eight ARGB digits at " + scale * 100 + "%");
                 picker.Close();
                 Desktop.Place(rail, origin.X - 40, origin.Y + 36); Pump();
                 var moved = dialog.PointToScreen(new Point());

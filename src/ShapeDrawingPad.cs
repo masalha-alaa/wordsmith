@@ -21,9 +21,10 @@ namespace Wordsmith
     {
         // ISF stores this tag with the stroke. Untagged strokes from older drawings are freehand.
         private static readonly Guid toolTag = new Guid("fc5deee6-3487-462d-a328-8d291638a93a");
-        private static readonly Brush fillBrush = ShapeFill.Brush(Colors.White);
+        private const double FillGuideOpacity = .25;
+        private static readonly Brush fillGuide = new SolidColorBrush(Colors.White) { Opacity = FillGuideOpacity };
         internal readonly Canvas Guides = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
-        private readonly Canvas fillLayer = new Canvas { Opacity = ShapeFill.Opacity };
+        private readonly Canvas fillLayer = new Canvas { Opacity = FillGuideOpacity };
         private readonly Dictionary<Stroke, Path> fills = new Dictionary<Stroke, Path>();
         private readonly Polyline preview = new Polyline { Stroke = Brushes.White, StrokeThickness = ShapeSettings.StrokeWidth,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
@@ -299,7 +300,7 @@ namespace Wordsmith
             Point end = Guide(rawPointer, out snapped);
             if (drawing) {
                 preview.Points = new PointCollection(PointsFor(end, snapped));
-                preview.Fill = FillNewStrokes && ShapeDrag.IsClosedShape(tool) ? fillBrush : null;
+                preview.Fill = FillNewStrokes && ShapeDrag.IsClosedShape(tool) ? fillGuide : null;
             }
         }
         protected override void OnPreviewKeyDown(KeyEventArgs e)

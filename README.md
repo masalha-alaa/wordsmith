@@ -18,7 +18,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - With **Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px.
 - Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. The shape tools include Line, Ellipse, Rectangle, Triangle, and Arrow.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. Change the default shape size of 32 px under **Settings → Ink → Click shape size**.
-- Check **Fill** in **Shapes** to place closed shapes with a translucent interior in the current ink color. In the custom shape editor, **Fill** applies to each new closed part you draw, including closed pen loops.
+- Check **Fill** in **Shapes** to place closed shapes with an interior in the current ink color. In the custom shape editor, **Fill** applies to each new closed part you draw, including closed pen loops.
 - To draw a triangle, press where you want its tip and drag toward a base corner. The tip stays where you pressed on the desktop and in the custom-shape editor.
 - Hold **Shift** during a drag on the desktop or in the custom-shape editor to draw a square, circle, or equilateral triangle, or to angle a line or arrow in 15° steps. Release Shift to resume free sizing and rotation.
 - Choose **… → Create custom shape** to create a new custom shape from scratch. Use **Ellipse**, **Rectangle**, **Triangle**, **Line**, **Arrow**, or **Pen** inside the frame, then name the shape and select **Save**. You can keep up to five shapes, each with up to 64 strokes.
@@ -47,6 +47,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Hover over Eraser and choose **Whole mark** (the default) to remove each mark you touch, or **Partial erase** to remove only the ink swept by the circle. Undo restores one eraser action at a time.
 - Choose a whiteboard or blackboard for a solid drawing surface. Select the same board again, or choose Desktop, to return to the underlying screen.
 - Click a quick color or open the larger color swatch for the 16-color palette and **Custom color** picker.
+- Use **Alpha** in either color picker to adjust opacity from its default of 100%. The Hex field accepts `RRGGBB` for opaque colors and `AARRGGBB` for colors with an alpha channel.
 - Right-click a palette swatch to toggle its pin. Use **Custom color…** to put a custom swatch beside the picker. Click **Apply** when four swatches are pinned to save your Quick colors.
 - Click **Take screenshot** to capture the monitor containing the toolbar by default. Hover over the camera to choose **Current monitor**, **All monitors**, or **Select an area**. The menu highlights the last-used mode, and clicking the camera or pressing **Ctrl+Shift+Print Screen** repeats it. For an area capture, drag to select a region or press **Esc** to cancel. Clear **Include background** in the camera menu to save just the visible ink on a transparent background. Wordsmith remembers this setting for all screenshot modes. You can also enable copying captures to the clipboard in `Settings`.
 - Use the menu for Settings, Shortcuts, Tips, About, or Exit. Enable **Settings → Toolbar → Launch on Windows startup** to open Wordsmith when you sign in.

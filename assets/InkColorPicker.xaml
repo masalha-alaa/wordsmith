@@ -2,6 +2,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="12" Padding="18">
   <Border.Resources>
+    <DrawingBrush x:Key="TransparencyGrid" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,8,8" Stretch="None">
+      <DrawingBrush.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#48535C" Geometry="M0,0 H8 V8 H0 Z"/>
+          <GeometryDrawing Brush="#6A7781" Geometry="M0,0 H4 V4 H0 Z M4,4 H8 V8 H4 Z"/>
+        </DrawingGroup>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
     <Style TargetType="TextBox">
       <Setter Property="Background" Value="{DynamicResource Panel}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -27,11 +35,14 @@
   </Border.Resources>
   <StackPanel>
     <DockPanel x:Name="TitleBar" Margin="0,0,0,14" Background="Transparent">
-      <Border x:Name="Preview" Width="32" Height="23" CornerRadius="5" DockPanel.Dock="Right" BorderBrush="{DynamicResource Edge}" BorderThickness="1"/>
+      <Border Width="32" Height="23" CornerRadius="5" DockPanel.Dock="Right" BorderBrush="{DynamicResource Edge}" BorderThickness="1"
+              Background="{StaticResource TransparencyGrid}">
+        <Border x:Name="Preview" CornerRadius="4"/>
+      </Border>
       <TextBlock x:Name="PickerTitle" FontSize="{DynamicResource HeadingSize}" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
     </DockPanel>
     <ContentPresenter x:Name="Swatches"/>
-    <Grid x:Name="Field" Height="156" Focusable="True" ClipToBounds="True" Cursor="Cross" AutomationProperties.Name="Saturation and brightness" ToolTip="Saturation and brightness · use the arrow keys">
+    <Grid x:Name="Field" Height="156" Focusable="True" ClipToBounds="True" Cursor="Cross" AutomationProperties.Name="Saturation and brightness">
       <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
         <GradientStop Color="White"/><GradientStop Color="#00FFFFFF" Offset="1"/>
       </LinearGradientBrush></Rectangle.Fill></Rectangle>
@@ -44,7 +55,7 @@
         </Border>
       </Canvas>
     </Grid>
-    <Grid x:Name="Hue" Height="24" Margin="0,8,0,12" Background="Transparent" Focusable="True" Cursor="Hand" AutomationProperties.Name="Hue" ToolTip="Hue · use the arrow keys">
+    <Grid x:Name="Hue" Height="24" Margin="0,8,0,8" Background="Transparent" Focusable="True" Cursor="Hand" AutomationProperties.Name="Hue">
       <Border Height="10" CornerRadius="5"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
         <GradientStop Color="Red"/><GradientStop Color="Yellow" Offset="0.166667"/><GradientStop Color="Lime" Offset="0.333333"/>
         <GradientStop Color="Cyan" Offset="0.5"/><GradientStop Color="Blue" Offset="0.666667"/>
@@ -54,11 +65,23 @@
         <Border x:Name="HueMarker" Canvas.Top="3" Width="8" Height="18" CornerRadius="4" BorderThickness="2" BorderBrush="White" Background="#55000000"/>
       </Canvas>
     </Grid>
+    <DockPanel Margin="0,0,0,2">
+      <TextBlock x:Name="AlphaValue" DockPanel.Dock="Right"/>
+      <TextBlock Text="Alpha"/>
+    </DockPanel>
+    <Grid x:Name="Alpha" Height="24" Margin="0,0,0,12" Background="Transparent" Focusable="True" Cursor="Hand" AutomationProperties.Name="Alpha">
+      <Border Height="10" CornerRadius="5" Background="{StaticResource TransparencyGrid}">
+        <Border x:Name="AlphaGradient" CornerRadius="5"/>
+      </Border>
+      <Canvas IsHitTestVisible="False">
+        <Border x:Name="AlphaMarker" Canvas.Top="3" Width="8" Height="18" CornerRadius="4" BorderThickness="2" BorderBrush="White" Background="#55000000"/>
+      </Canvas>
+    </Grid>
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="1.6*"/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/>
+        <ColumnDefinition Width="2*"/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/>
       </Grid.ColumnDefinitions>
-      <StackPanel><TextBlock Text="Hex"/><TextBox x:Name="Hex" MaxLength="7" AutomationProperties.Name="Hex color"/></StackPanel>
+      <StackPanel><TextBlock Text="Hex"/><TextBox x:Name="Hex" MaxLength="9" AutomationProperties.Name="Hex color"/></StackPanel>
       <StackPanel Grid.Column="2"><TextBlock Text="R"/><TextBox x:Name="Red" MaxLength="3" AutomationProperties.Name="Red"/></StackPanel>
       <StackPanel Grid.Column="4"><TextBlock Text="G"/><TextBox x:Name="Green" MaxLength="3" AutomationProperties.Name="Green"/></StackPanel>
       <StackPanel Grid.Column="6"><TextBlock Text="B"/><TextBox x:Name="Blue" MaxLength="3" AutomationProperties.Name="Blue"/></StackPanel>

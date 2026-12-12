@@ -6,15 +6,7 @@ namespace Wordsmith
 {
     internal static class ShapeFill
     {
-        internal const double Opacity = .25;
         private static readonly Guid fillTag = new Guid("ecd4ce32-3c04-4a15-a6b5-414c17b0f5c4");
-
-        internal static Brush Brush(Color color, double alpha = 1)
-        {
-            var brush = new SolidColorBrush(color) { Opacity = Opacity * alpha };
-            brush.Freeze();
-            return brush;
-        }
 
         internal static bool IsClosed(Stroke stroke)
         {

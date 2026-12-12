@@ -179,23 +179,35 @@ namespace Wordsmith
             if (inside) {
                 layerLabel.Header = selection.LayerLabel;
                 selectionMenu.Items.Add(layerLabel);
-                selectionMenu.Items.Add(new Separator {
-                    Style = (Style)selectionMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
-                });
+                AddSelectionSeparator();
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
-                var fillTargets = selection.FillTargets();
-                if (fillTargets != null) AddSelectionAction("Fill\u2026", delegate { PickFillColor(fillTargets, point); });
-                AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
-                AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
-                if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
-                else if (selection.HasMultipleMarks) AddSelectionAction("Group", selection.Group);
-                AddSelectionAction(CommandIds.Delete, selection.Delete, gesture: SelectionDeleteShortcut.Gesture);
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
-            var mark = inside ? selection.SelectedText : null;
-            if (mark != null)
-                AddSelectionAction("Edit text", delegate { EditText(mark); }, index: selectionMenu.Items.Count - 1);
+            if (inside) {
+                AddSelectionSeparator();
+                AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
+                AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
+                if (selection.HasMultipleMarks) {
+                    AddSelectionSeparator();
+                    if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
+                    else AddSelectionAction("Group", selection.Group);
+                }
+                var fillTargets = selection.FillTargets();
+                if (fillTargets != null) {
+                    AddSelectionSeparator();
+                    Rect bounds = selection.Bounds;
+                    var screenBounds = new Rect(surface.PointToScreen(bounds.TopLeft), surface.PointToScreen(bounds.BottomRight));
+                    AddSelectionAction("Fill\u2026", delegate { PickFillColor(fillTargets, screenBounds); });
+                }
+                var mark = selection.SelectedText;
+                if (mark != null) {
+                    AddSelectionSeparator();
+                    AddSelectionAction("Edit text", delegate { EditText(mark); });
+                }
+                AddSelectionSeparator();
+                AddSelectionAction(CommandIds.Delete, selection.Delete, gesture: SelectionDeleteShortcut.Gesture);
+            }
             if (selectionMenu.Items.Count == 0) { e.Handled = true; return; }
             studio.Rail.HideFlyout();
             // WPF initializes popup DPI from its placement target's monitor.
@@ -203,19 +215,25 @@ namespace Wordsmith
             Canvas.SetTop(selectionMenuAnchor, point.Y);
             layer.UpdateLayout();
         }
-        private void PickFillColor(HashSet<Mark> targets, Point point)
+        private void PickFillColor(HashSet<Mark> targets, Rect screenBounds)
         {
             selectionMenu.IsOpen = false;
             var mark = targets.FirstOrDefault(item => item.FillColor.HasValue) ?? targets.First(item => item.CanFill);
-            var picker = new InkColorPicker(studio.Rail, mark.FillColor ?? mark.Color, surface.PointToScreen(point));
+            var color = mark.FillColor ?? Color.FromRgb(mark.Color.R, mark.Color.G, mark.Color.B);
+            var picker = new InkColorPicker(studio.Rail, color, screenBounds);
             if (picker.ShowDialog() == true) selection.Fill(targets, Theme.ColorOf(picker.SelectedHex));
         }
-        private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "", int? index = null)
+        private void AddSelectionSeparator()
+        {
+            selectionMenu.Items.Add(new Separator {
+                Style = (Style)selectionMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
+            });
+        }
+        private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "")
         {
             var item = new MenuItem { Header = label, IsEnabled = enabled, InputGestureText = gesture };
             item.Click += delegate { action(); Redraw(); };
-            if (index.HasValue) selectionMenu.Items.Insert(index.Value, item);
-            else selectionMenu.Items.Add(item);
+            selectionMenu.Items.Add(item);
         }
         private void RestartSteps(object sender, MouseButtonEventArgs e)
         {
