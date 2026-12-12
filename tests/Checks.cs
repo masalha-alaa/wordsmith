@@ -42,6 +42,8 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [StructLayout(LayoutKind.Sequential)] private struct WindowRect { internal int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WindowRect rect);
         [DllImport("user32.dll")] private static extern bool GetKeyboardState([Out] byte[] state);
         [DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] state);
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
@@ -484,7 +486,23 @@ namespace Wordsmith
                     var bottomRight = new Point(area.Right, area.Bottom);
                     double scale = Desktop.MonitorScale(topLeft);
                     var other = screens.FirstOrDefault(s => Desktop.MonitorScale(new Point(s.Bounds.Left, s.Bounds.Top)) != scale);
-                    WithShapeEditor(() => studio.EditShape(shape), (editor, pad, name) => {
+                    var openingBounds = new System.Collections.Generic.List<Drawing.Rectangle>();
+                    bool opening = true;
+                    var window = new ShapeEditor(studio, shape);
+                    window.SourceInitialized += delegate {
+                        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+                        source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
+                            WindowRect rect;
+                            if (opening && message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
+                                openingBounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
+                            return IntPtr.Zero;
+                        });
+                    };
+                    WithShapeEditor(() => window.ShowInWorkArea(), (editor, pad, name) => {
+                        opening = false;
+                        Check(openingBounds.Count > 0 && openingBounds.All(rect => rect == area),
+                            "Edit Custom Shape has full-size native bounds from first show on " + screen.DeviceName +
+                            " (visible bounds " + string.Join(", ", openingBounds) + ", work area " + area + ")");
                         Action<string> verifyBounds = description => {
                             Point editorStart = editor.PointToScreen(new Point());
                             Point editorEnd = editor.PointToScreen(new Point(editor.ActualWidth, editor.ActualHeight));

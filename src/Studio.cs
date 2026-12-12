@@ -342,7 +342,7 @@ namespace Wordsmith
             RegisterKeys();
             try {
                 var editor = new ShapeEditor(this, shape);
-                if (editor.ShowDialog() == true) {
+                if (editor.ShowInWorkArea() == true) {
                     var result = editor.Result;
                     if (shape == null) Prefs.CustomShapes.Add(result);
                     else Prefs.CustomShapes[Prefs.CustomShapes.IndexOf(shape)] = result;

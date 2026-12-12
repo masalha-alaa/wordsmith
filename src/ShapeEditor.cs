@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Ink;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace Wordsmith
@@ -27,10 +28,9 @@ namespace Wordsmith
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.Manual; Topmost = true; ShowInTaskbar = false;
             Background = ThemeColors.Blackboard;
-            SourceInitialized += delegate { FitWorkArea(); };
-            // Window startup and a monitor DPI change can resize the native window after placement.
-            Loaded += delegate { FitWorkArea(); };
-            DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(delegate { if (IsVisible) FitWorkArea(); })); };
+            DpiChanged += delegate {
+                if (IsVisible) Dispatcher.BeginInvoke(new Action(delegate { if (IsVisible) FitWorkArea(); }));
+            };
 
             var content = new StackPanel { Width = ShapeSettings.PadSize + 2 };
             Content = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
@@ -119,6 +119,15 @@ namespace Wordsmith
             name.TextChanged += delegate { Validate(); };
             pad.Strokes.StrokesChanged += delegate { Validate(); };
             Validate();
+        }
+        internal bool? ShowInWorkArea()
+        {
+            // Move to the toolbar's DPI while hidden, then set the final bounds before showing.
+            new WindowInteropHelper(this).EnsureHandle();
+            Point origin = Owner.PointToScreen(new Point());
+            Desktop.Place(this, origin.X, origin.Y, 1, 1);
+            FitWorkArea();
+            return ShowDialog();
         }
         private void FitWorkArea()
         {
