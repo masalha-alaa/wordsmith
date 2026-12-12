@@ -161,7 +161,7 @@ namespace Wordsmith
     {
         internal static readonly TimeSpan ShortcutStatusInterval = TimeSpan.FromSeconds(2);
         internal static readonly TimeSpan CollapseDuration = TimeSpan.FromMilliseconds(180);
-        internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(180);
+        internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(100);
         internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(320);
         internal const int TooltipDelayMilliseconds = 600;
         internal static readonly TimeSpan AnimationInterval = TimeSpan.FromMilliseconds(30);
@@ -209,7 +209,7 @@ namespace Wordsmith
         internal const double PalettePinGlyphSize = 9;
         internal const double FlyoutRadius = 9;
         internal const double FlyoutPadding = 5;
-        internal const double FlyoutGap = 3;
+        internal const double FlyoutGap = 0;
         internal const double FlyoutTopOffset = 3;
         internal const double DialogGap = 8;
         internal static readonly Thickness OptionMargin = new Thickness(6, 0, 7, 0);
