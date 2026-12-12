@@ -125,10 +125,13 @@ namespace Wordsmith
             Check(studio.Prefs.Width == startWidth-1, "Reverse wheel detents decrease Pen by two pixels");
             studio.Wheel(120*100); Check(studio.Prefs.Width == 64, "Maximum pen width is 64 px");
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
+            bool snapShapeAttachments = prefs.SnapShapeAttachments;
+            prefs.SnapShapeAttachments = false;
             VerifyClickShapes(studio, hwnd);
             VerifyNumberSteps(studio, hwnd);
             VerifyShapeAttachments(studio, hwnd);
             VerifyShapeSelection(studio, hwnd);
+            prefs.SnapShapeAttachments = snapShapeAttachments;
             VerifyDrawingHistoryShortcuts(studio, hwnd);
             studio.Run("Pen");
             Click(FindButton(studio.Rail, "Pen size"));
@@ -303,12 +306,12 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
-            var attachments = FindButton(dialog, "Snap and attach lines and arrows off");
-            Check(attachments != null && !studio.Prefs.SnapShapeAttachments, "Shape attachment snapping is off by default");
+            var attachments = FindButton(dialog, "Snap and attach lines and arrows on");
+            Check(attachments != null && studio.Prefs.SnapShapeAttachments, "Shape attachment snapping is on by default");
             Click(attachments);
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var storedPrefs = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
-                Check(storedPrefs.SnapShapeAttachments, "Settings saves the shape attachment preference");
+                Check(!storedPrefs.SnapShapeAttachments, "Settings preserves an explicit choice to turn shape snapping off");
             }
             Click(attachments);
             var sizeBox = (Border)((Panel)shapeSize.Parent).Parent;
