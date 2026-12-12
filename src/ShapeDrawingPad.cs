@@ -21,7 +21,10 @@ namespace Wordsmith
     {
         // ISF stores this tag with the stroke. Untagged strokes from older drawings are freehand.
         private static readonly Guid toolTag = new Guid("fc5deee6-3487-462d-a328-8d291638a93a");
+        private static readonly Brush fillBrush = ShapeFill.Brush(Colors.White);
         internal readonly Canvas Guides = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+        private readonly Canvas fillLayer = new Canvas { Opacity = ShapeFill.Opacity };
+        private readonly Dictionary<Stroke, Path> fills = new Dictionary<Stroke, Path>();
         private readonly Polyline preview = new Polyline { Stroke = Brushes.White, StrokeThickness = ShapeSettings.StrokeWidth,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         private readonly Ellipse target = new Ellipse { Width = 12, Height = 12, Stroke = ThemeColors.Mint,
@@ -37,6 +40,7 @@ namespace Wordsmith
             set { snappingEnabled = value; if (move != null || drawing || IsMouseOver) UpdateGuide(); else sizeGuides.ClearFeedback(); }
         }
         internal bool GridSnapping { get; set; }
+        internal bool FillNewStrokes { get; set; }
         private Tool tool;
         private Point start, pressedAt, rawPointer;
         private bool drawing, snappedStart;
@@ -56,16 +60,41 @@ namespace Wordsmith
                 Color = Colors.White, IgnorePressure = true };
             EditingModeInverted = InkCanvasEditingMode.EraseByStroke;
             sizeGuides = new ShapeSizeGuides(outlines);
-            Guides.Children.Add(preview); Guides.Children.Add(sizeGuides); Guides.Children.Add(edgeGuides); Guides.Children.Add(snapPoints); Guides.Children.Add(target);
+            Guides.Children.Add(fillLayer); Guides.Children.Add(preview); Guides.Children.Add(sizeGuides);
+            Guides.Children.Add(edgeGuides); Guides.Children.Add(snapPoints); Guides.Children.Add(target);
+            foreach (var stroke in strokes) ShowFill(stroke);
             edits.AddRange(strokes.Select(s => new Edit { Stroke = s }));
             Strokes.StrokesChanged += delegate(object sender, StrokeCollectionChangedEventArgs e) {
                 if (e.Removed.Count > 0) edits.RemoveAll(edit => e.Removed.Contains(edit.Stroke));
+                foreach (var stroke in e.Removed) RemoveFill(stroke);
+                foreach (var stroke in e.Added) ShowFill(stroke);
                 edits.AddRange(e.Added.Select(s => new Edit { Stroke = s }));
                 RebuildAnchors(move == null ? null : move.Stroke);
                 RefreshMoveCursor();
             };
             RebuildAnchors();
             SelectTool(Tool.Pen);
+        }
+        private void ShowFill(Stroke stroke)
+        {
+            if (!ShapeFill.IsMarked(stroke)) return;
+            var path = new Path { Fill = Brushes.White, Data = ShapeFill.Region(stroke) };
+            fills.Add(stroke, path);
+            fillLayer.Children.Add(path);
+            stroke.Invalidated += RefreshFill;
+        }
+        private void RefreshFill(object sender, EventArgs e)
+        {
+            var stroke = (Stroke)sender;
+            fills[stroke].Data = ShapeFill.Region(stroke);
+        }
+        private void RemoveFill(Stroke stroke)
+        {
+            Path path;
+            if (!fills.TryGetValue(stroke, out path)) return;
+            stroke.Invalidated -= RefreshFill;
+            fillLayer.Children.Remove(path);
+            fills.Remove(stroke);
         }
         internal void SelectTool(Tool next)
         {
@@ -268,7 +297,10 @@ namespace Wordsmith
             }
             bool snapped;
             Point end = Guide(rawPointer, out snapped);
-            if (drawing) preview.Points = new PointCollection(PointsFor(end, snapped));
+            if (drawing) {
+                preview.Points = new PointCollection(PointsFor(end, snapped));
+                preview.Fill = FillNewStrokes && ShapeDrag.IsClosedShape(tool) ? fillBrush : null;
+            }
         }
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
@@ -298,6 +330,7 @@ namespace Wordsmith
                 var points = new StylusPointCollection(PointsFor(end, snapped));
                 var stroke = new Stroke(points, DefaultDrawingAttributes.Clone());
                 stroke.AddPropertyData(toolTag, (int)tool);
+                if (FillNewStrokes && ShapeFill.IsClosed(stroke)) ShapeFill.MarkFilled(stroke);
                 Strokes.Add(stroke);
             }
             CancelDrag(); e.Handled = true;
@@ -344,6 +377,10 @@ namespace Wordsmith
                 Point? hit = anchor.HasValue ? (Point?)anchor.Value.Position : null;
                 if (!hit.HasValue && GridSnapping) hit = ShapeGrid.Nearest(point.ToPoint(), new Rect(0, 0, Width, Height));
                 if (hit.HasValue) { point.X = hit.Value.X; point.Y = hit.Value.Y; points[i] = point; }
+            }
+            if (FillNewStrokes && ShapeFill.IsClosed(e.Stroke)) {
+                ShapeFill.MarkFilled(e.Stroke);
+                ShowFill(e.Stroke);
             }
             RebuildAnchors();
             base.OnStrokeCollected(e);

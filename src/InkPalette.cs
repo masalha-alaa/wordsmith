@@ -35,15 +35,18 @@ namespace Wordsmith
         internal event Action<string[]> QuickColorsApplied;
         internal string CustomColor { get { return custom.Color; } }
 
+        internal InkPalette(Color color) : this(null, null, color) { }
+
         internal InkPalette(string[] quickColors, string recentCustomColor, Color inkColor)
         {
             this.inkColor = inkColor;
             saved = quickColors;
-            pins = (string[])quickColors.Clone();
+            pins = quickColors == null ? null : (string[])quickColors.Clone();
 
             var grid = new UniformGrid { Columns = ToolbarLayout.PaletteColumns };
             foreach (string color in ToolPresets.Palette) grid.Children.Add(AddSwatch(color, color).Button);
             Children.Add(grid);
+            if (pins == null) { Refresh(); return; }
 
             var customRow = new DockPanel { Height = ToolbarLayout.PaletteButtonHeight };
             custom = AddSwatch(UiText.CustomColorSwatch, pins.FirstOrDefault(color => !ToolPresets.Palette.Contains(color)) ?? recentCustomColor);
@@ -88,16 +91,24 @@ namespace Wordsmith
             swatch.Dot = Toolbar.ColorDot(null, ToolbarLayout.PaletteDotSize);
             var content = new Grid { Width = ToolbarLayout.PaletteDotSize, Height = ToolbarLayout.PaletteDotSize, RenderTransform = swatch.Nudge };
             content.Children.Add(swatch.Dot);
+            swatch.Button = Theme.Button(content, name, Brushes.Transparent);
+            swatch.Button.Width = ToolbarLayout.PaletteButtonWidth;
+            swatch.Button.Height = ToolbarLayout.PaletteButtonHeight;
+            swatch.Button.Click += delegate { if (swatch.Color != null) ColorChosen(swatch.Color); };
+            if (pins != null) AddPin(swatch, content);
+            SetSwatchColor(swatch, color);
+            swatches.Add(swatch);
+            return swatch;
+        }
+
+        private void AddPin(Swatch swatch, Panel content)
+        {
             swatch.Tick = Theme.Box(ThemeColors.Surface, ToolbarLayout.PalettePinSize / 2, 0);
             swatch.Tick.Width = swatch.Tick.Height = ToolbarLayout.PalettePinSize;
             swatch.Tick.HorizontalAlignment = HorizontalAlignment.Right;
             swatch.Tick.VerticalAlignment = VerticalAlignment.Bottom;
             swatch.Tick.Child = Theme.Glyph(IconPaths.Check, ThemeColors.Mint, ToolbarLayout.PalettePinGlyphSize);
             content.Children.Add(swatch.Tick);
-            swatch.Button = Theme.Button(content, name, Brushes.Transparent);
-            swatch.Button.Width = ToolbarLayout.PaletteButtonWidth;
-            swatch.Button.Height = ToolbarLayout.PaletteButtonHeight;
-            swatch.Button.Click += delegate { if (swatch.Color != null) ColorChosen(swatch.Color); };
             swatch.Button.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 TogglePin(swatch.Color); e.Handled = true;
             };
@@ -106,9 +117,6 @@ namespace Wordsmith
                 TogglePin(swatch.Color); e.Handled = true;
             };
             AutomationProperties.SetHelpText(swatch.Button, "Right-click or press the Menu key to toggle the pin.");
-            SetSwatchColor(swatch, color);
-            swatches.Add(swatch);
-            return swatch;
         }
 
         private static void SetSwatchColor(Swatch swatch, string color)
@@ -137,17 +145,27 @@ namespace Wordsmith
         private void Refresh()
         {
             foreach (var swatch in swatches) {
-                int slot = swatch.Color == null ? -1 : Array.IndexOf(pins, swatch.Color);
-                swatch.Tick.Visibility = slot >= 0 ? Visibility.Visible : Visibility.Hidden;
                 swatch.Button.Background = swatch.Color != null && Theme.ColorOf(swatch.Color) == inkColor ? ThemeColors.Active : Brushes.Transparent;
-                AutomationProperties.SetItemStatus(swatch.Button, slot >= 0 ? UiText.QuickColorPrefix + (slot + 1) : "Unpinned");
+                if (pins != null) {
+                    int slot = swatch.Color == null ? -1 : Array.IndexOf(pins, swatch.Color);
+                    swatch.Tick.Visibility = slot >= 0 ? Visibility.Visible : Visibility.Hidden;
+                    AutomationProperties.SetItemStatus(swatch.Button, slot >= 0 ? UiText.QuickColorPrefix + (slot + 1) : "Unpinned");
+                }
             }
+            if (pins == null) return;
             int count = pins.Count(color => color != null);
             hint.Visibility = count == pins.Length ? Visibility.Visible : Visibility.Hidden;
             pinCount.Visibility = count == pins.Length ? Visibility.Hidden : Visibility.Visible;
             pinCount.Text = count + " of " + pins.Length + " pinned";
             apply.IsEnabled = count == pins.Length && !pins.SequenceEqual(saved);
             apply.Opacity = apply.IsEnabled ? 1 : .5;
+        }
+
+        internal void Highlight(Color color)
+        {
+            if (inkColor == color) return;
+            inkColor = color;
+            Refresh();
         }
 
         private void NudgePins()

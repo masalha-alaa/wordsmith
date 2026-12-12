@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -167,6 +168,14 @@ namespace Wordsmith
             var point = e.CursorLeft < 0 ? Mouse.GetPosition(surface) : new Point(e.CursorLeft, e.CursorTop);
             selectionMenu.Items.Clear();
             bool inside = selection.Contains(point);
+            if (!inside) {
+                var hit = selection.HitAt(point);
+                if (hit != null && hit.CanFill) {
+                    selection.SelectMark(hit);
+                    inside = true;
+                    Redraw();
+                }
+            }
             if (inside) {
                 layerLabel.Header = selection.LayerLabel;
                 selectionMenu.Items.Add(layerLabel);
@@ -175,6 +184,8 @@ namespace Wordsmith
                 });
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
+                var fillTargets = selection.FillTargets();
+                if (fillTargets != null) AddSelectionAction("Fill\u2026", delegate { PickFillColor(fillTargets, point); });
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
                 AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
                 if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
@@ -191,6 +202,13 @@ namespace Wordsmith
             Canvas.SetLeft(selectionMenuAnchor, point.X);
             Canvas.SetTop(selectionMenuAnchor, point.Y);
             layer.UpdateLayout();
+        }
+        private void PickFillColor(HashSet<Mark> targets, Point point)
+        {
+            selectionMenu.IsOpen = false;
+            var mark = targets.FirstOrDefault(item => item.FillColor.HasValue) ?? targets.First(item => item.CanFill);
+            var picker = new InkColorPicker(studio.Rail, mark.FillColor ?? mark.Color, surface.PointToScreen(point));
+            if (picker.ShowDialog() == true) selection.Fill(targets, Theme.ColorOf(picker.SelectedHex));
         }
         private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "", int? index = null)
         {
@@ -251,6 +269,7 @@ namespace Wordsmith
                 CustomOutline = studio.Tool == Tool.Custom ? studio.SelectedShape.Outline : null,
                 ShapeTemplate = studio.Tool == Tool.Custom ? studio.SelectedShape : null,
                 Width = StrokeWidth };
+            mark.UseShapeFill(studio.Prefs.FillShapes);
             mark.Move(p);
             return mark;
         }

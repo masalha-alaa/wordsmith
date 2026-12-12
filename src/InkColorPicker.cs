@@ -14,14 +14,16 @@ namespace Wordsmith
         private readonly TextBox hex, red, green, blue;
         private readonly Button apply;
         private readonly TextBlock error;
+        private readonly InkPalette swatches;
         private readonly Border hueMarker, fieldMarker;
         private double hue, saturation, brightness;
         private bool updating;
         internal string SelectedHex { get; private set; }
 
-        internal InkColorPicker(Toolbar rail, Color initial)
+        internal InkColorPicker(Toolbar rail, Color initial, Point? shapeAnchor = null)
         {
-            Owner = rail; Title = "Custom color"; WindowStartupLocation = WindowStartupLocation.Manual;
+            Owner = rail; Title = shapeAnchor.HasValue ? "Fill color" : "Custom color";
+            WindowStartupLocation = WindowStartupLocation.Manual;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true; Background = Brushes.Transparent;
             ShowInTaskbar = false; Topmost = true; Width = ColorPickerLayout.Width; SizeToContent = SizeToContent.Height;
@@ -34,6 +36,12 @@ namespace Wordsmith
             root.Resources["Muted"] = ThemeColors.Muted;
             root.Resources["HeadingSize"] = AppFonts.WindowTitle;
             Content = root;
+            ((TextBlock)root.FindName("PickerTitle")).Text = Title;
+            if (shapeAnchor.HasValue) {
+                swatches = new InkPalette(initial) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
+                swatches.ColorChosen += value => SetRgb(Theme.ColorOf(value), null);
+                ((ContentPresenter)root.FindName("Swatches")).Content = swatches;
+            }
             preview = (Border)root.FindName("Preview"); error = (TextBlock)root.FindName("Error");
             fieldMarker = (Border)root.FindName("FieldMarker"); hueMarker = (Border)root.FindName("HueMarker");
             field = (Grid)root.FindName("Field"); hueStrip = (Grid)root.FindName("Hue");
@@ -59,7 +67,10 @@ namespace Wordsmith
                 target.SizeChanged += delegate { PositionMarkers(); };
             }
             SetRgb(initial, null);
-            Loaded += delegate { Desktop.PlaceAtToolbarBottom(this, rail); };
+            Loaded += delegate {
+                if (shapeAnchor.HasValue) Desktop.PlaceNearPoint(this, shapeAnchor.Value);
+                else Desktop.PlaceAtToolbarBottom(this, rail);
+            };
         }
         private static Button ActionButton(string name, bool primary)
         {
@@ -115,6 +126,7 @@ namespace Wordsmith
             error.Visibility = Visibility.Collapsed; apply.IsEnabled = true; apply.Opacity = 1;
             preview.Background = new SolidColorBrush(color);
             field.Background = new SolidColorBrush(FromHsv(hue, 1, 1));
+            if (swatches != null) swatches.Highlight(color);
             PositionMarkers();
         }
         private void PositionMarkers()

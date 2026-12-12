@@ -42,19 +42,7 @@ namespace Wordsmith
         internal static bool CanGrab(Stroke stroke, Point point)
         {
             if (stroke.HitTest(point, 2 * ShapeSettings.MoveHitRadius)) return true;
-            if (!stroke.GetBounds().Contains(point)) return false;
-            var kind = ShapeDrawingPad.StrokeTool(stroke);
-            var points = stroke.StylusPoints;
-            if (kind == Tool.Pen) {
-                double width = Math.Min(stroke.DrawingAttributes.Width, stroke.DrawingAttributes.Height);
-                if (points.Count < 3 || (points[0].ToPoint() - points[points.Count - 1].ToPoint()).Length > width) return false;
-            } else if (!ShapeDrag.IsClosedShape(kind)) return false;
-            var inside = new StreamGeometry();
-            using (var path = inside.Open()) {
-                path.BeginFigure(points[0].ToPoint(), true, true);
-                for (int i = 1; i < points.Count; i++) path.LineTo(points[i].ToPoint(), true, false);
-            }
-            return inside.FillContains(point);
+            return stroke.GetBounds().Contains(point) && ShapeFill.Region(stroke).FillContains(point);
         }
         internal ShapeSnapPoint? Update(Point pointer, List<ShapeSnapPoint> anchors, List<ShapeOutline> outlines, bool guides, bool snapToGrid,
             ShapeSizeGuides sizes, EdgeGuides edges)

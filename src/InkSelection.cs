@@ -113,6 +113,17 @@ namespace Wordsmith
         internal bool CanMoveLayer(bool forward) { return document.CanMoveLayer(selected, forward); }
         internal void MoveLayer(bool forward) { document.MoveLayer(selected, forward); }
         internal void Recolor(Color color) { selected = document.RecolorSelected(selected, color); }
+        internal HashSet<Mark> FillTargets()
+        {
+            return selected.Any(mark => mark.CanFill) ? new HashSet<Mark>(selected) : null;
+        }
+        internal void Fill(HashSet<Mark> targets, Color color)
+        {
+            var updated = document.FillSelected(targets, color);
+            if (!selected.Overlaps(targets)) return;
+            selected = updated;
+            Reframe();
+        }
         internal void Delete()
         {
             document.DeleteSelected(selected);

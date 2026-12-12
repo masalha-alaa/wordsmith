@@ -442,6 +442,17 @@ namespace Wordsmith
                         var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
                         AttachContextMenu(row, ShapeMenu(entry, wrap));
                     }
+                    Divider(stack);
+                    var fill = Theme.MenuCheckBox("Fill", studio.Prefs.FillShapes);
+                    fill.Name = "FillShapes";
+                    fill.IsEnabled = ShapeDrag.IsClosedShape(shape) || (shape == Tool.Custom && studio.SelectedShape != null &&
+                        !studio.SelectedShape.FillRegion(true).IsEmpty());
+                    RoutedEventHandler toggleFill = delegate {
+                        studio.Prefs.FillShapes = fill.IsChecked == true;
+                        studio.SavePreferences();
+                    };
+                    fill.Checked += toggleFill; fill.Unchecked += toggleFill;
+                    stack.Children.Add(fill);
                     break;
                 case CommandIds.Eraser:
                     Option(stack, UiText.WholeMark, CommandIds.EraseWhole, !studio.Prefs.PartialErase);

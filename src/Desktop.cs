@@ -91,6 +91,18 @@ namespace Wordsmith
             if (x < area.Left && area.Right - right > left - area.Left) x = right;
             Place(window, Clamp(x, area.Left, area.Right - width), Clamp(corner.Y - height, area.Top, area.Bottom - height));
         }
+        internal static void PlaceNearPoint(Window window, Point point)
+        {
+            Rect area = WorkArea(point);
+            double scale = MonitorScale(point), gap = ToolbarLayout.DialogGap * scale;
+            window.MaxWidth = area.Width / scale;
+            window.MaxHeight = area.Height / scale;
+            double width = Math.Min(window.ActualWidth * scale, area.Width);
+            double height = Math.Min(window.ActualHeight * scale, area.Height);
+            double x = point.X + gap;
+            if (x + width > area.Right) x = point.X - gap - width;
+            Place(window, Clamp(x, area.Left, area.Right - width), Clamp(point.Y, area.Top, area.Bottom - height));
+        }
         internal static double Clamp(double value, double low, double high)
         {
             return Math.Max(low, Math.Min(Math.Max(high, low), value));

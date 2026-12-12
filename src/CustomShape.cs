@@ -11,7 +11,7 @@ namespace Wordsmith
     {
         public string Id, Name;
         public byte[] Ink;
-        private Geometry outline;
+        private Geometry outline, fill, savedFill;
         private Point[] anchors;
         internal string Command { get { return "CustomShape/" + Id; } }
 
@@ -56,12 +56,37 @@ namespace Wordsmith
         }
         internal static Geometry Place(Geometry outline, Point start, Point end)
         {
-            var placement = Placement(outline, start, end);
-            if (!placement.HasValue) return Geometry.Empty;
-            var group = new GeometryGroup { Transform = new MatrixTransform(placement.Value) };
-            group.Children.Add(outline);
-            group.Freeze();
-            return group;
+            return Place(outline, Placement(outline, start, end));
+        }
+        internal Geometry FillRegion(bool includeUnmarked)
+        {
+            if (includeUnmarked) return fill ?? (fill = BuildFill(true));
+            return savedFill ?? (savedFill = BuildFill(false));
+        }
+        private Geometry BuildFill(bool includeUnmarked)
+        {
+            // The fill follows the original contour, even when clipping breaks its outline into open strokes.
+            var frame = new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
+            Geometry region = Geometry.Empty;
+            foreach (var stroke in OpenDrawing()) {
+                if (!includeUnmarked && !ShapeFill.IsMarked(stroke)) continue;
+                var part = ShapeFill.Region(stroke);
+                if (part.IsEmpty()) continue;
+                if (!frame.Contains(part.Bounds))
+                    part = Geometry.Combine(part, new RectangleGeometry(frame), GeometryCombineMode.Intersect, null);
+                if (part.GetArea() > 0)
+                    region = region.IsEmpty() ? part : Geometry.Combine(region, part, GeometryCombineMode.Union, null);
+            }
+            region.Freeze();
+            return region;
+        }
+        internal static Geometry Place(Geometry geometry, Matrix? placement)
+        {
+            if (!placement.HasValue || geometry.IsEmpty()) return Geometry.Empty;
+            var placed = new GeometryGroup { Transform = new MatrixTransform(placement.Value) };
+            placed.Children.Add(geometry);
+            placed.Freeze();
+            return placed;
         }
         internal Point[] Anchors
         {

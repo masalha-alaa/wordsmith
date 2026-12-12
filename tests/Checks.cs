@@ -128,6 +128,7 @@ namespace Wordsmith
             bool snapShapeAttachments = prefs.SnapShapeAttachments;
             prefs.SnapShapeAttachments = false;
             VerifyClickShapes(studio, hwnd);
+            VerifyShapeFill(studio, hwnd);
             VerifyNumberSteps(studio, hwnd);
             VerifyShapeAttachments(studio, hwnd);
             VerifyShapeSelection(studio, hwnd);
@@ -1284,6 +1285,122 @@ namespace Wordsmith
             studio.Prefs.ClickShapeSize = originalSize;
             studio.Document.Clear();
             studio.Run("Line");
+        }
+        private static void VerifyShapeFill(Studio studio, IntPtr hwnd)
+        {
+            const string fillAction = "Fill\u2026";
+            var prefs = studio.Prefs;
+            string ink = prefs.Color;
+            studio.SetColor("#FF0000");
+            studio.Run(CommandIds.Rectangle);
+            Click(FindButton(studio.Rail, CommandIds.Rectangle));
+            var shapes = PopupButton(CommandIds.Triangle).Parent;
+            var toggle = (CheckBox)LogicalTreeHelper.FindLogicalNode(shapes, "FillShapes");
+            Check(toggle.IsEnabled && toggle.IsChecked == false, "Closed shapes offer an unchecked Fill option by default");
+            toggle.IsChecked = true;
+            var center = new Point(185, 120);
+            var probe = new EllipseGeometry(center, 1, 1);
+            Mouse(hwnd, 0x0201, 1, 150, 90); Mouse(hwnd, 0x0200, 1, 220, 150);
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var preview = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                .Single(drawing => drawing.Brush is SolidColorBrush && ((SolidColorBrush)drawing.Brush).Color == Colors.Red);
+            Check(preview.Brush.Opacity == ShapeFill.Opacity && preview.Geometry.FillContains(center),
+                "Fill previews the current ink color during a drag");
+            Mouse(hwnd, 0x0202, 0, 220, 150);
+            var filled = studio.Document.Marks.Single();
+            Check(filled.FillColor == Colors.Red && filled.Intersects(probe), "Filled ink includes the shape interior");
+            studio.Document.Erase(center, center, 4, true); studio.Document.EndErase();
+            Check(!studio.Document.Marks.Single().Intersects(probe), "Partial erase clears a filled interior");
+            studio.Run(CommandIds.Undo);
+            Check(studio.Document.Marks.Single() == filled, "Undo restores the erased fill");
+
+            studio.Run(CommandIds.Clear);
+            Click(FindButton(studio.Rail, CommandIds.Rectangle));
+            toggle = (CheckBox)LogicalTreeHelper.FindLogicalNode(PopupButton(CommandIds.Triangle).Parent, "FillShapes");
+            toggle.IsChecked = false;
+            DragOnOverlay(hwnd, 150, 90, 220, 150);
+            var outline = studio.Document.Marks.Single();
+            Check(!outline.FillColor.HasValue && !outline.Intersects(probe), "Turning off Fill places an outline");
+            studio.Run(CommandIds.Select);
+            var menu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            Exception failure = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                try {
+                    var green = FindButton(picker, "#29BF69");
+                    Check(picker.Title == "Fill color" && green != null &&
+                        ((Grid)green.Content).Children.Count == 1 && FindButton(picker, UiText.ApplyQuickColors) == null,
+                        "The fill picker reuses the ink swatches without pin checkmarks or Quick colors controls");
+                    Click(green);
+                    Check(picker.SelectedHex == "#29BF69", "A fill swatch updates the picker color");
+                    Save(Render((Border)picker.Content), "fill-color-picker-check.png");
+                    Click(FindButton(picker, "Apply"));
+                } catch (Exception e) { failure = e; picker.Close(); }
+            }), DispatcherPriority.ApplicationIdle);
+            Choose(menu, fillAction);
+            if (failure != null) throw new InvalidOperationException("Fill color picker check failed", failure);
+            var recolored = studio.Document.Marks.Single();
+            Check(recolored.Color == Colors.Red && recolored.FillColor == Theme.ColorOf("#29BF69") &&
+                prefs.Color == "#FF0000", "Right-click Fill changes the interior and preserves the border and current ink color");
+            studio.SetColor("#FF0000");
+            Check(studio.Document.Marks.Single().FillColor == Colors.Red, "Choosing the existing border color still recolors a different fill");
+            studio.Run(CommandIds.Undo);
+            RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y).IsOpen = false;
+            Click(FindButton(studio.Rail, UiText.InkColors));
+            Click(PopupButton("#E28223"));
+            var unified = studio.Document.Marks.Single();
+            Check(unified.Color == studio.InkColor && unified.FillColor == studio.InkColor,
+                "The regular ink palette recolors the border and existing fill together");
+            studio.Run(CommandIds.Undo);
+            Check(studio.Document.Marks.Single() == recolored, "Undo restores the separate fill color");
+            studio.Run(CommandIds.Undo);
+            Check(studio.Document.Marks.Single() == outline, "Undo restores the shape without a fill");
+            studio.Run(CommandIds.Clear);
+            studio.SetColor(ink);
+
+            VerifyCustomShapeFill(studio, hwnd);
+        }
+        private static void VerifyCustomShapeFill(Studio studio, IntPtr hwnd)
+        {
+            CustomShape entry = null;
+            WithShapeEditor(() => studio.Run(CommandIds.CreateShape), (editor, pad, name) => {
+                var fill = (CheckBox)LogicalTreeHelper.FindLogicalNode(editor, "ShapeEditorFill");
+                Click(FindButton(editor, CommandIds.Rectangle));
+                fill.IsChecked = true;
+                EditorDrag(editor, pad, new Point(20, 20), new Point(100, 100));
+                var guides = ((ShapeDrawingPad)pad).Guides;
+                Check(Pixel(Render(guides), 60, 60)[3] == 64, "The editor shows the translucent fill inside a completed shape");
+                Click(FindButton(editor, CommandIds.Line));
+                Check(!fill.IsEnabled, "Open tools disable the custom editor's Fill checkbox");
+                EditorDrag(editor, pad, new Point(120, 120), new Point(160, 140));
+                Click(FindButton(editor, CommandIds.Pen));
+                EditorDrag(editor, pad, new Point(160, 20), new Point(220, 20), new Point(220, 100),
+                    new Point(160, 100), new Point(160, 20));
+                fill.IsChecked = false;
+                Click(FindButton(editor, CommandIds.Rectangle));
+                EditorDrag(editor, pad, new Point(260, 20), new Point(340, 100));
+                entry = CustomShape.Create(Guid.NewGuid().ToString("N"), "Fill check", pad.Strokes);
+            });
+            var region = entry.FillRegion(false);
+            Check(entry.Valid() && region.FillContains(new Point(60, 60)) && region.FillContains(new Point(190, 60)) &&
+                !region.FillContains(new Point(300, 60)) && entry.FillRegion(true).FillContains(new Point(300, 60)),
+                "Custom shape serialization preserves filled and outline parts, including a closed pen loop");
+            studio.Prefs.CustomShapes.Add(entry);
+            studio.Run(entry.Command);
+            DragOnOverlay(hwnd, 20, 30, 340, 150);
+            var mark = studio.Document.Marks.Single();
+            var first = new EllipseGeometry(new Point(60, 70), 1, 1);
+            var last = new EllipseGeometry(new Point(300, 70), 1, 1);
+            Check(mark.FillColor == studio.InkColor && mark.Intersects(first) && !mark.Intersects(last),
+                "Stamping a custom shape uses the saved fill regions at the same scale as its outline");
+            studio.Prefs.FillShapes = true;
+            DragOnOverlay(hwnd, 20, 180, 340, 300);
+            Check(studio.Document.Marks.Last().Intersects(new EllipseGeometry(new Point(300, 220), 1, 1)),
+                "The Shapes checkbox fills all closed parts of a custom stamp");
+            studio.Prefs.FillShapes = false;
+            studio.Run(CommandIds.Line);
+            studio.Prefs.CustomShapes.Remove(entry);
+            studio.Run(CommandIds.Clear);
         }
         private static void VerifyNumberSteps(Studio studio, IntPtr hwnd)
         {

@@ -51,12 +51,17 @@ namespace Wordsmith
                 e.Handled = true;
             };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
+            var fill = Theme.MenuCheckBox("Fill", false);
+            fill.Name = "ShapeEditorFill";
+            RoutedEventHandler toggleFill = delegate { pad.FillNewStrokes = fill.IsChecked == true; };
+            fill.Checked += toggleFill; fill.Unchecked += toggleFill;
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 3, Margin = DetailsLayout.ParagraphMargin };
             foreach (var kind in ShapeSettings.EditorTools) {
                 var button = ActionButton(kind.ToString(), kind == Tool.Pen);
                 button.Padding = new Thickness(0, 6, 0, 6);
                 button.Click += delegate {
                     pad.SelectTool(kind);
+                    fill.IsEnabled = kind == Tool.Pen || ShapeDrag.IsClosedShape(kind);
                     foreach (Button choice in choices.Children) {
                         choice.Background = choice == button ? ThemeColors.Active : Brushes.Transparent;
                         ((TextBlock)choice.Content).Foreground = choice == button ? ThemeColors.Mint : ThemeColors.Ink;
@@ -66,6 +71,7 @@ namespace Wordsmith
                 choices.Children.Add(button);
             }
             content.Children.Add(choices);
+            content.Children.Add(fill);
             var layers = new Grid(); layers.Children.Add(pad); layers.Children.Add(pad.Guides);
             content.Children.Add(new Border { BorderBrush = ThemeColors.Muted, BorderThickness = ControlLayout.Border, Child = layers });
             var snap = new CheckBox { Name = "ShapeLengthSnapping", Content = "Snap to matching sizes and show alignment guides",
