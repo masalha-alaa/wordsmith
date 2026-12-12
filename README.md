@@ -84,7 +84,15 @@ Run `.\build.ps1 -Test` to compile the executable and run the Windows integratio
 
 ## Microsoft Store
 
-The [submission guide](store/Submission.md) covers building the MSIX and publishing a release. See the [privacy policy](PRIVACY.md) for how Wordsmith handles drawings and captures.
+The [Microsoft Store edition](https://apps.microsoft.com/detail/9NT8B4PZNN0X) has a **Check for updates in Microsoft Store** button under **About**. It opens the Wordsmith Pen listing.
+
+To build the x64 MSIX on Windows, install the Windows SDK with MakeAppx and run the following from the repository root. Enter the package name, publisher, and publisher display name from **Product identity** in Partner Center when prompted.
+
+```powershell
+.\store\package.ps1 -DisplayName 'Wordsmith Pen'
+```
+
+The package appears under `build\store` and uses the executable's version by default. See the [privacy policy](PRIVACY.md) for how Wordsmith handles drawings and captures.
 
 ## License
 
