@@ -18,7 +18,7 @@ namespace Wordsmith
         private double hue, saturation, brightness;
         private byte alpha;
         private bool updating;
-        internal string SelectedHex { get; private set; }
+        internal Color SelectedColor { get; private set; }
 
         internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null)
         {
@@ -103,10 +103,8 @@ namespace Wordsmith
             if (updating) return;
             Color color;
             if (sender == hex) {
-                string value = hex.Text.Trim();
-                if (!value.StartsWith("#", StringComparison.Ordinal)) value = "#" + value;
-                if (!Theme.TryHexColor(value, out color)) {
-                    Invalid("Enter RRGGBB or AARRGGBB."); return;
+                if (!TryReadHex(hex.Text, out color)) {
+                    Invalid("Enter RRGGBB or RRGGBBAA."); return;
                 }
             } else {
                 byte r, g, b;
@@ -116,6 +114,19 @@ namespace Wordsmith
                 color = Color.FromArgb(alpha, r, g, b);
             }
             SetColor(color, (TextBox)sender);
+        }
+        private static bool TryReadHex(string text, out Color color)
+        {
+            string value = text.Trim();
+            if (value.StartsWith("#", StringComparison.Ordinal)) value = value.Substring(1);
+            // The picker takes alpha last. The shared parser uses the saved alpha-first format.
+            if (value.Length == 8) value = value.Substring(6) + value.Substring(0, 6);
+            return Theme.TryHexColor("#" + value, out color);
+        }
+        private static string DisplayHex(Color color)
+        {
+            string saved = Theme.HexColor(color);
+            return color.A == byte.MaxValue ? saved : "#" + saved.Substring(3) + saved.Substring(1, 2);
         }
         private void Invalid(string message)
         {
@@ -135,8 +146,8 @@ namespace Wordsmith
         private void Refresh(Color color, TextBox source)
         {
             updating = true;
-            SelectedHex = Theme.HexColor(color);
-            if (hex != source) hex.Text = SelectedHex;
+            SelectedColor = color;
+            if (hex != source) hex.Text = DisplayHex(color);
             if (red != source) red.Text = color.R.ToString();
             if (green != source) green.Text = color.G.ToString();
             if (blue != source) blue.Text = color.B.ToString();

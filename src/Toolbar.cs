@@ -351,8 +351,9 @@ namespace Wordsmith
             var initial = palette.CustomColor == null ? studio.InkColor : Theme.ColorOf(palette.CustomColor);
             var picker = new InkColorPicker(this, initial);
             if (picker.ShowDialog() == true) {
-                studio.SetColor(picker.SelectedHex);
-                palette.SetCustomColor(picker.SelectedHex);
+                string color = Theme.HexColor(picker.SelectedColor);
+                studio.SetColor(color);
+                palette.SetCustomColor(color);
                 recentCustomColor = palette.CustomColor;
             }
             flyoutPanels[CommandIds.Palette] = panel;

@@ -221,7 +221,7 @@ namespace Wordsmith
             var mark = targets.FirstOrDefault(item => item.FillColor.HasValue) ?? targets.First(item => item.CanFill);
             var color = mark.FillColor ?? Color.FromRgb(mark.Color.R, mark.Color.G, mark.Color.B);
             var picker = new InkColorPicker(studio.Rail, color, screenBounds);
-            if (picker.ShowDialog() == true) selection.Fill(targets, Theme.ColorOf(picker.SelectedHex));
+            if (picker.ShowDialog() == true) selection.Fill(targets, picker.SelectedColor);
         }
         private void AddSelectionSeparator()
         {

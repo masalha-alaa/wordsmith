@@ -1334,15 +1334,16 @@ namespace Wordsmith
                         "The fill picker reuses the ink swatches without pin checkmarks or Quick colors controls");
                     Check(Math.Abs(picker.PointToScreen(new Point()).Y - selectionTop) <= 1,
                         "The fill picker aligns with the top of the selection frame");
-                    Click(green);
-                    Check(picker.SelectedHex == "#29BF69", "A fill swatch updates the picker color");
                     var root = (Border)picker.Content;
+                    var hex = (TextBox)root.FindName("Hex");
+                    Click(green);
+                    Check(hex.Text == "#29BF69", "A fill swatch updates the picker color");
                     CheckPickerControls(root);
-                    ((TextBox)root.FindName("Hex")).Text = "#8029BF69";
+                    hex.Text = "#29BF6980";
                     Click(FindButton(picker, "#0CBBE4"));
                     Click(green);
-                    Check(picker.SelectedHex == "#8029BF69" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
-                        "Fill swatches preserve the selected alpha channel");
+                    Check(hex.Text == "#29BF6980" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
+                        "Fill swatches display and preserve alpha at the end of the hex value");
                     Save(Render(root), "fill-color-picker-check.png");
                     Click(FindButton(picker, "Apply"));
                 } catch (Exception e) { failure = e; picker.Close(); }
@@ -2554,13 +2555,13 @@ namespace Wordsmith
                         CheckPickerDrag(picker, root);
                         hex.Text = "#ZZ";
                         Check(!apply.IsEnabled, "Picker rejects incomplete or invalid hex");
-                        hex.Text = "#8012ABEF";
+                        hex.Text = "#12ABEF80";
                         Check(((TextBox)root.FindName("Green")).Text == "171" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
-                            "ARGB hex updates RGB and the opacity shown in the picker");
+                            "RGBA hex updates RGB and the opacity shown in the picker");
                         ((TextBox)root.FindName("Red")).Text = "17";
                         ((TextBox)root.FindName("Green")).Text = "34";
                         ((TextBox)root.FindName("Blue")).Text = "51";
-                        Check(hex.Text == "#80112233" && apply.IsEnabled, "RGB edits update the preview and preserve alpha");
+                        Check(hex.Text == "#11223380" && apply.IsEnabled, "RGB edits update the preview and preserve the final alpha digits");
                     }
                     Pump();
                     if (!cancel) Save(Render(root), "color-picker-check.png");
@@ -2640,8 +2641,12 @@ namespace Wordsmith
             Click(inkColors);
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                 var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
-                ((TextBox)((Border)picker.Content).FindName("Hex")).Text = "#707526";
-                Click(FindButton(picker, "Apply"));
+                try {
+                    var hex = (TextBox)((Border)picker.Content).FindName("Hex");
+                    Check(hex.Text == "#11223380", "A saved custom color reopens with alpha last in the picker");
+                    hex.Text = "#707526";
+                    Click(FindButton(picker, "Apply"));
+                } finally { if (picker.IsVisible) picker.Close(); }
             }), DispatcherPriority.ApplicationIdle);
             Click(PopupButton(UiText.CustomColor));
             custom = PopupButton(UiText.CustomColorSwatch);
@@ -3202,11 +3207,11 @@ namespace Wordsmith
                         !last.IsEmpty && last.Right < box.ActualWidth - 2, channel + " displays all three digits at " + scale * 100 + "%");
                 }
                 var hex = (TextBox)pickerRoot.FindName("Hex");
-                hex.Text = "#80FFFFFF";
+                hex.Text = "#FFFFFF80";
                 hex.Focus(); hex.CaretIndex = hex.Text.Length; Pump();
                 var hexEnd = hex.GetRectFromCharacterIndex(hex.Text.Length - 1, true);
                 Check(hex.HorizontalOffset == 0 && !hexEnd.IsEmpty && hexEnd.Right < hex.ActualWidth - 2,
-                    "Hex displays all eight ARGB digits at " + scale * 100 + "%");
+                    "Hex displays all eight RGBA digits at " + scale * 100 + "%");
                 double gap = ToolbarLayout.DialogGap * scale;
                 var selection = new Rect(area.Left + area.Width / 2.0, area.Top + 40, 30, 30);
                 Desktop.PlaceBesideSelection(picker, selection); Pump();
