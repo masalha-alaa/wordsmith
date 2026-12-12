@@ -114,6 +114,7 @@ namespace Wordsmith
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyBoards(studio);
             Save(Render(studio.Rail), "toolbar-check.png");
             var penButton = FindButton(studio.Rail, "Pen");
             penButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -260,8 +261,10 @@ namespace Wordsmith
             studio.Run("Visible"); Check(studio.Overlay.Passive && studio.Document.Marks.Count == 1, "Hiding ink preserves strokes and passes input through");
             Check(Pixel(studio.Compose(paper),30,10)[2] == 23, "Hidden ink is absent from screenshots");
             studio.Run("Visible");
-            studio.Run("White"); Check(Pixel(studio.Compose(paper),2,2)[0] == 255, "Whiteboard appears in the capture");
-            studio.Run("Black"); Check(Pixel(studio.Compose(paper),2,2)[2] == 18, "Blackboard appears in the capture");
+            var monitor = Forms.Screen.FromHandle(new WindowInteropHelper(studio.Rail).Handle).Bounds;
+            var boardSample = new Drawing.Rectangle(monitor.Location, new Drawing.Size(paper.PixelWidth, paper.PixelHeight));
+            studio.Run("White"); Check(Pixel(studio.Compose(paper, boardSample),2,2)[0] == 255, "Whiteboard appears in the capture");
+            studio.Run("Black"); Check(Pixel(studio.Compose(paper, boardSample),2,2)[2] == 18, "Blackboard appears in the capture");
             studio.Run("Black"); Check(studio.Board == Board.Desktop, "Choosing the active board returns to desktop");
             studio.Run("Spotlight"); Check(studio.Overlay.Passive, "Highlighted cursor keeps desktop interaction available");
             studio.Run("Clear"); studio.Run("Undo"); Check(studio.Document.Marks.Count == 1, "Undo restores cleared ink");
@@ -3133,6 +3136,51 @@ namespace Wordsmith
             }
             Check(true, "Pen sizes 1 through 64 show only a centered, resizing circle at " + scale * 100 + "%");
             studio.Run("Size" + original); studio.Run("Cursor");
+        }
+        private static void VerifyBoards(Studio studio)
+        {
+            var screens = Forms.Screen.AllScreens;
+            var desktop = Forms.SystemInformation.VirtualScreen;
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            Point origin = studio.Rail.PointToScreen(new Point());
+            foreach (var board in new[] { Board.Black, Board.White }) {
+                studio.Run(board.ToString());
+                var brush = board == Board.White ? ThemeColors.Whiteboard : ThemeColors.Blackboard;
+                foreach (var screen in screens) {
+                    var monitor = screen.Bounds;
+                    Desktop.Place(studio.Rail, monitor.Left + 40, monitor.Top + 40); Pump();
+                    var drawing = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                        .Single(d => d.Brush == brush);
+                    var expected = new Rect(monitor.Left - desktop.Left, monitor.Top - desktop.Top, monitor.Width, monitor.Height);
+                    Check(drawing.Bounds == expected, Studio.TitleOf(board.ToString()) + " covers only the toolbar monitor " + screen.DeviceName);
+
+                    foreach (var other in screens.Where(s => s.DeviceName != screen.DeviceName)) {
+                        var paper = NewFrame();
+                        var area = new Drawing.Rectangle(other.Bounds.Location, new Drawing.Size(paper.PixelWidth, paper.PixelHeight));
+                        Check(Pixel(studio.Compose(paper, area), 2, 2)[2] == 23,
+                            "The board leaves the other monitor's desktop background visible in a capture");
+                    }
+                }
+                studio.Run(CommandIds.Desktop);
+                VerifyBoardPreference(studio, board);
+            }
+            Desktop.Place(studio.Rail, origin.X, origin.Y); Pump();
+        }
+        private static void VerifyBoardPreference(Studio studio, Board expected)
+        {
+            Preferences saved;
+            using (var file = File.OpenRead(studio.Prefs.StoragePath))
+                saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+            saved.StoragePath = studio.Prefs.StoragePath;
+            var restarted = new Studio(saved);
+            try {
+                restarted.Rail.Show(); Pump();
+                Check(restarted.Board == Board.Desktop, "Wordsmith starts on the desktop");
+                Click(FindButton(restarted.Rail, Studio.TitleOf(expected.ToString())));
+                Check(restarted.Board == expected, "The Drawing surface button opens the remembered " + Studio.TitleOf(expected.ToString()));
+            } finally {
+                restarted.Rail.Close(); restarted.Overlay.Close();
+            }
         }
         private static void VerifyMonitors(Studio studio, IntPtr overlayHandle)
         {

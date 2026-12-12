@@ -8,7 +8,7 @@ namespace Wordsmith
 {
     // Custom shape files store these values in stroke metadata. Append new tools.
     internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps, Triangle }
-    internal enum Board { Desktop, White, Black }
+    public enum Board { Desktop, White, Black }
 
     internal sealed class Mark
     {

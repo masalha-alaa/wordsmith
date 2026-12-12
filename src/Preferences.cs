@@ -43,6 +43,7 @@ namespace Wordsmith
         public bool CopyCapture = Defaults.CopyCapture;
         public bool IncludeCaptureBackground = true;
         public ScreenshotMode LastScreenshotMode = ScreenshotMode.CurrentMonitor;
+        public Board LastBoard = Defaults.BoardTool;
         public double RailLeft = double.NaN, RailTop = double.NaN;
         internal string StoragePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name, AppInfo.PreferencesFile);
         internal static Preferences Load()
@@ -52,6 +53,7 @@ namespace Wordsmith
                     var p = (Preferences)new XmlSerializer(typeof(Preferences)).Deserialize(file);
                     p.Width = Math.Max(InkSettings.MinimumWidth, Math.Min(InkSettings.MaximumWidth, p.Width));
                     p.FadeIndex = Math.Max(0, Math.Min(ToolPresets.Lifetimes.Length - 1, p.FadeIndex));
+                    if (p.LastBoard == Board.Desktop) p.LastBoard = Defaults.BoardTool;
                     if (string.IsNullOrEmpty(p.Color) || !(ColorConverter.ConvertFromString(p.Color) is Color)) p.Color = Defaults.InkColor;
                     p.ValidateQuickColors();
                     // The original Eraser shortcut now selects whole-mark erase.

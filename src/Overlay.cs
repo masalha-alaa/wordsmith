@@ -114,6 +114,7 @@ namespace Wordsmith
             layer.Width = surface.Width = bounds.Width;
             layer.Height = surface.Height = bounds.Height;
             selection.Viewport = new Size(bounds.Width, bounds.Height);
+            Redraw();
         }
         internal void Redraw() { surface.InvalidateVisual(); }
         internal void RecolorSelection(Color color)
@@ -124,8 +125,8 @@ namespace Wordsmith
             selection.Recolor(color);
         }
         internal bool HasTextEditor { get { return editor != null; } }
-        internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop &&
-            (studio.Tool == Tool.Cursor || studio.Tool == Tool.Spotlight)); } }
+        private bool DesktopInputEnabled { get { return studio.Tool != Tool.Cursor && studio.Tool != Tool.Spotlight; } }
+        internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop && !DesktopInputEnabled); } }
         private bool ControlHeld { get { return IsActive ? (Keyboard.Modifiers & ModifierKeys.Control) != 0 : Desktop.ControlHeld; } }
         internal bool Selecting { get { return studio.Visible && (studio.Tool == Tool.Select || selection.Active ||
             (preview == null && ControlHeld &&
@@ -408,9 +409,15 @@ namespace Wordsmith
         {
             if (!studio.Visible) return;
             if (includeBackground) {
-                Brush background = studio.Board == Board.White ? ThemeColors.Whiteboard : studio.Board == Board.Black ? ThemeColors.Blackboard :
-                    includePointer && !Passive ? ThemeColors.InputSurface : null;
-                if (background != null) dc.DrawRectangle(background, null, new Rect(0, 0, layer.Width, layer.Height));
+                if (includePointer && DesktopInputEnabled)
+                    dc.DrawRectangle(ThemeColors.InputSurface, null, new Rect(0, 0, layer.Width, layer.Height));
+                var board = studio.BoardBounds;
+                if (board.HasValue) {
+                    var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
+                    var bounds = board.Value;
+                    var background = studio.Board == Board.White ? ThemeColors.Whiteboard : ThemeColors.Blackboard;
+                    dc.DrawRectangle(background, null, new Rect(bounds.Left - desktop.Left, bounds.Top - desktop.Top, bounds.Width, bounds.Height));
+                }
             }
             if (includePointer && selecting && !editingExistingText) selection.Draw(dc, studio.Now);
             else studio.Document.Draw(dc, studio.Now, includePointer && editingExistingText ? textMark : null);

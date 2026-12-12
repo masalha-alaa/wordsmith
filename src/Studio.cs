@@ -50,6 +50,7 @@ namespace Wordsmith
             RebuildBindings();
             Overlay = new Overlay(this);
             Rail = new Toolbar(this);
+            Rail.LocationChanged += delegate { if (Board != Board.Desktop) Overlay.Redraw(); };
             Overlay.PreviewKeyDown += InkHistoryKeyDown;
             Rail.PreviewKeyDown += InkHistoryKeyDown;
         }
@@ -311,7 +312,13 @@ namespace Wordsmith
                 case CommandIds.Desktop: Board = Board.Desktop; break;
                 case CommandIds.White: case CommandIds.Black:
                     Board target = command == CommandIds.White ? Board.White : Board.Black;
-                    Board = Board == target ? Board.Desktop : target; Visible = true; break;
+                    Board = Board == target ? Board.Desktop : target;
+                    if (Prefs.LastBoard != target) {
+                        Prefs.LastBoard = target;
+                        SavePreferences();
+                    }
+                    Visible = true;
+                    break;
                 case CommandIds.Camera: Capture(Prefs.LastScreenshotMode); return;
                 case CommandIds.CameraAll: Capture(ScreenshotMode.AllMonitors); return;
                 case CommandIds.CameraMonitor: Capture(ScreenshotMode.CurrentMonitor); return;
@@ -436,6 +443,10 @@ namespace Wordsmith
         {
             get { return Forms.Screen.FromHandle(new WindowInteropHelper(Rail).Handle); }
         }
+        internal Drawing.Rectangle? BoardBounds
+        {
+            get { return Visible && Board != Board.Desktop ? ToolbarScreen.Bounds : (Drawing.Rectangle?)null; }
+        }
         private static void SavePng(BitmapSource image, Stream stream)
         {
             var encoder = new PngBitmapEncoder();
@@ -482,7 +493,7 @@ namespace Wordsmith
                 var bounds = Drawing.Rectangle.Intersect(area, Forms.SystemInformation.VirtualScreen);
                 if (bounds.Width <= 0 || bounds.Height <= 0) return;
                 BitmapSource desktop = null;
-                if (includeBackground && (!Visible || Board == Board.Desktop)) {
+                if (includeBackground && !BoardBounds.GetValueOrDefault().Contains(bounds)) {
                     try {
                         Rail.Opacity = 0; Overlay.Opacity = 0;
                         if (details != null) details.Opacity = 0;

@@ -37,7 +37,6 @@ namespace Wordsmith
         private bool flyoutOnLeft;
         private readonly Dictionary<string, Border> flyoutPanels = new Dictionary<string, Border>();
         private Tool pen = Defaults.DrawTool, shape = Defaults.ShapeTool, pointer = Defaults.PointerTool;
-        private Board board = Defaults.BoardTool;
         private readonly Border panel;
         private readonly Viewbox view;
         internal Toolbar(Studio studio)
@@ -250,7 +249,7 @@ namespace Wordsmith
                 case CommandIds.Pointer: return pointer.ToString();
                 case CommandIds.Draw: return pen.ToString();
                 case CommandIds.Shape: return shape == Tool.Custom ? studio.SelectedShape.Command : shape.ToString();
-                case CommandIds.Board: return board.ToString();
+                case CommandIds.Board: return studio.Prefs.LastBoard.ToString();
                 default: return id;
             }
         }
@@ -283,7 +282,6 @@ namespace Wordsmith
                     break;
             }
             if (shape == Tool.Custom && studio.SelectedShape == null) shape = Defaults.ShapeTool;
-            if (studio.Board != Board.Desktop) board = studio.Board;
             SetExpanded(studio.Visible);
             foreach (var pair in buttons) {
                 if (pair.Key == CommandIds.Size) continue;
