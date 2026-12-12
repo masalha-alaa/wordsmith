@@ -100,8 +100,8 @@ namespace Wordsmith
             double width = Math.Min(window.ActualWidth * scale, area.Width);
             double height = Math.Min(window.ActualHeight * scale, area.Height);
             double right = selection.Right + gap, left = selection.Left - gap;
-            double x = right;
-            if (right + width > area.Right && area.Right - right < left - area.Left) x = left - width;
+            double x = left - width;
+            if (x < area.Left && left - area.Left < area.Right - right) x = right;
             Place(window, Clamp(x, area.Left, area.Right - width), Clamp(selection.Top, area.Top, area.Bottom - height));
         }
         internal static double Clamp(double value, double low, double high)

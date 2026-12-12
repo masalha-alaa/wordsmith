@@ -3207,6 +3207,15 @@ namespace Wordsmith
                 var hexEnd = hex.GetRectFromCharacterIndex(hex.Text.Length - 1, true);
                 Check(hex.HorizontalOffset == 0 && !hexEnd.IsEmpty && hexEnd.Right < hex.ActualWidth - 2,
                     "Hex displays all eight ARGB digits at " + scale * 100 + "%");
+                double gap = ToolbarLayout.DialogGap * scale;
+                var selection = new Rect(area.Left + area.Width / 2.0, area.Top + 40, 30, 30);
+                Desktop.PlaceBesideSelection(picker, selection); Pump();
+                Check(Math.Abs(picker.PointToScreen(new Point(picker.ActualWidth, 0)).X - (selection.Left - gap)) <= 1,
+                    "The fill picker prefers the left side when both sides have room at " + scale * 100 + "%");
+                selection.X = area.Left + 8;
+                Desktop.PlaceBesideSelection(picker, selection); Pump();
+                Check(Math.Abs(picker.PointToScreen(new Point()).X - (selection.Right + gap)) <= 1,
+                    "The fill picker opens on the right when the selection is near the left edge at " + scale * 100 + "%");
                 picker.Close();
                 Desktop.Place(rail, origin.X - 40, origin.Y + 36); Pump();
                 var moved = dialog.PointToScreen(new Point());
