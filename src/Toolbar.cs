@@ -356,8 +356,8 @@ namespace Wordsmith
                 palette.SetCustomColor(color);
                 recentCustomColor = palette.CustomColor;
             }
+            // Keep the pin draft available if the user reopens the palette.
             flyoutPanels[CommandIds.Palette] = panel;
-            ShowFlyout(CommandIds.Palette);
         }
         private void ApplyQuickColors(string[] colors)
         {

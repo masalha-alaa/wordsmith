@@ -2576,9 +2576,12 @@ namespace Wordsmith
             if (failure != null) throw new InvalidOperationException("Color picker check failed",failure);
             Check(exercised && studio.Prefs.Color == (cancel ? "#7382AD" : "#80112233"),
                 cancel ? "Canceling the custom picker preserves the ink color" : "Custom ink color and alpha reach the ink and toolbar");
+            Check(PopupButton(UiText.CustomColor) == null, cancel
+                ? "Canceling the custom picker leaves the palette closed" : "Applying the custom color leaves the palette closed");
+            Click(FindButton(studio.Rail, UiText.InkColors));
             var custom = PopupButton(UiText.CustomColorSwatch);
             Check(custom != null && custom.IsVisible && custom.Parent == PopupButton(UiText.CustomColor).Parent,
-                "The custom swatch stays beside the picker button after confirming or canceling the picker");
+                "The custom swatch is available after reopening the palette");
             studio.Rail.HideFlyout();
         }
         private static void CheckPickerControls(Border root)
@@ -2656,6 +2659,8 @@ namespace Wordsmith
                 } finally { if (picker.IsVisible) picker.Close(); }
             }), DispatcherPriority.ApplicationIdle);
             Click(PopupButton(UiText.CustomColor));
+            Check(PopupButton(UiText.CustomColor) == null, "Editing a pinned custom color leaves the palette closed");
+            Click(inkColors);
             custom = PopupButton(UiText.CustomColorSwatch);
             apply = PopupButton(UiText.ApplyQuickColors);
             Check(studio.Prefs.QuickColors[0] == "#80112233" && apply.IsEnabled &&
