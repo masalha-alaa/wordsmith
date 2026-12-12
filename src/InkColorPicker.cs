@@ -61,6 +61,7 @@ namespace Wordsmith
             apply.Click += delegate { DialogResult = true; }; actions.Children.Add(apply);
             root.MouseLeftButtonDown += DragFromBackground;
             foreach (var input in new[] { hex, red, green, blue }) input.TextChanged += ReadFields;
+            hex.LostKeyboardFocus += delegate { if (apply.IsEnabled) hex.Text = DisplayHex(SelectedColor); };
             foreach (var target in new[] { field, hueStrip, alphaStrip }) {
                 target.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
                     target.Focus(); target.CaptureMouse(); Pick(target, e.GetPosition(target)); e.Handled = true;
@@ -126,7 +127,7 @@ namespace Wordsmith
         private static string DisplayHex(Color color)
         {
             string saved = Theme.HexColor(color);
-            return color.A == byte.MaxValue ? saved : "#" + saved.Substring(3) + saved.Substring(1, 2);
+            return color.A == byte.MaxValue ? saved + "FF" : "#" + saved.Substring(3) + saved.Substring(1, 2);
         }
         private void Invalid(string message)
         {

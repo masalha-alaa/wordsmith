@@ -1337,7 +1337,7 @@ namespace Wordsmith
                     var root = (Border)picker.Content;
                     var hex = (TextBox)root.FindName("Hex");
                     Click(green);
-                    Check(hex.Text == "#29BF69", "A fill swatch updates the picker color");
+                    Check(hex.Text == "#29BF69FF", "A fill swatch updates the picker color and shows opaque alpha");
                     CheckPickerControls(root);
                     hex.Text = "#29BF6980";
                     Click(FindButton(picker, "#0CBBE4"));
@@ -2553,6 +2553,9 @@ namespace Wordsmith
                     } else {
                         CheckPickerControls(root);
                         CheckPickerDrag(picker, root);
+                        hex.Focus(); hex.Text = "#12ABEF";
+                        ((TextBox)root.FindName("Red")).Focus(); Pump();
+                        Check(hex.Text == "#12ABEFFF", "Six-digit input shows the full alpha suffix after editing");
                         hex.Text = "#ZZ";
                         Check(!apply.IsEnabled, "Picker rejects incomplete or invalid hex");
                         hex.Text = "#12ABEF80";
@@ -2582,14 +2585,18 @@ namespace Wordsmith
         {
             var strip = (Grid)root.FindName("Alpha");
             var value = (TextBlock)root.FindName("AlphaValue");
+            var hex = (TextBox)root.FindName("Hex");
             Check(((FrameworkElement)root.FindName("Field")).ToolTip == null && ((FrameworkElement)root.FindName("Hue")).ToolTip == null,
                 "The saturation and hue controls have no hover tooltips");
-            Check(value.Text == "100%", "New colors start at 100% alpha");
+            Check(value.Text == "100%" && hex.Text.Length == 9 && hex.Text.EndsWith("FF", StringComparison.Ordinal),
+                "New colors start at 100% alpha with an FF suffix");
             strip.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(strip), 0, Key.Left)
                 { RoutedEvent = Keyboard.KeyDownEvent });
             Check(value.Text == "99%", "Arrow keys adjust alpha");
             strip.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(strip), 0, Key.Right)
                 { RoutedEvent = Keyboard.KeyDownEvent });
+            Check(value.Text == "100%" && hex.Text.EndsWith("FF", StringComparison.Ordinal),
+                "Returning to full opacity restores the FF suffix");
         }
         private static void CheckPickerDrag(InkColorPicker picker, Border root)
         {
@@ -3207,11 +3214,12 @@ namespace Wordsmith
                         !last.IsEmpty && last.Right < box.ActualWidth - 2, channel + " displays all three digits at " + scale * 100 + "%");
                 }
                 var hex = (TextBox)pickerRoot.FindName("Hex");
-                foreach (string value in new[] { "#8D8092C6", "#DDDDDDDD" }) {
+                foreach (string value in new[] { "#8D8092C6", "#DDDDDDDD", "#FFFFFFFF" }) {
                     hex.Text = value;
                     hex.Focus(); hex.CaretIndex = hex.Text.Length; Pump();
                     var hexEnd = hex.GetRectFromCharacterIndex(hex.Text.Length - 1, true);
-                    Check(hex.HorizontalOffset == 0 && !hexEnd.IsEmpty && hexEnd.Right + hex.Padding.Right + 1 <= hex.ActualWidth,
+                    Check(hex.ActualWidth <= 90 && hex.HorizontalOffset == 0 && !hexEnd.IsEmpty &&
+                        hexEnd.Right + hex.Padding.Right + 1 <= hex.ActualWidth,
                         "Hex fully displays " + value + " at " + scale * 100 + "%");
                 }
                 double gap = ToolbarLayout.DialogGap * scale;
