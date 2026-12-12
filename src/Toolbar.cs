@@ -442,7 +442,7 @@ namespace Wordsmith
                         AttachContextMenu(row, ShapeMenu(entry, wrap));
                     }
                     Divider(stack);
-                    var fill = Theme.MenuCheckBox("Fill", studio.FillShapes, outlineFocus: false);
+                    var fill = Theme.MenuCheckBox("Fill", studio.FillShapes);
                     fill.Name = "FillShapes";
                     RoutedEventHandler toggleFill = delegate { studio.FillShapes = fill.IsChecked == true; };
                     fill.Checked += toggleFill; fill.Unchecked += toggleFill;

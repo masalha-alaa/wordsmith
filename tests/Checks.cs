@@ -3351,6 +3351,10 @@ namespace Wordsmith
             Check(Equals(background.Content, UiText.IncludeBackground) && background.IsChecked == true &&
                 menu.Children.IndexOf(background) < menu.Children.IndexOf(monitorOption),
                 "The screenshot background checkbox is checked by default and sits above the capture modes");
+            background.Focus();
+            var frame = (Border)background.Template.FindName(ControlLayout.ButtonFrame, background);
+            Check(background.IsKeyboardFocused && frame.Background == ThemeColors.Hover && frame.BorderBrush == Brushes.Transparent,
+                "The screenshot background row uses a dark focus highlight without an outline");
             VerifyScreenshotCheckboxTheme(background, true);
             VerifyCapture(() => Click(camera), monitor.Size, new[] { monitorCenter });
 

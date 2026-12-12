@@ -51,7 +51,7 @@ namespace Wordsmith
                 e.Handled = true;
             };
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
-            var fill = Theme.MenuCheckBox("Fill", false, outlineFocus: false);
+            var fill = Theme.MenuCheckBox("Fill", false);
             fill.Name = "ShapeEditorFill";
             RoutedEventHandler toggleFill = delegate { pad.FillNewStrokes = fill.IsChecked == true; };
             fill.Checked += toggleFill; fill.Unchecked += toggleFill;
