@@ -208,6 +208,7 @@ namespace Wordsmith
             current = point;
             attachmentGuides.Clear(); adjustments = null; adjustedFrame = null;
             bool snap = SnapAttachments && gesture == Gesture.Move && selected.Count == 1;
+            CustomConnection? connection = null;
             if (gesture == Gesture.Marquee) {
                 var region = new Rect(start, current);
                 selected.Clear();
@@ -218,14 +219,14 @@ namespace Wordsmith
             } else if (point == start) preview = null;
             else if (gesture == Gesture.Move) {
                 Vector drag = point - start;
-                if (snap) drag = ShapeAttachments.SnapShapeMove(document.Marks, selected.First(), drag, now, attachmentGuides);
+                if (snap) drag = ShapeAttachments.SnapShapeMove(document.Marks, selected.First(), drag, now, attachmentGuides, out connection);
                 preview = frame.Moved(drag);
             } else if (gesture == Gesture.Resize) preview = frame.Resized(handle, point - start, shift);
             else if (gesture == Gesture.Rotate) preview = frame.Rotated(start, point, shift);
             else if (gesture == Gesture.ConnectorEnd) UpdateConnectorEnd(point, shift, now);
             if (preview == null || (!followAttachments && !snap)) return;
             Matrix change = frame.TransformTo(preview);
-            adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuides);
+            adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuides, connection);
             if (adjustments != null && selected.Any(adjustments.ContainsKey)) {
                 adjustedFrame = SelectionFrame.Around(selected.Select(mark => {
                     Mark updated;

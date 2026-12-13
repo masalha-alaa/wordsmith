@@ -22,10 +22,14 @@ namespace Wordsmith
         private Transform placement = Transform.Identity;
         private object attachmentId;
         private Point[] anchors, openConnectorEnds;
+        private static readonly IReadOnlyDictionary<Point, CustomEnd> NoCustomEnds = new Dictionary<Point, CustomEnd>();
+        private Dictionary<Point, CustomEnd> customEnds;
+        internal IReadOnlyDictionary<Point, CustomEnd> CustomEnds { get { return customEnds ?? NoCustomEnds; } }
+        internal bool HasCustomAttachments { get { return customEnds != null && customEnds.Values.Any(end => end.Target != null); } }
         internal EndpointAttachment StartAttachment, EndAttachment;
         internal object AttachmentId { get { return attachmentId ?? (attachmentId = new object()); } }
         internal bool IsConnector { get { return Tool == Tool.Line || Tool == Tool.Arrow; } }
-        internal bool HasAttachments { get { return !StartAttachment.IsFree || !EndAttachment.IsFree; } }
+        internal bool HasAttachments { get { return !StartAttachment.IsFree || !EndAttachment.IsFree || HasCustomAttachments; } }
         internal bool IsAttachmentTarget { get { return ShapeDrag.IsClosedShape(Tool) || Tool == Tool.Custom; } }
         // Membership runs from the innermost group to the outermost and is shared by undo snapshots.
         private object[] groups = Array.Empty<object>();
@@ -40,7 +44,7 @@ namespace Wordsmith
         private NumberBadge numberBadge;
         private Geometry geometry;
         private Geometry inkArea;
-        private Geometry eraseClip;
+        private Geometry eraseClip, customEraseCuts;
         private Rect? visibleBounds;
         private bool fillOnly;
         private Geometry customFill, placedFill;
@@ -103,6 +107,56 @@ namespace Wordsmith
             }
         }
         internal bool HasInkAtAnchor(Point local) { return eraseClip == null || eraseClip.FillContains(local); }
+        internal bool HasShapeAnchorInk(Point anchor) { return HasInkAtAnchor(ShapeAnchorLocal(anchor)); }
+        internal Point ShapeAnchor(Point anchor) { return placement.Transform(ShapeAnchorLocal(anchor)); }
+        internal bool CustomEndIsFree(Point anchor)
+        {
+            CustomEnd endpoint;
+            return customEnds == null || !customEnds.TryGetValue(anchor, out endpoint) || endpoint.Target == null;
+        }
+        internal bool ShapeAnchorMovesWithStamp(Point anchor)
+        {
+            if (!HasCustomAttachments) return true;
+            if (!CustomEndIsFree(anchor)) return false;
+            Point start, end;
+            return !TryCustomShaft(anchor, out start, out end) || (CustomEndIsFree(start) && CustomEndIsFree(end));
+        }
+
+        internal Point ShapeAnchorLocal(Point anchor)
+        {
+            if (customEnds == null) return anchor;
+            CustomEnd endpoint;
+            if (customEnds.TryGetValue(anchor, out endpoint)) return endpoint.Position;
+            Point start, end;
+            if (!TryCustomShaft(anchor, out start, out end)) return anchor;
+            if (customEnds.TryGetValue(start, out endpoint)) start = endpoint.Position;
+            if (customEnds.TryGetValue(end, out endpoint)) end = endpoint.Position;
+            return start + (end - start) / 2;
+        }
+        internal bool TryCustomShaft(Point anchor, out Point start, out Point end)
+        {
+            if (Tool == Tool.Custom && ShapeTemplate != null && points.Count >= 2) {
+                var stamp = CustomShape.Placement(CustomOutline, points[0], points[1]);
+                if (stamp.HasValue) return ShapeTemplate.TryShaftAt(stamp.Value, anchor, out start, out end);
+            }
+            start = end = new Point();
+            return false;
+        }
+        internal Mark WithCustomEnds(Dictionary<Point, CustomEnd> endpoints)
+        {
+            var copy = (Mark)MemberwiseClone();
+            copy.customEnds = endpoints;
+            copy.geometry = null;
+            copy.inkArea = null;
+            copy.visibleBounds = null;
+            if (customEraseCuts != null) {
+                var bounds = copy.InkArea().Bounds;
+                bounds.Inflate(1, 1);
+                copy.eraseClip = Geometry.Combine(new RectangleGeometry(bounds), customEraseCuts, GeometryCombineMode.Exclude, null);
+                copy.eraseClip.Freeze();
+            }
+            return copy;
+        }
 
         internal Point[] OpenCustomConnectorEnds
         {
@@ -207,7 +261,11 @@ namespace Wordsmith
             } else if (points.Count == 1 || (points.Count == 2 && start == end)) {
                 geometry = new EllipseGeometry(start, Width / 2, Width / 2);
                 fillOnly = true;
-            } else if (Tool == Tool.Custom) geometry = CustomShape.Place(CustomOutline, start, end);
+            } else if (Tool == Tool.Custom) {
+                var stamp = CustomShape.Placement(CustomOutline, start, end);
+                geometry = customEnds != null && stamp.HasValue
+                    ? ShapeTemplate.StretchOutline(stamp.Value, customEnds) : CustomShape.Place(CustomOutline, stamp);
+            }
             else if (Tool == Tool.Rectangle) geometry = new RectangleGeometry(new Rect(start, end));
             else if (Tool == Tool.Ellipse) geometry = new EllipseGeometry(new Rect(start, end));
             else {
@@ -388,12 +446,18 @@ namespace Wordsmith
             Geometry ink = InkArea();
             var bounds = ink.Bounds;
             bounds.Inflate(1, 1); // Include the original antialiased edges in the first clip.
-            Geometry remaining = Geometry.Combine(eraseClip ?? new RectangleGeometry(bounds), ToLocal(sweep), GeometryCombineMode.Exclude, null);
+            Geometry localSweep = ToLocal(sweep);
+            Geometry remaining = Geometry.Combine(eraseClip ?? new RectangleGeometry(bounds), localSweep, GeometryCombineMode.Exclude, null);
             if (ink.FillContainsWithDetail(remaining) == IntersectionDetail.Empty) return null;
             remaining.Freeze();
             // Completed marks share their original stroke; each undo snapshot keeps its own clip.
             var result = (Mark)MemberwiseClone();
             result.eraseClip = remaining;
+            if (Tool == Tool.Custom) {
+                result.customEraseCuts = customEraseCuts == null ? localSweep :
+                    Geometry.Combine(customEraseCuts, localSweep, GeometryCombineMode.Union, null);
+                result.customEraseCuts.Freeze();
+            }
             result.visibleBounds = null;
             return result;
         }
@@ -486,7 +550,11 @@ namespace Wordsmith
                 for (int i = 0; i < source.Count; i++)
                     if (source[i].IsAttachmentTarget) targetCopies[source[i].AttachmentId] = copies[i].AttachmentId;
                 var jointCopies = SharedJoints(source).ToDictionary(joint => joint, joint => new object());
-                foreach (var copy in copies) {
+                for (int i = 0; i < copies.Count; i++) {
+                    var copy = copies[i];
+                    if (copy.HasCustomAttachments) copies[i] = copy = copy.WithCustomEnds(copy.CustomEnds.ToDictionary(
+                        pair => pair.Key, pair => new CustomEnd(pair.Value.Position,
+                            RemapAttachment(pair.Value.Target, targetCopies), pair.Value.TargetAnchor)));
                     copy.StartAttachment = CopyAttachment(copy.StartAttachment, targetCopies, jointCopies);
                     copy.EndAttachment = CopyAttachment(copy.EndAttachment, targetCopies, jointCopies);
                 }
@@ -500,7 +568,8 @@ namespace Wordsmith
         private static EndpointAttachment CopyAttachment(EndpointAttachment attachment, Dictionary<object, object> targets,
             Dictionary<object, object> joints)
         {
-            return new EndpointAttachment(RemapAttachment(attachment.Target, targets), RemapAttachment(attachment.Joint, joints));
+            object target = RemapAttachment(attachment.Target, targets);
+            return new EndpointAttachment(target, RemapAttachment(attachment.Joint, joints), target == null ? null : attachment.AnchorPoint);
         }
         private static object RemapAttachment(object id, Dictionary<object, object> copies)
         {
@@ -552,8 +621,8 @@ namespace Wordsmith
                 if (!mark.Intersects(sweep)) continue;
                 if (beforeErase == null) beforeErase = new List<Mark>(Marks);
                 Mark remaining = partial ? mark.Without(sweep) : null;
+                releasedAttachment |= mark.IsAttachmentTarget || mark.HasAttachments;
                 if (remaining == null) {
-                    releasedAttachment |= mark.IsAttachmentTarget || mark.HasAttachments;
                     Marks.RemoveAt(i);
                 } else Marks[i] = remaining;
             }
@@ -660,17 +729,32 @@ namespace Wordsmith
         }
         private static EndpointAttachment LiveAttachment(EndpointAttachment attachment, HashSet<object> targets, HashSet<object> shared)
         {
-            return new EndpointAttachment(targets.Contains(attachment.Target) ? attachment.Target : null,
-                shared.Contains(attachment.Joint) ? attachment.Joint : null);
+            bool live = targets.Contains(attachment.Target);
+            return new EndpointAttachment(live ? attachment.Target : null,
+                shared.Contains(attachment.Joint) ? attachment.Joint : null, live ? attachment.AnchorPoint : null);
         }
         private void ReleaseMissingAttachments()
         {
             if (!Marks.Any(mark => mark.HasAttachments)) return;
-            var targets = new HashSet<object>(Marks.Where(mark => mark.IsAttachmentTarget).Select(mark => mark.AttachmentId));
+            var shapes = Marks.Where(mark => mark.IsAttachmentTarget).ToDictionary(mark => mark.AttachmentId);
+            var targets = new HashSet<object>(shapes.Keys);
             var shared = SharedJoints(Marks);
             for (int i = 0; i < Marks.Count; i++) {
                 var mark = Marks[i];
                 if (!mark.HasAttachments) continue;
+                if (mark.HasCustomAttachments) {
+                    Dictionary<Point, CustomEnd> ends = null;
+                    foreach (var pair in mark.CustomEnds) {
+                        var endpoint = pair.Value;
+                        Mark target;
+                        if (endpoint.Target == null || (shapes.TryGetValue(endpoint.Target, out target) &&
+                            mark.HasShapeAnchorInk(pair.Key) && target.HasShapeAnchorInk(endpoint.TargetAnchor))) continue;
+                        if (ends == null) ends = mark.CustomEnds.ToDictionary(item => item.Key, item => item.Value);
+                        ends[pair.Key] = new CustomEnd(endpoint.Position, null, new Point());
+                    }
+                    if (ends != null) Marks[i] = mark.WithCustomEnds(ends);
+                    continue;
+                }
                 var start = LiveAttachment(mark.StartAttachment, targets, shared);
                 var end = LiveAttachment(mark.EndAttachment, targets, shared);
                 Marks[i] = mark.WithConnectorEndpoints(mark.Endpoint(0), mark.Endpoint(1), start, end);

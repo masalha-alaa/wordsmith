@@ -2012,21 +2012,78 @@ namespace Wordsmith
                     "Only the stationary snap anchor is shown while moving the " + (moveArrowSide ? "arrow" : "rectangle") + " side");
                 Mouse(hwnd, 0x0202, 0, endX, endY);
                 var snapped = doc.Marks[moving];
-                Check((snapped.Placement.Transform(movingAnchor) - fixedAnchor).Length < .01 &&
+                Point leftEnd = stamp.Transform(arrowTip), rightMid = stamp.Transform(leftEdgeMid);
+                Check((doc.Marks[0].ShapeAnchor(leftEnd) - doc.Marks[1].ShapeAnchor(rightMid)).Length < .01 &&
                     snapped.Placement.Transform(new Vector(1, 1)) == before.Placement.Transform(new Vector(1, 1)) &&
-                    doc.Marks[still] == (moveArrowSide ? right : left),
-                    "Only the dragged custom shape moves to align the arrow tip and rectangle midpoint");
+                    doc.Marks[still].Placement == (moveArrowSide ? right : left).Placement &&
+                    doc.Marks[0].CustomEnds[leftEnd].Target == doc.Marks[1].AttachmentId,
+                    "Dragging either side attaches the custom arrow tip to the rectangle midpoint");
                 studio.Run("Undo");
-                Check(doc.Marks[moving] == before, "One undo restores the unsnapped custom shape");
+                Check(doc.Marks[moving] == before && !doc.Marks[0].HasCustomAttachments, "One undo restores both shapes and removes the attachment");
                 studio.Run("Redo");
-                Check(doc.Marks[moving] == snapped, "Redo restores the snapped custom shape");
+                Check(doc.Marks[moving] == snapped && doc.Marks[0].HasCustomAttachments, "Redo restores the custom arrow attachment");
+
+                Point tail = stamp.Transform(strokes[1].StylusPoints[0].ToPoint());
+                Point baseBefore = doc.Marks[0].Placement.Transform(tail);
+                Point receiverGrip = doc.Marks[1].Placement.Transform(stamp.Transform(center));
+                int receiverX = (int)Math.Round(receiverGrip.X), receiverY = (int)Math.Round(receiverGrip.Y);
+                DragOnOverlay(hwnd, receiverX, receiverY, receiverX, receiverY);
+                DragOnOverlay(hwnd, receiverX, receiverY, receiverX + 42, receiverY + 30);
+                Point tipAfter = doc.Marks[0].ShapeAnchor(leftEnd);
+                Point shaft = baseBefore + (tipAfter - baseBefore) / 2;
+                Check((tipAfter - doc.Marks[1].ShapeAnchor(rightMid)).Length < .01 &&
+                    (tipAfter - fixedAnchor).Length > 45 && doc.Marks[0].Placement.Transform(tail) == baseBefore &&
+                    doc.Marks[0].Intersects(new EllipseGeometry(shaft, 1, 1)),
+                    "Moving the receiving stamp stretches the arrow with its base held in place");
+
+                Point sourceGrip = doc.Marks[0].Placement.Transform(stamp.Transform(center));
+                int sourceX = (int)Math.Round(sourceGrip.X), sourceY = (int)Math.Round(sourceGrip.Y);
+                Point receiverAnchor = doc.Marks[1].ShapeAnchor(rightMid);
+                DragOnOverlay(hwnd, sourceX, sourceY, sourceX, sourceY);
+                DragOnOverlay(hwnd, sourceX, sourceY, sourceX - 30, sourceY + 20);
+                Check((doc.Marks[0].ShapeAnchor(leftEnd) - receiverAnchor).Length < .01 &&
+                    (doc.Marks[0].Placement.Transform(tail) - baseBefore - new Vector(-30, 20)).Length < .01,
+                    "Moving the source stamp moves the arrow base while the attached tip stays put");
             }
+
+            var originals = doc.Marks.ToArray();
+            var copied = doc.AddCopies(originals, new Vector(40, 80), studio.Now);
+            var copiedSource = copied.Single(mark => mark.HasCustomAttachments);
+            Point localTip = stamp.Transform(arrowTip);
+            Check(copiedSource.CustomEnds[localTip].Target == copied.Single(mark => mark != copiedSource).AttachmentId &&
+                copiedSource.CustomEnds[localTip].Target != originals[1].AttachmentId,
+                "Duplicating attached custom shapes links the copies to each other");
+            doc.Undo(studio.Now);
+            Point lastTip = doc.Marks[0].ShapeAnchor(localTip);
+            doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { doc.Marks[1] });
+            Check(!doc.Marks.Single().HasCustomAttachments && doc.Marks[0].ShapeAnchor(localTip) == lastTip,
+                "Deleting the receiving stamp releases the arrow tip at its last position");
+            doc.Undo(studio.Now);
+            Check(doc.Marks.SequenceEqual(originals) && doc.Marks[0].HasCustomAttachments,
+                "Undoing the deletion restores the custom attachment");
+
+            doc.Clear();
+            doc.Add(left);
+            Point openLine = stamp.Transform(lineEnd);
+            var receiver = Draw(Tool.Rectangle, openLine + new Vector(-25, 60), openLine + new Vector(25, 110), 2);
+            doc.Add(receiver);
+            int boxX = (int)Math.Round(openLine.X), boxY = (int)Math.Round(openLine.Y + 85);
+            DragOnOverlay(hwnd, boxX, boxY, boxX + 2, boxY - 57);
+            Check(doc.Marks[0].CustomEnds[openLine].Target == doc.Marks[1].AttachmentId,
+                "An ordinary rectangle can attach to an open custom line end");
+            DragOnOverlay(hwnd, boxX, boxY - 60, boxX + 26, boxY - 15);
+            Point stretchedLine = doc.Marks[0].ShapeAnchor(openLine);
+            Check((stretchedLine - openLine - new Vector(26, 45)).Length < .01 &&
+                (stretchedLine - doc.Marks[1].ShapeAnchor(receiver.AttachmentAnchors[0])).Length < .01,
+                "An embedded line stretches to follow its attached rectangle");
 
             var box = Draw(Tool.Rectangle, new Point(400, 300), new Point(450, 350), 2);
             var marks = new System.Collections.Generic.List<Mark> { left, box };
             Vector nearCorner = new Point(403, 352) - stamp.Transform(corner);
             var guides = new System.Collections.Generic.List<ShapeAttachments.Anchor>();
-            Check(ShapeAttachments.SnapShapeMove(marks, left, nearCorner, studio.Now, guides) == nearCorner && guides.Count == 0,
+            CustomConnection? connection;
+            Check(ShapeAttachments.SnapShapeMove(marks, left, nearCorner, studio.Now, guides, out connection) == nearCorner &&
+                guides.Count == 0 && !connection.HasValue,
                 "Two nearby corners do not snap without an open line or arrow end");
         }
         private static void VerifyShapeSelection(Studio studio, IntPtr hwnd)
