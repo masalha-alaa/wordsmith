@@ -693,11 +693,15 @@ namespace Wordsmith
 
                 var pair = new StrokeCollection { pad.Strokes[0], pad.Strokes[1] };
                 var separate = CustomShape.Create(shape.Id, shape.Name, pair);
-                Check(separate.Anchors.Length == 6, "Two spaced strokes without a repeated gap keep their individual anchors");
+                var separateEnds = separate.OpenDrawing().SelectMany(stroke => stroke.StylusPoints.Select(point => point.ToPoint()));
+                Check(separate.Anchors.SequenceEqual(separateEnds), "Two spaced line strokes expose both endpoints of each stroke");
 
                 pad.Strokes.Clear(); pad.Strokes.Add(pair);
                 drawing.SelectTool(Tool.Arrow);
                 EditorDrag(editor, pad, new Point(170, 70), new Point(215, 105));
+                var standaloneArrow = CustomShape.Create(shape.Id, shape.Name, new StrokeCollection { pad.Strokes.Last() });
+                var arrowShaft = standaloneArrow.OpenDrawing()[0].StylusPoints.Take(2).Select(point => point.ToPoint());
+                Check(standaloneArrow.Anchors.SequenceEqual(arrowShaft), "A standalone custom arrow exposes just its tail and tip");
                 var pointed = CustomShape.Create(shape.Id, shape.Name, pad.Strokes);
                 Check(pointed.Anchors.Length == 2 && pointed.Anchors.Any(anchor => (anchor - new Point(215, 105)).Length < 1),
                     "A repeated gap leading into an arrow makes the tip the path's far anchor");
@@ -1452,12 +1456,12 @@ namespace Wordsmith
             EditorDrag(editor, pad, topMid + new Vector(3, 2), new Point(260, 89));
             var line = pad.Strokes.Last().StylusPoints;
             Check(line.Count == 2 && (line[0].ToPoint() - topMid).Length < .01, "Line starts exactly on a rectangle edge midpoint");
-            Point lineMid = line[0].ToPoint() + (line[1].ToPoint() - line[0].ToPoint()) / 2;
+            Point lineEnd = line[1].ToPoint();
             Click(FindButton(editor, "Arrow"));
-            EditorDrag(editor, pad, opposite + new Vector(3, 2), lineMid + new Vector(-2, 3));
+            EditorDrag(editor, pad, opposite + new Vector(3, 2), lineEnd + new Vector(-2, 3));
             var arrow = pad.Strokes.Last().StylusPoints;
-            Check(arrow.Count == 5 && (arrow[0].ToPoint() - opposite).Length < .01 && (arrow[1].ToPoint() - lineMid).Length < .01,
-                "Arrow tail and tip connect to a rectangle corner and a line midpoint");
+            Check(arrow.Count == 5 && (arrow[0].ToPoint() - opposite).Length < .01 && (arrow[1].ToPoint() - lineEnd).Length < .01,
+                "Arrow tail and tip connect to a rectangle corner and a line endpoint");
             Click(FindButton(editor, "Ellipse"));
             EditorDrag(editor, pad, new Point(60, 220), new Point(160, 300));
             var ellipse = pad.Strokes.Last().StylusPoints;

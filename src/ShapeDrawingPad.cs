@@ -142,7 +142,6 @@ namespace Wordsmith
             } else {
                 Point first = p[0].ToPoint(), last = p[kind == Tool.Arrow && p.Count >= 2 ? 1 : p.Count - 1].ToPoint();
                 yield return first; yield return last;
-                if (kind == Tool.Line || kind == Tool.Arrow) yield return first + (last - first) / 2;
             }
         }
         private void RebuildAnchors(Stroke exclude = null)
