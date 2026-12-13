@@ -16,12 +16,10 @@ namespace Wordsmith
     {
         private readonly Studio studio;
         private readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
-        private readonly StackPanel pinnedHeader = new StackPanel { Margin = DetailsLayout.PinnedHeaderMargin, Background = Brushes.Transparent };
-        private readonly StackPanel body = new StackPanel { Margin = DetailsLayout.BodyMargin };
+        private readonly Border pinnedHeader = new Border();
         private readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-#if STORE
-        private StackPanel storeUpdateControls;
-#endif
+        private readonly Dictionary<string, TabContent> tabContents = new Dictionary<string, TabContent>();
+        private string selectedPage;
         private Button recording;
         private string editingCommand;
         private TextBlock editFeedback;
@@ -31,6 +29,8 @@ namespace Wordsmith
         private Grid shortcutWidthSamples;
         private readonly HashSet<string> shortcutWidthLabels = new HashSet<string>();
         private readonly Dictionary<string, Button> shortcutButtons = new Dictionary<string, Button>();
+        private Binding[] shortcutBindings;
+        private readonly HashSet<string> shortcutDisabled = new HashSet<string>();
         private readonly DispatcherTimer shortcutTimer = new DispatcherTimer { Interval = Timing.ShortcutStatusInterval };
         private readonly DispatcherTimer shortcutHintDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds) };
         private readonly DispatcherTimer shortcutHintDuration = new DispatcherTimer();
@@ -60,6 +60,12 @@ namespace Wordsmith
             titlebar.Children.Add(Theme.Label(AppInfo.Name, AppFonts.WindowTitle, ThemeColors.Ink, true));
             titlebar.MouseLeftButtonDown += delegate { DragMove(); };
             DockPanel.SetDock(titlebar, Dock.Top); layout.Children.Add(titlebar);
+            foreach (string id in ToolPresets.DetailsTabs) {
+                string target = id;
+                var button = Theme.Button(Theme.Label(id, AppFonts.Tab, ThemeColors.Muted, true), id, Brushes.Transparent);
+                button.Padding = DetailsLayout.TabPadding; button.Margin = DetailsLayout.TabMargin;
+                button.Click += delegate { Select(target); }; tabs.Children.Add(button);
+            }
             tabs.Margin = DetailsLayout.TabStripMargin; DockPanel.SetDock(tabs, Dock.Top); layout.Children.Add(tabs);
             var rule = new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge };
             DockPanel.SetDock(rule, Dock.Top); layout.Children.Add(rule);
@@ -70,8 +76,7 @@ namespace Wordsmith
                 e.Handled = wheel.Handled;
             };
             scroll.Resources = Theme.ScrollResources();
-            scroll.Content = body; layout.Children.Add(scroll);
-            Grid.SetIsSharedSizeScope(body, true);
+            layout.Children.Add(scroll);
             PreviewKeyDown += ShortcutKeyDown;
             shortcutTimer.Tick += delegate { RefreshShortcutStatus(); };
             shortcutHintDelay.Tick += delegate { ShowShortcutHint(); };
@@ -98,109 +103,139 @@ namespace Wordsmith
             CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
-            bool showShortcuts = page == CommandIds.Shortcuts;
-            bool showTips = page == CommandIds.Tips;
-            bool showSearch = showShortcuts || showTips;
-            UseLayoutRounding = showSearch;
+            TabContent tab;
+            if (!tabContents.TryGetValue(page, out tab)) {
+                tab = new TabContent(page == CommandIds.Shortcuts || page == CommandIds.Tips);
+                switch (page) {
+                    case CommandIds.Settings: BuildSettings(tab.Body); break;
+                    case CommandIds.Shortcuts: BuildShortcuts(tab); break;
+                    case CommandIds.Tips: BuildTips(tab); break;
+                    default: BuildAbout(tab.Body); break;
+                }
+                tabContents.Add(page, tab);
+            }
+            selectedPage = page;
+            bool hasHeader = tab.Header != null;
+            UseLayoutRounding = hasHeader;
             // Keep the gutter reserved when filtered results fit and the scrollbar track hides.
-            scroll.VerticalScrollBarVisibility = showSearch ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto;
-            pinnedHeader.Visibility = showSearch ? Visibility.Visible : Visibility.Collapsed;
-            pinnedHeader.Children.Clear();
-            body.Margin = showSearch ? DetailsLayout.PinnedListMargin : DetailsLayout.BodyMargin;
-            shortcutButtons.Clear();
-            shortcutStatus = null;
-            shortcutSearch = null;
-            shortcutRows = null;
-            shortcutWidthSamples = null;
-            shortcutWidthLabels.Clear();
-            tabs.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
-            foreach (string id in ToolPresets.DetailsTabs) {
-                string target = id;
-                var b = Theme.Button(Theme.Label(id, AppFonts.Tab, id == page ? ThemeColors.Mint : ThemeColors.Muted, true),
-                    id, id == page ? ThemeColors.Active : Brushes.Transparent);
-                b.Padding = DetailsLayout.TabPadding; b.Margin = DetailsLayout.TabMargin;
-                b.Click += delegate { Select(target); }; tabs.Children.Add(b);
+            scroll.VerticalScrollBarVisibility = hasHeader ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto;
+            pinnedHeader.Visibility = hasHeader ? Visibility.Visible : Visibility.Collapsed;
+            pinnedHeader.Child = tab.Header;
+            scroll.Content = tab.Body;
+            foreach (Button button in tabs.Children) {
+                var label = (TextBlock)button.Content;
+                bool active = label.Text == page;
+                label.Foreground = active ? ThemeColors.Mint : ThemeColors.Muted;
+                button.Background = active ? ThemeColors.Active : Brushes.Transparent;
             }
-            if (page == CommandIds.Settings) {
-                body.Children.Add(Heading(UiText.Toolbar));
-                Toggle(UiText.LaunchOnStartup, HelpText.LaunchOnStartup, false, StartupRegistration.SetAsync, StartupRegistration.ReadAsync);
-                Toggle(UiText.Tooltips, HelpText.Tooltips, studio.Prefs.Tooltips, v => studio.Prefs.Tooltips = v);
-                Toggle(UiText.GlobalShortcuts, HelpText.GlobalShortcuts, studio.Prefs.Shortcuts,
-                    delegate(bool v) { studio.Prefs.Shortcuts = v; studio.RegisterKeys(); });
-                body.Children.Add(Heading(UiText.Screenshots));
-                Toggle(UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
-                body.Children.Add(Heading(UiText.Ink));
-                ClickShapeSizeSetting();
-                Paragraph(HelpText.RememberInkStyle);
-                Toggle(UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
-                    studio.Prefs.SnapShapeAttachments = v;
-                    studio.Overlay.RefreshMode();
+            scroll.ScrollToTop();
+            if (tab.Search != null && tab.Search.Text.Length != 0) tab.Search.Clear();
+            else if (page == CommandIds.Shortcuts) {
+                if (shortcutBindings == null || !shortcutBindings.SequenceEqual(studio.Bindings) ||
+                    !shortcutDisabled.SetEquals(studio.Prefs.DisabledShortcuts)) RefreshShortcutRows();
+                else RefreshShortcutStatus();
+            }
+        }
+        private sealed class TabContent
+        {
+            internal readonly StackPanel Body;
+            internal readonly StackPanel Header;
+            internal TextBox Search;
+
+            internal TabContent(bool searchable)
+            {
+                Body = new StackPanel { Margin = searchable ? DetailsLayout.PinnedListMargin : DetailsLayout.BodyMargin };
+                if (searchable)
+                    Header = new StackPanel { Margin = DetailsLayout.PinnedHeaderMargin, Background = Brushes.Transparent };
+            }
+        }
+        private void BuildSettings(StackPanel body)
+        {
+            body.Children.Add(Heading(UiText.Toolbar));
+            Toggle(body, UiText.LaunchOnStartup, HelpText.LaunchOnStartup, false, StartupRegistration.SetAsync, StartupRegistration.ReadAsync);
+            Toggle(body, UiText.Tooltips, HelpText.Tooltips, studio.Prefs.Tooltips, v => studio.Prefs.Tooltips = v);
+            Toggle(body, UiText.GlobalShortcuts, HelpText.GlobalShortcuts, studio.Prefs.Shortcuts,
+                delegate(bool v) { studio.Prefs.Shortcuts = v; studio.RegisterKeys(); });
+            body.Children.Add(Heading(UiText.Screenshots));
+            Toggle(body, UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
+            body.Children.Add(Heading(UiText.Ink));
+            ClickShapeSizeSetting(body);
+            Paragraph(body, HelpText.RememberInkStyle);
+            Toggle(body, UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
+                studio.Prefs.SnapShapeAttachments = v;
+                studio.Overlay.RefreshMode();
+            });
+            Toggle(body, UiText.RestartNumberStepsAtZero, HelpText.RestartNumberStepsAtZero,
+                studio.Prefs.RestartNumberStepsAtZero, delegate(bool restartAtZero) {
+                    studio.Prefs.RestartNumberStepsAtZero = restartAtZero;
+                    studio.Rail.HideFlyout();
                 });
-                Toggle(UiText.RestartNumberStepsAtZero, HelpText.RestartNumberStepsAtZero,
-                    studio.Prefs.RestartNumberStepsAtZero, delegate(bool restartAtZero) {
-                        studio.Prefs.RestartNumberStepsAtZero = restartAtZero;
-                        studio.Rail.HideFlyout();
-                    });
-            } else if (showShortcuts) {
-                var reset = ShortcutIcon(IconPaths.Reset, UiText.ResetShortcuts);
-                reset.Click += delegate {
-                    StopRecording();
-                    studio.ResetShortcuts();
-                    RefreshShortcutRows();
-                };
-                pinnedHeader.Children.Add(Heading(UiText.KeyboardShortcuts, reset));
-                shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
-                shortcutStatus.TextWrapping = TextWrapping.Wrap;
-                pinnedHeader.Children.Add(shortcutStatus);
-                shortcutSearch = AddSearch("ShortcutSearch", UiText.SearchShortcuts, UiText.ClearShortcutSearch, _ => RefreshShortcutRows());
-                shortcutRows = new StackPanel();
-                shortcutWidthSamples = new Grid { Visibility = Visibility.Hidden,
-                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-                shortcutWidthSamples.ColumnDefinitions.Add(ShortcutKeyColumn());
-                var results = new Grid();
-                results.Children.Add(shortcutWidthSamples);
-                results.Children.Add(shortcutRows);
-                body.Children.Add(results);
-                ReserveShortcutWidth(UiText.AssignShortcut);
-                ReserveShortcutWidth(UiText.PressShortcut);
-                foreach (var binding in Shortcuts.All.Concat(studio.Bindings)) ReserveShortcutWidth(binding.Gesture);
+        }
+        private void BuildShortcuts(TabContent tab)
+        {
+            var reset = ShortcutIcon(IconPaths.Reset, UiText.ResetShortcuts);
+            reset.Click += delegate {
+                StopRecording();
+                studio.ResetShortcuts();
                 RefreshShortcutRows();
-            } else if (showTips) {
-                Tip("Temporary selection", "Hold ", new KeyCap(ShortcutText.Control),
-                    new Run(" while using a drawing tool or a shape tool to select ink temporarily. Release "), new KeyCap(ShortcutText.Control),
-                    new Run(" to resume drawing."));
-                Tip("Select all shapes", "With Select shapes active, press ", new KeyCap(InternalShortcuts.SelectAll.Gesture),
-                    new Run(" to select all drawings on the canvas."));
-                Tip("Shape alignment", "Hold ", new KeyCap(ShortcutText.Alt),
-                    new Run(" while dragging selected shapes to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
-                Tip("Proportional scaling", "Hold ", new KeyCap(ShortcutText.Shift),
-                    new Run(" while placing a shape to apply proportional scaling and snap lines and arrows in " +
-                        ShapeSettings.AngleStepDegrees + "\u00B0 steps."));
-                Tip("Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
-                Tip("Selection context menu", "Right-click inside a selection for more editing tools.");
-                Tip("Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
-                    new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
-                    new KeyCap("Esc"), new Run(" to cancel."));
-                Tip("Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
-                    new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
-                    new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
-                Tip("Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
-                Tip("Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
-                Tip("Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
-                Tip("Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
-                    ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
-                AddTipSearch();
-            } else {
-                var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
-                    HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
-                body.Children.Add(mark); body.Children.Add(Heading(AppInfo.Name));
-                Paragraph(AppInfo.DisplayVersion);
+            };
+            tab.Header.Children.Add(Heading(UiText.KeyboardShortcuts, reset));
+            shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
+            shortcutStatus.TextWrapping = TextWrapping.Wrap;
+            tab.Header.Children.Add(shortcutStatus);
+            tab.Search = shortcutSearch = AddSearch(tab.Header, "ShortcutSearch",
+                UiText.SearchShortcuts, UiText.ClearShortcutSearch, _ => RefreshShortcutRows());
+            shortcutRows = new StackPanel();
+            shortcutWidthSamples = new Grid { Visibility = Visibility.Hidden,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            shortcutWidthSamples.ColumnDefinitions.Add(ShortcutKeyColumn());
+            var results = new Grid();
+            results.Children.Add(shortcutWidthSamples);
+            results.Children.Add(shortcutRows);
+            tab.Body.Children.Add(results);
+            Grid.SetIsSharedSizeScope(tab.Body, true);
+            ReserveShortcutWidth(UiText.AssignShortcut);
+            ReserveShortcutWidth(UiText.PressShortcut);
+            foreach (var binding in Shortcuts.All) ReserveShortcutWidth(binding.Gesture);
+        }
+        private void BuildTips(TabContent tab)
+        {
+            var body = tab.Body;
+            Tip(body, "Temporary selection", "Hold ", new KeyCap(ShortcutText.Control),
+                new Run(" while using a drawing tool or a shape tool to select ink temporarily. Release "), new KeyCap(ShortcutText.Control),
+                new Run(" to resume drawing."));
+            Tip(body, "Select all shapes", "With Select shapes active, press ", new KeyCap(InternalShortcuts.SelectAll.Gesture),
+                new Run(" to select all drawings on the canvas."));
+            Tip(body, "Shape alignment", "Hold ", new KeyCap(ShortcutText.Alt),
+                new Run(" while dragging selected shapes to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
+            Tip(body, "Proportional scaling", "Hold ", new KeyCap(ShortcutText.Shift),
+                new Run(" while placing a shape to apply proportional scaling and snap lines and arrows in " +
+                    ShapeSettings.AngleStepDegrees + "\u00B0 steps."));
+            Tip(body, "Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
+            Tip(body, "Selection context menu", "Right-click inside a selection for more editing tools.");
+            Tip(body, "Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
+                new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
+                new KeyCap("Esc"), new Run(" to cancel."));
+            Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
+                new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
+                new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
+            Tip(body, "Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
+            Tip(body, "Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
+            Tip(body, "Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
+            Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
+                ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
+            tab.Search = AddTipSearch(tab);
+        }
+        private void BuildAbout(StackPanel body)
+        {
+            var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
+            body.Children.Add(mark); body.Children.Add(Heading(AppInfo.Name));
+            Paragraph(body, AppInfo.DisplayVersion);
 #if STORE
-                if (storeUpdateControls == null) storeUpdateControls = CreateStoreUpdateControls();
-                body.Children.Add(storeUpdateControls);
+            body.Children.Add(CreateStoreUpdateControls());
 #endif
-                Paragraph(HelpText.About);
-            }
+            Paragraph(body, HelpText.About);
         }
 #if STORE
         private StackPanel CreateStoreUpdateControls()
@@ -247,16 +282,16 @@ namespace Wordsmith
             return button;
         }
 #endif
-        private void AddTipSearch()
+        private TextBox AddTipSearch(TabContent tab)
         {
-            var tips = body.Children.OfType<StackPanel>().Select(row => {
+            var tips = tab.Body.Children.OfType<StackPanel>().Select(row => {
                 var title = (TextBlock)row.Children[0];
                 return new { Row = row, Title = title, Name = title.Text };
             }).ToArray();
             var noMatches = Theme.Label(UiText.NoMatchingTips, AppFonts.Body, ThemeColors.Muted);
             noMatches.Visibility = Visibility.Collapsed;
-            body.Children.Add(noMatches);
-            AddSearch("TipSearch", UiText.SearchTips, UiText.ClearTipSearch, query => {
+            tab.Body.Children.Add(noMatches);
+            return AddSearch(tab.Header, "TipSearch", UiText.SearchTips, UiText.ClearTipSearch, query => {
                 bool found = false;
                 foreach (var tip in tips) {
                     bool matches = tip.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -269,7 +304,7 @@ namespace Wordsmith
                 scroll.ScrollToTop();
             });
         }
-        private TextBox AddSearch(string name, string prompt, string clearName, Action<string> filter)
+        private TextBox AddSearch(StackPanel header, string name, string prompt, string clearName, Action<string> filter)
         {
             var clear = ShortcutIcon(CommandIds.Close, clearName);
             clear.HorizontalAlignment = HorizontalAlignment.Right;
@@ -292,7 +327,7 @@ namespace Wordsmith
             field.Children.Add(search);
             field.Children.Add(placeholder);
             field.Children.Add(clear);
-            pinnedHeader.Children.Add(field);
+            header.Children.Add(field);
             clear.Click += delegate {
                 search.Focus();
                 search.Clear();
@@ -322,6 +357,12 @@ namespace Wordsmith
             CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
+            if (shortcutBindings == null || !shortcutBindings.SequenceEqual(studio.Bindings)) {
+                shortcutBindings = (Binding[])studio.Bindings.Clone();
+                foreach (var binding in shortcutBindings) ReserveShortcutWidth(binding.Gesture);
+            }
+            shortcutDisabled.Clear();
+            shortcutDisabled.UnionWith(studio.Prefs.DisabledShortcuts);
             shortcutButtons.Clear();
             shortcutRows.Children.Clear();
             string query = shortcutSearch.Text.Trim();
@@ -435,7 +476,7 @@ namespace Wordsmith
         }
         private void RefreshShortcutStatus()
         {
-            if (recording != null || shortcutButtons.Count == 0) return;
+            if (selectedPage != CommandIds.Shortcuts || recording != null || shortcutButtons.Count == 0) return;
             studio.RegisterKeys();
             foreach (var binding in studio.Bindings) {
                 Button button;
@@ -541,9 +582,7 @@ namespace Wordsmith
         }
         internal void RefreshShapeShortcuts()
         {
-            if (shortcutSearch == null) return;
-            foreach (var binding in studio.Bindings.Skip(Shortcuts.All.Length)) ReserveShortcutWidth(binding.Gesture);
-            RefreshShortcutRows();
+            if (selectedPage == CommandIds.Shortcuts) RefreshShortcutRows();
         }
         private static DockPanel Heading(string text, Button action = null)
         {
@@ -552,12 +591,12 @@ namespace Wordsmith
             row.Children.Add(Theme.Label(text, AppFonts.SectionHeading, ThemeColors.Ink, true));
             return row;
         }
-        private void Paragraph(string text)
+        private static void Paragraph(StackPanel body, string text)
         {
             var p = Theme.Label(text, AppFonts.Body, ThemeColors.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = AppFonts.BodyLineHeight;
             p.Margin = DetailsLayout.ParagraphMargin; body.Children.Add(p);
         }
-        private void Tip(string name, string description, params Inline[] continuation)
+        private static void Tip(StackPanel body, string name, string description, params Inline[] continuation)
         {
             var labels = LabeledDescription(name, description);
             if (continuation.Length != 0) {
@@ -592,15 +631,15 @@ namespace Wordsmith
             labels.Children.Add(desc);
             return labels;
         }
-        private void Toggle(string name, string description, bool value, Action<bool> update)
+        private void Toggle(StackPanel body, string name, string description, bool value, Action<bool> update)
         {
-            Toggle(name, description, value, v => {
+            Toggle(body, name, description, value, v => {
                 update(v);
                 studio.SavePreferences();
                 return Task.FromResult(v);
             });
         }
-        private void Toggle(string name, string description, bool value, Func<bool, Task<bool>> update, Func<Task<bool>> read = null)
+        private void Toggle(StackPanel body, string name, string description, bool value, Func<bool, Task<bool>> update, Func<Task<bool>> read = null)
         {
             var row = new DockPanel { Margin = DetailsLayout.ToggleRowMargin };
             var thumb = new Border { Width = DetailsLayout.ThumbSize, Height = DetailsLayout.ThumbSize,
@@ -625,7 +664,9 @@ namespace Wordsmith
             refresh();
             if (read != null) {
                 button.IsEnabled = false;
-                button.Loaded += async delegate {
+                RoutedEventHandler initialize = null;
+                initialize = async delegate {
+                    button.Loaded -= initialize;
                     try {
                         value = await read();
                         refresh();
@@ -636,6 +677,7 @@ namespace Wordsmith
                         descriptionLabel.Text = HelpText.StartupUnavailable;
                     }
                 };
+                button.Loaded += initialize;
             }
             button.Click += async delegate {
                 button.IsEnabled = false;
@@ -652,7 +694,7 @@ namespace Wordsmith
             DockPanel.SetDock(button, Dock.Right); row.Children.Add(button);
             row.Children.Add(labels); body.Children.Add(row);
         }
-        private void ClickShapeSizeSetting()
+        private void ClickShapeSizeSetting(StackPanel body)
         {
             var row = new DockPanel();
             var units = Theme.Label(UiText.PixelSuffix, AppFonts.SettingLabel, ThemeColors.Muted);
@@ -700,7 +742,7 @@ namespace Wordsmith
             DockPanel.SetDock(border, Dock.Right); row.Children.Add(border);
             row.Children.Add(Theme.Label(UiText.ClickShapeSize, AppFonts.SettingLabel, ThemeColors.Ink, true));
             body.Children.Add(row);
-            Paragraph(string.Format(HelpText.ClickShapeSize, InkSettings.MinimumClickShapeSize, InkSettings.MaximumClickShapeSize));
+            Paragraph(body, string.Format(HelpText.ClickShapeSize, InkSettings.MinimumClickShapeSize, InkSettings.MaximumClickShapeSize));
         }
     }
 }

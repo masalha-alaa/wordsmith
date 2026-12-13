@@ -397,8 +397,10 @@ namespace Wordsmith
             VerifyHiddenShortcuts(studio, dialog);
             VerifyInternalShortcutWarnings(studio, dialog);
             VerifyShortcutColumnStability(studio, dialog);
-            dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
+            Click(FindButton(dialog, CommandIds.About));
+            Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
             Check(LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch") == null, "Leaving Shortcuts removes the pinned header");
+            VerifyDetailsTabReuse(studio, dialog, viewer);
             dialog.Close();
             VerifyCustomShapes(studio);
             var tray = studio.TrayIcon;
@@ -409,6 +411,43 @@ namespace Wordsmith
             trayActions[0].PerformClick(); Pump();
             Check(!tray.Visible && !studio.Rail.IsVisible && !studio.Overlay.IsVisible, "Tray Exit removes the icon and closes Wordsmith");
             GC.KeepAlive(app);
+        }
+        private static void VerifyDetailsTabReuse(Studio studio, Details dialog, ScrollViewer viewer)
+        {
+            var bodies = ToolPresets.DetailsTabs.Select(tab => {
+                Click(FindButton(dialog, tab));
+                return viewer.Content;
+            }).ToArray();
+            for (int i = 0; i < ToolPresets.DetailsTabs.Length; i++) {
+                string tab = ToolPresets.DetailsTabs[i];
+                var tabButton = FindButton(dialog, tab);
+                Click(tabButton);
+                Check(ReferenceEquals(viewer.Content, bodies[i]) && tabButton.Background == ThemeColors.Active,
+                    tab + " reuses its content and shows its selected state");
+            }
+
+            Click(FindButton(dialog, CommandIds.Shortcuts));
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
+            var pen = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen);
+            viewer.ScrollToBottom(); Pump();
+            Check(viewer.VerticalOffset > 0, "The shortcut list scrolls before switching tabs");
+            Click(FindButton(dialog, CommandIds.About));
+            Click(FindButton(dialog, CommandIds.Shortcuts));
+            Check(ReferenceEquals(pen, FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen)) &&
+                viewer.VerticalOffset == 0, "Returning to Shortcuts reuses its rows and resets the scroll position");
+
+            search.Text = "Pen";
+            Click(FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen));
+            Check(FindText(dialog, UiText.PressShortcut), "Opening the shortcut editor starts recording");
+            Click(FindButton(dialog, CommandIds.Settings));
+            Check(studio.ChangeShortcut(CommandIds.Pen, Key.F18, ModifierKeys.None) == null,
+                "Wordsmith can change a binding while Shortcuts is hidden");
+            Click(FindButton(dialog, CommandIds.Shortcuts));
+            pen = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen);
+            Check(ReferenceEquals(search, LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch")) &&
+                search.Text.Length == 0 && FindText(pen, "F18") && FindText(dialog, UiText.EditShortcuts),
+                "Returning to Shortcuts clears search and recording and shows the new binding");
+            Click(FindButton(dialog, UiText.ResetShortcuts));
         }
         private static void VerifyTips(Studio studio)
         {
