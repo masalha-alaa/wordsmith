@@ -52,7 +52,7 @@ namespace Wordsmith
             Tip(grip, AppInfo.Name, UiText.DragToolbar);
             grip.MouseLeftButtonDown += delegate { HideFlyout(); DragMove(); KeepOnScreen(); };
             var gripMenu = Theme.ContextMenu();
-            var hide = new MenuItem { Header = "Hide toolbar" };
+            var hide = new MenuItem { Header = UiText.HideToolbar };
             hide.Click += delegate { studio.HideToTray(); };
             gripMenu.Items.Add(hide);
             gripMenu.Opened += delegate { CloseHoverHint(); HideFlyout(); };

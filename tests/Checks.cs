@@ -424,8 +424,12 @@ namespace Wordsmith
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
-                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management" }),
+                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management",
+                "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
+            Check(((TextBlock)tips.Last().Children[1]).Text ==
+                "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
+                "Tips explains how to hide the toolbar and restore it from the tray");
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
@@ -435,7 +439,35 @@ namespace Wordsmith
                 "The select-all tip exposes its keycap text to assistive technology");
             Save(Render((FrameworkElement)dialog.Content), "tips-check.png");
 
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "TipSearch");
+            var clearSearch = FindButton(dialog, UiText.ClearTipSearch);
+            Check(AutomationProperties.GetName(search) == UiText.SearchTips && !clearSearch.IsVisible,
+                "Tips search has an accessible name and hides its clear button when empty");
+            var searchPosition = search.PointToScreen(new Point());
+            search.RaiseEvent(new MouseWheelEventArgs(WpfMouse.PrimaryDevice, 0, -120) { RoutedEvent = WpfMouse.MouseWheelEvent });
+            Pump();
+            Check(viewer.VerticalOffset > 0 && search.PointToScreen(new Point()) == searchPosition,
+                "The wheel scrolls the tips without moving the search field");
+            search.Text = " TRAY ";
+            Pump();
+            Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips.Last() }) && viewer.VerticalOffset == 0 &&
+                search.PointToScreen(new Point()) == searchPosition,
+                "Tips search trims and ignores case, filters the titles, and keeps its position");
+            var hideTitle = (TextBlock)tips.Last().Children[0];
+            Check(hideTitle.Inlines.OfType<Run>().Any(run => run.Text == "tray" && run.Background == ThemeColors.Active),
+                "Tips search highlights the matching part of the title");
+            search.Text = "no such tip";
+            Pump();
+            Check(tips.All(row => !row.IsVisible) &&
+                ((StackPanel)viewer.Content).Children.OfType<TextBlock>().Single().IsVisible,
+                "Tips search shows an empty state when no titles match");
+            Click(clearSearch);
+            Check(search.Text.Length == 0 && search.IsKeyboardFocused && !clearSearch.IsVisible &&
+                tips.All(row => row.IsVisible) && hideTitle.Inlines.OfType<Run>().All(run => run.Background != ThemeColors.Active),
+                "Clearing Tips search restores the full list and returns focus without highlights");
+
             Click(FindButton(dialog, CommandIds.Settings));
+            Check(LogicalTreeHelper.FindLogicalNode(dialog, "TipSearch") == null, "Leaving Tips removes the search field");
             Check(FindText(dialog, HelpText.RememberInkStyle) && !FindText(dialog, "Mouse-wheel sizing"),
                 "Settings keeps the ink preference note and leaves wheel sizing to Tips");
             Click(FindButton(dialog, CommandIds.Tips));

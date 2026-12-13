@@ -230,8 +230,8 @@ namespace Wordsmith
         internal const double Height = 482;
         internal const double ScrollBarWidth = 12;
         internal static readonly Thickness BodyMargin = new Thickness(19, 17, 19, 18);
-        internal static readonly Thickness ShortcutHeaderMargin = new Thickness(BodyMargin.Left, BodyMargin.Top, BodyMargin.Right + ScrollBarWidth, 0);
-        internal static readonly Thickness ShortcutListMargin = new Thickness(BodyMargin.Left, 0, BodyMargin.Right, BodyMargin.Bottom);
+        internal static readonly Thickness PinnedHeaderMargin = new Thickness(BodyMargin.Left, BodyMargin.Top, BodyMargin.Right + ScrollBarWidth, 0);
+        internal static readonly Thickness PinnedListMargin = new Thickness(BodyMargin.Left, 0, BodyMargin.Right, BodyMargin.Bottom);
         internal const double CornerRadius = 12;
         internal const double TitleBarHeight = 54;
         internal static readonly Thickness TitleBarMargin = new Thickness(14, 0, 9, 0);
@@ -245,7 +245,7 @@ namespace Wordsmith
         internal static readonly Thickness TabPadding = new Thickness(10, 5, 10, 6);
         internal static readonly Thickness TabMargin = new Thickness(0, 0, 3, 0);
         internal static readonly Thickness ShortcutRowMargin = new Thickness(0, 3, 0, 3);
-        internal static readonly Thickness ShortcutSearchMargin = new Thickness(0, 8, 0, 8);
+        internal static readonly Thickness SearchMargin = new Thickness(0, 8, 0, 8);
         internal const double AboutLogoSize = 70;
         internal static readonly Thickness AboutLogoMargin = new Thickness(0, 4, 0, 10);
         internal static readonly Thickness HeadingMargin = new Thickness(0, 4, 0, 8);
@@ -436,6 +436,7 @@ namespace Wordsmith
         internal const string SecondsSuffix = " s";
         internal const string Off = "Off";
         internal const string DragToolbar = "Drag to move the toolbar";
+        internal const string HideToolbar = "Hide toolbar";
         internal const string QuickColorPrefix = "Quick color ";
         internal const string CloseWindow = "Close window";
 #if STORE
@@ -503,6 +504,9 @@ namespace Wordsmith
         internal const string SearchShortcuts = "Search shortcuts";
         internal const string ClearShortcutSearch = "Clear shortcut search";
         internal const string NoMatchingShortcuts = "No matching shortcuts.";
+        internal const string SearchTips = "Search tips";
+        internal const string ClearTipSearch = "Clear tip search";
+        internal const string NoMatchingTips = "No matching tips.";
         internal const string CustomShapes = "Custom shapes";
         internal const string OnSuffix = " on";
         internal const string OffSuffix = " off";
