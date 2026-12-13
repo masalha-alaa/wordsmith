@@ -166,6 +166,8 @@ namespace Wordsmith
         internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(350);
         internal const int TooltipDelayMilliseconds = 600;
         internal static readonly TimeSpan AnimationInterval = TimeSpan.FromMilliseconds(30);
+        internal const double ColorPreviewInterval = 1.0 / 30;
+        internal const double ColorPreviewSlowFrame = .04;
         internal const int CaptureDelayMilliseconds = 90;
     }
 

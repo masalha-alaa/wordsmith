@@ -393,6 +393,11 @@ namespace Wordsmith
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
             Check(LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch") == null, "Leaving Shortcuts removes the pinned header");
             dialog.Close();
+            var previousTool = studio.Tool;
+            VerifyColorPreviewPacing();
+            VerifyFillColorPreview(studio, hwnd);
+            VerifyCustomColorPreview(studio, hwnd);
+            studio.Run(previousTool.ToString());
             VerifyCustomShapes(studio);
             var tray = studio.TrayIcon;
             var trayActions = tray.ContextMenu.MenuItems;
@@ -1405,6 +1410,30 @@ namespace Wordsmith
             studio.Document.Clear();
             studio.Run("Line");
         }
+        private static void VerifyColorPreviewPacing()
+        {
+            var preview = new InkColorPreview(null);
+            preview.Request(Colors.Blue);
+            preview.Request(Colors.Green);
+            Check(preview.Advance(TimeSpan.Zero, 0) && preview.DisplayedColor == Colors.Green,
+                "Color preview coalesces input to the latest color");
+            preview.Request(Colors.Red);
+            Check(!preview.Advance(TimeSpan.Zero, .01) &&
+                !preview.Advance(TimeSpan.FromMilliseconds(16), .016) &&
+                !preview.Advance(TimeSpan.FromMilliseconds(32), .032) && preview.DisplayedColor == Colors.Green &&
+                preview.Advance(TimeSpan.FromMilliseconds(48), .048) && preview.DisplayedColor == Colors.Red,
+                "Color preview publishes at most once per frame and no more than 30 times per second");
+            preview.Request(Colors.Pink);
+            Check(preview.Advance(TimeSpan.FromMilliseconds(96), .096) && preview.DisplayedColor == Colors.Pink,
+                "One slow frame allows color preview to continue");
+            preview.Request(Colors.Orange);
+            Check(preview.Advance(TimeSpan.FromMilliseconds(144), .144) && !preview.DisplayedColor.HasValue,
+                "Two slow frames clear the canvas preview");
+            preview.Request(Colors.Purple);
+            Check(!preview.NeedsFrames && !preview.Advance(TimeSpan.FromMilliseconds(160), .16),
+                "The slow-frame fallback lasts for the rest of that picker session");
+        }
+
         private static void VerifyShapeFill(Studio studio, IntPtr hwnd)
         {
             const string fillAction = "Fill\u2026";
@@ -1501,6 +1530,43 @@ namespace Wordsmith
             studio.SetColor(ink);
 
             VerifyCustomShapeFill(studio, hwnd);
+        }
+        private static void VerifyFillColorPreview(Studio studio, IntPtr hwnd)
+        {
+            var originalInk = studio.InkColor;
+            studio.Run(CommandIds.Clear);
+            studio.Run(CommandIds.Select);
+            var center = new Point(75, 75);
+            var outline = Draw(Tool.Rectangle, new Point(50, 50), new Point(100, 100), 3);
+            studio.Document.Add(outline);
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var menu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            var previewFill = Theme.ColorOf("#8029BF69");
+            Exception failure = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                try {
+                    var root = (Border)picker.Content;
+                    ((TextBox)root.FindName("Hex")).Text = "#29BF6980";
+                    WaitForUi(TimeSpan.FromMilliseconds(100));
+                    var drawings = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>();
+                    Check(drawings.Any(drawing => BrushColor(drawing.Brush) == previewFill &&
+                        drawing.Geometry.FillContains(center)) &&
+                        drawings.Any(drawing => drawing.Pen != null && BrushColor(drawing.Pen.Brush) == Colors.Red) &&
+                        studio.Document.Marks.Single() == outline && studio.InkColor == originalInk,
+                        "Fill previews the translucent interior and preserves the outline and document until Apply");
+                    var desktop = Forms.SystemInformation.VirtualScreen;
+                    var capture = studio.Compose(null, new Drawing.Rectangle(desktop.Left, desktop.Top, 120, 120), false);
+                    Check(Pixel(capture, (int)center.X, (int)center.Y)[3] == 0,
+                        "Screenshot rendering excludes the pending fill");
+                    Click(FindButton(picker, "Cancel"));
+                } catch (Exception e) { failure = e; picker.Close(); }
+            }), DispatcherPriority.ApplicationIdle);
+            Choose(menu, "Fill\u2026");
+            if (failure != null) throw new InvalidOperationException("Fill color preview check failed", failure);
+            Check(studio.Document.Marks.Single() == outline && !VisualTreeHelper.GetDrawing(surface).Children
+                .OfType<GeometryDrawing>().Any(drawing => BrushColor(drawing.Brush) == previewFill),
+                "Cancel removes the temporary fill from the canvas");
         }
         private static void VerifyCustomShapeFill(Studio studio, IntPtr hwnd)
         {
@@ -2249,6 +2315,62 @@ namespace Wordsmith
             doc.Clear();
             studio.SetColor(originalColor);
         }
+        private static void VerifyCustomColorPreview(Studio studio, IntPtr hwnd)
+        {
+            string originalColor = studio.Prefs.Color;
+            var originalInk = studio.InkColor;
+            studio.Run(CommandIds.Clear);
+            studio.Run(CommandIds.Select);
+            var doc = studio.Document;
+            var rectangle = Draw(Tool.Rectangle, new Point(20,20), new Point(50,50), 2).WithColor(Colors.Gold);
+            var ellipse = Draw(Tool.Ellipse, new Point(60,20), new Point(90,50), 2).WithColor(Colors.Gold);
+            ellipse.UseShapeFill(true);
+            var line = Draw(Tool.Line, new Point(120,20), new Point(150,50), 2);
+            doc.Add(rectangle); doc.Add(ellipse); doc.Add(line);
+
+            DragOnOverlay(hwnd, 100,85, 10,10);
+            var beforeCustom = doc.Marks.ToArray();
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            var previewColor = Theme.ColorOf("#805876C9");
+            foreach (bool cancel in new[] { true, false }) {
+                Click(FindButton(studio.Rail, UiText.InkColors));
+                Exception failure = null;
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    try {
+                        var root = (Border)picker.Content;
+                        var hex = (TextBox)root.FindName("Hex");
+                        hex.Text = "#5876C980";
+                        WaitForUi(TimeSpan.FromMilliseconds(100));
+                        var drawings = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>().ToArray();
+                        Check(drawings.Count(drawing => drawing.Pen != null && BrushColor(drawing.Pen.Brush) == previewColor) == 2 &&
+                            drawings.Any(drawing => BrushColor(drawing.Brush) == previewColor) &&
+                            drawings.Any(drawing => drawing.Pen != null && BrushColor(drawing.Pen.Brush) == Colors.Red) &&
+                            doc.Marks.SequenceEqual(beforeCustom) && studio.InkColor == originalInk,
+                            "Custom color previews all selected outlines and existing fills, leaving the document and ink color intact");
+                        if (!cancel) hex.Text = "#445566A0";
+                        Click(FindButton(picker, cancel ? "Cancel" : "Apply"));
+                    } catch (Exception e) { failure = e; picker.Close(); }
+                }), DispatcherPriority.ApplicationIdle);
+                Click(PopupButton(UiText.CustomColor));
+                if (failure != null) throw new InvalidOperationException("Selected custom color picker check failed", failure);
+                if (cancel) {
+                    Check(doc.Marks.SequenceEqual(beforeCustom) && studio.InkColor == originalInk &&
+                        VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                            .Count(drawing => drawing.Pen != null && BrushColor(drawing.Pen.Brush) == Colors.Gold) == 2,
+                        "Cancel restores the canvas and leaves the selected marks and current ink color intact");
+                }
+            }
+            var appliedColor = Theme.ColorOf("#A0445566");
+            Check(doc.Marks[0].Color == appliedColor && !doc.Marks[0].FillColor.HasValue &&
+                doc.Marks[1].Color == appliedColor && doc.Marks[1].FillColor == appliedColor && doc.Marks[2] == line,
+                "Apply commits the latest picker color without waiting for another preview frame");
+            studio.Run(CommandIds.Undo);
+            Check(doc.Marks.SequenceEqual(beforeCustom), "One Undo restores the full selection before the color preview");
+
+            doc.Clear();
+            studio.SetColor(originalColor);
+        }
         private static void VerifySelectionMenuDpi(Studio studio, IntPtr hwnd)
         {
             var surface = ((Canvas)studio.Overlay.Content).Children[0];
@@ -2780,6 +2902,7 @@ namespace Wordsmith
         private static void VerifyCustomColor(Studio studio, bool cancel)
         {
             if (cancel) studio.SetColor("#7382AD");
+            var originalInk = studio.InkColor;
             Click(FindButton(studio.Rail, "Ink colors"));
             var customColor = PopupButton("Custom color\u2026");
             Check(customColor != null && ((TextBlock)customColor.Content).Text == "Custom color\u2026",
@@ -2810,7 +2933,12 @@ namespace Wordsmith
                         ((TextBox)root.FindName("Blue")).Text = "51";
                         Check(hex.Text == "#11223380" && apply.IsEnabled, "RGB edits update the preview and preserve the final alpha digits");
                     }
-                    Pump();
+                    WaitForUi(TimeSpan.FromMilliseconds(100));
+                    var paletteButton = FindButton(studio.Rail, UiText.InkColors);
+                    var swatch = ((Grid)paletteButton.Content).Children.OfType<Border>().Single();
+                    Check(BrushColor(swatch.Background) == originalInk && studio.InkColor == originalInk &&
+                        BrushColor(((Border)root.FindName("Preview")).Background) == picker.SelectedColor,
+                        "With no selection, only the picker swatch previews the custom color");
                     if (!cancel) Save(Render(root), "color-picker-check.png");
                     exercised = true;
                     Click(cancel ? FindButton(picker,"Cancel") : apply);
@@ -3248,6 +3376,11 @@ namespace Wordsmith
         private static Mark Draw(Tool tool, Point from, Point to, int width)
         {
             var mark = new Mark { Tool = tool, Color = Colors.Red, Width = width }; mark.Move(from); mark.Move(to); return mark;
+        }
+        private static Color? BrushColor(Brush brush)
+        {
+            var solid = brush as SolidColorBrush;
+            return solid == null ? (Color?)null : solid.Color;
         }
         private static void Pump()
         {

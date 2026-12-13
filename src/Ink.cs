@@ -665,10 +665,10 @@ namespace Wordsmith
                 Marks[i] = mark.WithConnectorEndpoints(mark.Endpoint(0), mark.Endpoint(1), start, end);
             }
         }
-        public void Draw(DrawingContext dc, double now, Mark hidden = null)
+        public void Draw(DrawingContext dc, double now, Mark hidden = null, InkColorPreview colors = null)
         {
             foreach (var mark in Marks)
-                if (mark != hidden) mark.Draw(dc, now);
+                if (mark != hidden) (colors == null ? mark : colors.ForDrawing(mark)).Draw(dc, now);
         }
     }
 }

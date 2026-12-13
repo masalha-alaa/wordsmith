@@ -19,6 +19,7 @@ namespace Wordsmith
         private byte alpha;
         private bool updating;
         internal Color SelectedColor { get; private set; }
+        internal event Action<Color> ColorPicked;
 
         internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null)
         {
@@ -161,6 +162,7 @@ namespace Wordsmith
             alphaValue.Text = Math.Round(alpha * (100.0 / byte.MaxValue)) + "%";
             if (swatches != null) swatches.Highlight(opaque);
             PositionMarkers();
+            if (ColorPicked != null) ColorPicked(color);
         }
         private void PositionMarkers()
         {

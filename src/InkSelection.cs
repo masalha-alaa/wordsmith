@@ -278,9 +278,10 @@ namespace Wordsmith
             }
             CancelGesture();
         }
-        internal void Draw(DrawingContext dc, double now)
+        internal void Draw(DrawingContext dc, double now, InkColorPreview colors = null)
         {
-            if (preview == null && adjustments == null) document.Draw(dc, now);
+            if (preview == null && adjustments == null && (colors == null || colors.FillOnly))
+                document.Draw(dc, now, colors: colors);
             else {
                 var transform = preview == null ? null : new MatrixTransform(frame.TransformTo(preview));
                 foreach (var mark in document.Marks) {
@@ -289,9 +290,10 @@ namespace Wordsmith
                         adjusted.Draw(dc, now);
                         continue;
                     }
-                    bool moving = transform != null && selected.Contains(mark);
+                    bool isSelected = (transform != null || colors != null) && selected.Contains(mark);
+                    bool moving = transform != null && isSelected;
                     if (moving) dc.PushTransform(transform);
-                    mark.Draw(dc, now);
+                    (colors == null ? mark : colors.ForDrawing(mark, isSelected)).Draw(dc, now);
                     if (moving) dc.Pop();
                 }
             }

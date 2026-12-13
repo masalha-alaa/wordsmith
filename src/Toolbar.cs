@@ -344,7 +344,7 @@ namespace Wordsmith
             HideFlyout();
             var initial = palette.CustomColor == null ? studio.InkColor : Theme.ColorOf(palette.CustomColor);
             var picker = new InkColorPicker(this, initial);
-            if (picker.ShowDialog() == true) {
+            if (studio.Overlay.ShowColorPicker(picker)) {
                 string color = Theme.HexColor(picker.SelectedColor);
                 studio.SetColor(color);
                 palette.SetCustomColor(color);

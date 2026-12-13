@@ -23,6 +23,7 @@ namespace Wordsmith
         };
         private readonly DispatcherTimer animation;
         private Mark preview;
+        private InkColorPreview colorPreview;
         private NumberBadge numberPreview;
         private bool erasing, selecting, pointerInside, numberJustPlaced;
         private Point pointer, drawingStart;
@@ -224,7 +225,36 @@ namespace Wordsmith
             var mark = targets.FirstOrDefault(item => item.FillColor.HasValue) ?? targets.First(item => item.CanFill);
             var color = mark.FillColor ?? Color.FromRgb(mark.Color.R, mark.Color.G, mark.Color.B);
             var picker = new InkColorPicker(studio.Rail, color, screenBounds);
-            if (picker.ShowDialog() == true) selection.Fill(targets, picker.SelectedColor);
+            if (ShowColorPicker(picker, targets)) selection.Fill(targets, picker.SelectedColor);
+        }
+        internal bool ShowColorPicker(InkColorPicker picker, HashSet<Mark> fillTargets = null)
+        {
+            if (colorPreview != null || (fillTargets == null && (!Selecting || !selection.HasSelection)))
+                return picker.ShowDialog() == true;
+
+            colorPreview = new InkColorPreview(fillTargets);
+            picker.ColorPicked += QueueColorPreview;
+            try { return picker.ShowDialog() == true; }
+            finally {
+                picker.ColorPicked -= QueueColorPreview;
+                CompositionTarget.Rendering -= AdvanceColorPreview;
+                bool hadPreview = colorPreview.DisplayedColor.HasValue;
+                colorPreview = null;
+                if (hadPreview) Redraw();
+            }
+        }
+        private void QueueColorPreview(Color color)
+        {
+            bool wasWaiting = colorPreview.NeedsFrames;
+            colorPreview.Request(color);
+            if (wasWaiting == colorPreview.NeedsFrames) return;
+            if (wasWaiting) CompositionTarget.Rendering -= AdvanceColorPreview;
+            else CompositionTarget.Rendering += AdvanceColorPreview;
+        }
+        private void AdvanceColorPreview(object sender, EventArgs e)
+        {
+            if (colorPreview.Advance(((RenderingEventArgs)e).RenderingTime, studio.Now)) Redraw();
+            if (!colorPreview.NeedsFrames) CompositionTarget.Rendering -= AdvanceColorPreview;
         }
         private void AddSelectionSeparator()
         {
@@ -430,8 +460,10 @@ namespace Wordsmith
                     dc.DrawRectangle(background, null, new Rect(bounds.Left - desktop.Left, bounds.Top - desktop.Top, bounds.Width, bounds.Height));
                 }
             }
-            if (includePointer && selecting && !editingExistingText) selection.Draw(dc, studio.Now);
-            else studio.Document.Draw(dc, studio.Now, includePointer && editingExistingText ? textMark : null);
+            var colors = includePointer && colorPreview != null && colorPreview.DisplayedColor.HasValue ? colorPreview : null;
+            if (includePointer && selecting && !editingExistingText) selection.Draw(dc, studio.Now, colors);
+            else studio.Document.Draw(dc, studio.Now, includePointer && editingExistingText ? textMark : null,
+                colors != null && colors.FillOnly ? colors : null);
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
             if (drawingAnchor.HasValue && drawingAnchor.Value.Mark.Alpha(studio.Now) > 0)
