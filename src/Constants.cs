@@ -46,7 +46,7 @@ namespace Wordsmith
         internal const int MaxStrokes = 64;
         internal const int MaxPoints = 8192;
         internal const double PadSize = 360;
-        internal const double SnapDistance = 8;
+        internal const double SnapDistance = 16;
         internal const int AngleStepDegrees = 15;
         internal const int EllipseSegments = 96;
         internal const double MoveHitRadius = 4;
