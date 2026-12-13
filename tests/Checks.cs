@@ -420,11 +420,18 @@ namespace Wordsmith
             Check(tipTab.Background == ThemeColors.Active, "The main menu opens with Tips selected");
             var layout = (DockPanel)((Border)dialog.Content).Child;
             var viewer = layout.Children.OfType<ScrollViewer>().Single();
-            var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>()
-                .Select(row => ((TextBlock)row.Children[0]).Text);
-            Check(tips.SequenceEqual(new[] { "Temporary selection", "Shape alignment", "Proportional scaling", "Recolor existing ink",
-                "Selection context menu", "Edit text in place", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management" }),
+            var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
+            Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
+                "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
+                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management" }),
                 "Tips lists the topics in order");
+            var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
+                .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
+            Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
+                "Esc", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+            Check(AutomationProperties.GetName(tips[1].Children[1]) ==
+                "With Select shapes active, press Ctrl+A to select all drawings on the canvas.",
+                "The select-all tip exposes its keycap text to assistive technology");
             Save(Render((FrameworkElement)dialog.Content), "tips-check.png");
 
             Click(FindButton(dialog, CommandIds.Settings));
@@ -2016,6 +2023,7 @@ namespace Wordsmith
             Point railOrigin = studio.Rail.PointToScreen(new Point());
             var area = Desktop.WorkArea(railOrigin);
             Desktop.Place(studio.Rail, area.Right - 100, area.Top + 20); Pump();
+            VerifySelectAllShortcut(studio, hwnd);
             VerifySelectionMenuDpi(studio, hwnd);
             VerifySelectionTolerance(studio, hwnd);
             var rect = Draw(Tool.Rectangle, new Point(20,20), new Point(50,60), 2);
@@ -2559,6 +2567,9 @@ namespace Wordsmith
 
             editor.Text = "Draft";
             editor.CaretIndex = 0;
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x41, 0x001E0001));
+            Check(editor.SelectedText == "Draft", "Ctrl+A selects the text while editing a text annotation");
+            editor.Select(0, 0);
             PressDelete(hwnd);
             Check(editor.Text == "raft" && doc.Marks[1] == note, "Delete in the text editor edits characters");
             var other = new Window { Width = 150, Height = 80, ShowInTaskbar = false };
@@ -2614,6 +2625,42 @@ namespace Wordsmith
                     if (mark.Intersects(new EllipseGeometry(hit, .5, .5))) return hit;
                 }
             throw new InvalidOperationException("Expected visible text ink");
+        }
+        private static void VerifySelectAllShortcut(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            doc.Clear();
+            var line = Draw(Tool.Line, new Point(20, 50), new Point(60, 50), 3);
+            var stroke = Draw(Tool.Pen, new Point(120, 90), new Point(165, 100), 3);
+            doc.Add(line); doc.Add(stroke);
+            Action<IntPtr> selectAll = window => WithModifier(0x11, 0xA2, () => PressKey(window, 0x41, 0x001E0001));
+
+            DragOnOverlay(hwnd, 40, 50, 40, 50);
+            selectAll(hwnd);
+            PressDelete(hwnd);
+            Check(doc.Marks.Count == 0, "Ctrl+A selects all drawings from the canvas with Select shapes active");
+            studio.Run(CommandIds.Undo);
+            Check(doc.Marks.SequenceEqual(new[] { line, stroke }), "Undo restores the drawings after deleting the selection");
+
+            studio.Run(CommandIds.Pen);
+            WithModifier(0x11, 0xA2, delegate {
+                WaitForUi(Timing.AnimationInterval);
+                DragOnOverlay(hwnd, 40, 50, 40, 50);
+                PressKey(hwnd, 0x41, 0x001E0001);
+                var temporaryMenu = RightClickOverlay(studio, hwnd, 40, 50);
+                Check(temporaryMenu.IsOpen && temporaryMenu.Items[0] == SelectionAction(temporaryMenu, "Layer 1 of 2"),
+                    "Ctrl+A does not select all drawings in temporary selection mode");
+                temporaryMenu.IsOpen = false;
+            });
+            studio.Run(CommandIds.Select);
+            studio.Rail.Activate();
+            FindButton(studio.Rail, CommandIds.Undo).Focus();
+            selectAll(new WindowInteropHelper(studio.Rail).Handle);
+            var menu = RightClickOverlay(studio, hwnd, 40, 50);
+            Check(menu.Items[0] == SelectionAction(menu, "2 layers selected"), "Ctrl+A also selects all drawings from the toolbar");
+            Choose(menu, CommandIds.Delete);
+            selectAll(hwnd);
+            Check(doc.Marks.Count == 0, "Ctrl+A handles an empty canvas");
         }
         private static void VerifySelectionLayerAndDelete(Studio studio, IntPtr hwnd)
         {

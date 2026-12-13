@@ -120,6 +120,14 @@ namespace Wordsmith
             Redraw();
         }
         internal void Redraw() { surface.InvalidateVisual(); }
+        internal void SelectAllInk()
+        {
+            selectionMenu.IsOpen = false;
+            if (selection.Active) FinishGesture();
+            selection.SelectAll();
+            UpdateCursor();
+            Redraw();
+        }
         internal void RecolorSelection(Color color)
         {
             if (!selection.HasSelection) return;

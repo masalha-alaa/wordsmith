@@ -326,6 +326,7 @@ namespace Wordsmith
         internal const string Cursor = "Cursor";
         internal const string Spotlight = "Spotlight";
         internal const string Select = "Select";
+        internal const string SelectAll = "SelectAll";
         internal const string Draw = "Draw";
         internal const string Pen = "Pen";
         internal const string Marker = "Marker";
@@ -399,13 +400,17 @@ namespace Wordsmith
     internal static class InternalShortcuts
     {
         internal static readonly Binding Undo = new Binding(CommandIds.Undo, "undoing drawing edits", Key.Z, ModifierKeys.Control);
+        internal static readonly Binding Redo = new Binding(CommandIds.Redo, "redoing drawing edits", Key.Y, ModifierKeys.Control);
+        internal static readonly Binding RedoAlternate = new Binding(CommandIds.Redo, Redo.Name, Key.Z, ModifierKeys.Control | ModifierKeys.Shift);
+        internal static readonly Binding SelectAll = new Binding(CommandIds.SelectAll, "selecting all drawings", Key.A, ModifierKeys.Control);
         internal static readonly Binding DeleteSelection = new Binding(CommandIds.Delete, "deleting selected drawings", Key.Delete, ModifierKeys.None);
         internal static readonly Binding DeleteTemporarySelection = new Binding(CommandIds.Delete, DeleteSelection.Name, Key.Delete, ModifierKeys.Control);
 
         private static readonly Binding[] All = {
             Undo,
-            new Binding(CommandIds.Redo, "redoing drawing edits", Key.Y, ModifierKeys.Control),
-            new Binding(CommandIds.Redo, "redoing drawing edits", Key.Z, ModifierKeys.Control | ModifierKeys.Shift),
+            Redo,
+            RedoAlternate,
+            SelectAll,
             DeleteSelection,
             DeleteTemporarySelection
         };

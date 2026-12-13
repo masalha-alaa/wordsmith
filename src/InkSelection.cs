@@ -90,6 +90,11 @@ namespace Wordsmith
             ExpandGroups();
             Reframe();
         }
+        internal void SelectAll()
+        {
+            selected = new HashSet<Mark>(document.Marks);
+            Reframe();
+        }
         private void ExpandGroups()
         {
             var groups = new HashSet<object>(selected.Select(mark => mark.GroupId).Where(group => group != null));

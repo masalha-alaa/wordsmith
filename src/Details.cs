@@ -164,13 +164,24 @@ namespace Wordsmith
                 foreach (var binding in Shortcuts.All.Concat(studio.Bindings)) ReserveShortcutWidth(binding.Gesture);
                 RefreshShortcutRows();
             } else if (page == CommandIds.Tips) {
-                Tip("Temporary selection", "Hold Ctrl while using a drawing tool or a shape tool to select ink temporarily. Release Ctrl to resume drawing.");
-                Tip("Shape alignment", "Hold Alt while dragging selected shapes to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment.");
-                Tip("Proportional scaling", "Hold Shift while placing a shape to apply proportional scaling and snap lines and arrows in " +
-                    ShapeSettings.AngleStepDegrees + "\u00B0 steps.");
+                Tip("Temporary selection", "Hold ", new KeyCap(ShortcutText.Control),
+                    new Run(" while using a drawing tool or a shape tool to select ink temporarily. Release "), new KeyCap(ShortcutText.Control),
+                    new Run(" to resume drawing."));
+                Tip("Select all shapes", "With Select shapes active, press ", new KeyCap(InternalShortcuts.SelectAll.Gesture),
+                    new Run(" to select all drawings on the canvas."));
+                Tip("Shape alignment", "Hold ", new KeyCap(ShortcutText.Alt),
+                    new Run(" while dragging selected shapes to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
+                Tip("Proportional scaling", "Hold ", new KeyCap(ShortcutText.Shift),
+                    new Run(" while placing a shape to apply proportional scaling and snap lines and arrows in " +
+                        ShapeSettings.AngleStepDegrees + "\u00B0 steps."));
                 Tip("Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
                 Tip("Selection context menu", "Right-click inside a selection for more editing tools.");
-                Tip("Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press Enter to save, Shift+Enter for a new line, or Esc to cancel.");
+                Tip("Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
+                    new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
+                    new KeyCap("Esc"), new Run(" to cancel."));
+                Tip("Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
+                    new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
+                    new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
                 Tip("Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
                 Tip("Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
                 Tip("Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
@@ -514,11 +525,31 @@ namespace Wordsmith
             var p = Theme.Label(text, AppFonts.Body, ThemeColors.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = AppFonts.BodyLineHeight;
             p.Margin = DetailsLayout.ParagraphMargin; body.Children.Add(p);
         }
-        private void Tip(string name, string description)
+        private void Tip(string name, string description, params Inline[] continuation)
         {
             var labels = LabeledDescription(name, description);
+            if (continuation.Length != 0) {
+                var paragraph = (TextBlock)labels.Children[1];
+                paragraph.Inlines.AddRange(continuation);
+                System.Windows.Automation.AutomationProperties.SetName(paragraph, description +
+                    string.Concat(continuation.Select(inline => inline is KeyCap ? ((KeyCap)inline).Gesture : ((Run)inline).Text)));
+            }
             labels.Margin = DetailsLayout.ToggleRowMargin;
             body.Children.Add(labels);
+        }
+        private sealed class KeyCap : InlineUIContainer
+        {
+            internal readonly string Gesture;
+
+            internal KeyCap(string gesture) : base(new Border {
+                Background = ThemeColors.Surface, BorderBrush = ThemeColors.Edge, BorderThickness = ControlLayout.Border,
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 0, 4, 1), SnapsToDevicePixels = true,
+                Child = Theme.Label(gesture, AppFonts.MenuHint, ThemeColors.Ink, true)
+            })
+            {
+                Gesture = gesture;
+                BaselineAlignment = BaselineAlignment.Center;
+            }
         }
         private static StackPanel LabeledDescription(string name, string description)
         {

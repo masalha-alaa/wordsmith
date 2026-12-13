@@ -52,8 +52,8 @@ namespace Wordsmith
             Overlay = new Overlay(this);
             Rail = new Toolbar(this);
             Rail.LocationChanged += delegate { if (Board != Board.Desktop) Overlay.Redraw(); };
-            Overlay.PreviewKeyDown += InkHistoryKeyDown;
-            Rail.PreviewKeyDown += InkHistoryKeyDown;
+            Overlay.PreviewKeyDown += CanvasShortcutKeyDown;
+            Rail.PreviewKeyDown += CanvasShortcutKeyDown;
         }
         private void RebuildBindings()
         {
@@ -239,14 +239,19 @@ namespace Wordsmith
         {
             return ToolPresets.DrawingTools.Contains(tool.ToString()) || IsShapeTool(tool) || tool == Tool.Eraser;
         }
-        private void InkHistoryKeyDown(object sender, KeyEventArgs e)
+        private void CanvasShortcutKeyDown(object sender, KeyEventArgs e)
         {
+            if (closing || capturing || shapeDialogOpen || !Visible || Overlay.HasTextEditor || e.OriginalSource is TextBoxBase) return;
             var binding = InternalShortcuts.Find(e.Key, Keyboard.Modifiers);
-            if (binding == null || (binding.Command != CommandIds.Undo && binding.Command != CommandIds.Redo) ||
-                !Visible || !IsDrawingOrErasingTool(Tool) || Overlay.HasTextEditor || e.OriginalSource is TextBoxBase) return;
+            if (binding == null) return;
 
-            e.Handled = true;
-            Run(binding.Command);
+            if (binding == InternalShortcuts.SelectAll && Tool == Tool.Select) {
+                e.Handled = true;
+                Overlay.SelectAllInk();
+            } else if ((binding.Command == CommandIds.Undo || binding.Command == CommandIds.Redo) && IsDrawingOrErasingTool(Tool)) {
+                e.Handled = true;
+                Run(binding.Command);
+            }
         }
         internal bool Wheel(int delta)
         {
