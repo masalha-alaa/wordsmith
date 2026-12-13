@@ -676,6 +676,31 @@ namespace Wordsmith
                 Check(composite.Anchors.Length == expected.Length &&
                     composite.Anchors.Zip(expected, (actual, anchor) => (actual - anchor).Length < .1).All(match => match),
                     "A dashed path that bends into an arrow shares two anchors and a separate rectangle keeps its anchors");
+
+                // Reproduce the reported drawing, including the reversed strokes and drawing order.
+                pad.Strokes.Clear();
+                drawing.SnappingEnabled = false;
+                drawing.SelectTool(Tool.Line);
+                foreach (int from in new[] { 90, 130, 170, 210, 250, 70, 30, 290, 330 }) {
+                    int to = from + (from == 70 || from == 30 ? -20 : 20);
+                    EditorDrag(editor, pad, new Point(from, 70), new Point(to, 70));
+                }
+                var patterned = CustomShape.Create(shape.Id, shape.Name, pad.Strokes);
+                Check(pad.Strokes.Count == 9 && patterned.Anchors.Length == 2 &&
+                    Math.Abs(patterned.Anchors.Min(anchor => anchor.X) - 10) < 1 &&
+                    Math.Abs(patterned.Anchors.Max(anchor => anchor.X) - 350) < 1,
+                    "Nine 20-unit line strokes with matching gaps expose only the two outside endpoints");
+
+                var pair = new StrokeCollection { pad.Strokes[0], pad.Strokes[1] };
+                var separate = CustomShape.Create(shape.Id, shape.Name, pair);
+                Check(separate.Anchors.Length == 6, "Two spaced strokes without a repeated gap keep their individual anchors");
+
+                pad.Strokes.Clear(); pad.Strokes.Add(pair);
+                drawing.SelectTool(Tool.Arrow);
+                EditorDrag(editor, pad, new Point(170, 70), new Point(215, 105));
+                var pointed = CustomShape.Create(shape.Id, shape.Name, pad.Strokes);
+                Check(pointed.Anchors.Length == 2 && pointed.Anchors.Any(anchor => (anchor - new Point(215, 105)).Length < 1),
+                    "A repeated gap leading into an arrow makes the tip the path's far anchor");
             });
 
             var fork = new Point(150, 150);

@@ -25,7 +25,15 @@ namespace Wordsmith
                 Stroke = stroke; Position = position; Outward = outward; Span = span;
             }
 
-            internal End Choice { get { return runnerUp > distance + ShapeSettings.StrokeWidth ? nearest : null; } }
+            private End Choice { get { return runnerUp > distance + ShapeSettings.StrokeWidth ? nearest : null; } }
+
+            internal End MutualChoice
+            {
+                get {
+                    End choice = Choice;
+                    return choice != null && choice.Choice == this ? choice : null;
+                }
+            }
 
             internal void Consider(End other, double gap)
             {
@@ -56,8 +64,8 @@ namespace Wordsmith
             }
             // Only mutual choices count. Ends near a fork or competing strokes keep their own anchors.
             foreach (End end in joinable) {
-                End choice = end.Choice;
-                if (choice != null && choice.Choice == end) end.Link = choice;
+                End choice = end.MutualChoice;
+                if (choice != null && HasPathEvidence(end, choice)) end.Link = choice;
             }
 
             var paths = new Dictionary<Stroke, ShapeSnapPoint[]>();
@@ -121,12 +129,28 @@ namespace Wordsmith
         {
             Vector gap = second.Position - first.Position;
             distance = gap.Length;
-            if (first.Stroke == second.Stroke || distance > ShapeSettings.SnapDistance ||
-                distance > 2 * Math.Min(first.Span, second.Span)) return false;
+            if (first.Stroke == second.Stroke || distance > 2 * Math.Min(first.Span, second.Span)) return false;
             // Near-touching ends can turn a corner. Across a gap, both ends must also point toward the gap.
             if (first.Outward * second.Outward > .2) return false;
             return distance <= ShapeSettings.StrokeWidth ||
                 (first.Outward * gap >= distance * .5 && second.Outward * gap <= -distance * .5);
+        }
+
+        private static bool HasPathEvidence(End first, End second)
+        {
+            double gap = (first.Position - second.Position).Length;
+            // A short break is enough for a direct join. Gaps comparable to the strokes themselves need repeated spacing.
+            return gap <= Math.Max(ShapeSettings.StrokeWidth, Math.Min(first.Span, second.Span) / 2) ||
+                HasSimilarGap(first.Opposite, gap) || HasSimilarGap(second.Opposite, gap);
+        }
+
+        private static bool HasSimilarGap(End end, double gap)
+        {
+            End other = end.MutualChoice;
+            if (other == null) return false;
+            double neighborGap = (end.Position - other.Position).Length;
+            double tolerance = Math.Max(ShapeSettings.StrokeWidth, Math.Max(gap, neighborGap) / 4);
+            return Math.Abs(gap - neighborGap) <= tolerance;
         }
     }
 }
