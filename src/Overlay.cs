@@ -92,6 +92,8 @@ namespace Wordsmith
                         if (selection.Prune()) {
                             selectionMenu.IsOpen = false;
                             if (selecting && surface.IsMouseCaptured) surface.ReleaseMouseCapture();
+                        } else if (selection.Moving && AltHeld) {
+                            selection.Update(pointer, ShiftHeld, true, now);
                         } else if (selectionMenu.IsOpen && selectionMenu.Items.Contains(layerLabel)) {
                             layerLabel.Header = selection.LayerLabel;
                         }
@@ -297,7 +299,7 @@ namespace Wordsmith
             UpdateSelectionMode();
             Point next = e.GetPosition(surface);
             if (next != pointer) numberJustPlaced = false;
-            if (selection.Active) selection.Update(next, ShiftHeld, studio.Now);
+            if (selection.Active) selection.Update(next, ShiftHeld, AltHeld, studio.Now);
             if (erasing) EraseTo(next);
             if (preview != null && (next-pointer).LengthSquared >= InkSettings.MinimumMoveSquared) preview.Move(DragEndpoint(next));
             else if (preview == null && ConnectorSnapping)
@@ -310,7 +312,7 @@ namespace Wordsmith
         {
             if (preview == null && !erasing && !selection.Active) return;
             Point next = e.GetPosition(surface);
-            if (selection.Active) selection.Complete(next, ShiftHeld, studio.Now);
+            if (selection.Active) selection.Complete(next, ShiftHeld, AltHeld, studio.Now);
             if (erasing) EraseTo(next);
             if (preview != null) {
                 if (ConnectorSnapping && preview.Points.Count == 1 && (next - drawingStart).LengthSquared < InkSettings.MinimumMoveSquared) {
@@ -322,6 +324,7 @@ namespace Wordsmith
             FinishGesture(); e.Handled = true;
         }
         private static bool ShiftHeld { get { return (Keyboard.Modifiers & ModifierKeys.Shift) != 0; } }
+        private static bool AltHeld { get { return (Keyboard.Modifiers & ModifierKeys.Alt) != 0; } }
         private Point DragEndpoint(Point raw)
         {
             Point start = preview.Endpoint(0);
@@ -333,9 +336,17 @@ namespace Wordsmith
         }
         private void ModifierChanged(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl) UpdateSelectionMode();
-            if (e.Key != Key.LeftShift && e.Key != Key.RightShift) return;
-            if (selection.Active) { selection.Update(pointer, ShiftHeld, studio.Now); Redraw(); }
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.LeftCtrl || key == Key.RightCtrl) UpdateSelectionMode();
+            if (key == Key.LeftAlt || key == Key.RightAlt) {
+                if (selection.Moving) {
+                    selection.Update(pointer, ShiftHeld, AltHeld, studio.Now); Redraw();
+                    e.Handled = true;
+                }
+                return;
+            }
+            if (key != Key.LeftShift && key != Key.RightShift) return;
+            if (selection.Active) { selection.Update(pointer, ShiftHeld, AltHeld, studio.Now); Redraw(); }
             if (preview != null && preview.Points.Count > 1 && ToolPresets.Shapes.Contains(preview.Tool.ToString())) {
                 preview.Move(DragEndpoint(pointer)); Redraw();
             }

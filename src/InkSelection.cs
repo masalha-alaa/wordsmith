@@ -16,6 +16,8 @@ namespace Wordsmith
         private SelectionFrame frame, preview, adjustedFrame;
         private Dictionary<Mark, Mark> adjustments;
         private readonly HashSet<Mark> attachmentGuideTargets = new HashSet<Mark>();
+        private ShapeAlignment columnAlignment, rowAlignment;
+        private Rect alignedBounds = Rect.Empty;
         private bool followAttachments;
         private int connectorEnd;
         private int handle;
@@ -29,6 +31,7 @@ namespace Wordsmith
 
         internal InkSelection(InkDocument document) { this.document = document; }
         internal bool Active { get { return gesture != Gesture.None; } }
+        internal bool Moving { get { return gesture == Gesture.Move; } }
         internal bool HasSelection { get { return selected.Count != 0; } }
         internal bool HasMultipleMarks { get { return selected.Count > 1; } }
         internal void Clear() { selected.Clear(); frame = null; CancelGesture(); }
@@ -36,6 +39,7 @@ namespace Wordsmith
         {
             gesture = Gesture.None; clickTarget = null; preview = null; adjustedFrame = null; adjustments = null;
             attachmentGuideTargets.Clear();
+            alignedBounds = Rect.Empty;
         }
         internal bool Prune()
         {
@@ -202,10 +206,11 @@ namespace Wordsmith
             adjustments[mark] = updated;
             adjustedFrame = SelectionFrame.Around(new[] { updated }, frame.Angle);
         }
-        internal void Update(Point point, bool shift, double now)
+        internal void Update(Point point, bool shift, bool align, double now)
         {
             current = point;
             attachmentGuideTargets.Clear(); adjustments = null; adjustedFrame = null;
+            alignedBounds = Rect.Empty;
             if (gesture == Gesture.Marquee) {
                 var region = new Rect(start, current);
                 selected.Clear();
@@ -218,20 +223,52 @@ namespace Wordsmith
             else if (gesture == Gesture.Resize) preview = frame.Resized(handle, point - start, shift);
             else if (gesture == Gesture.Rotate) preview = frame.Rotated(start, point, shift);
             else if (gesture == Gesture.ConnectorEnd) UpdateConnectorEnd(point, shift, now);
-            bool snap = SnapAttachments && gesture == Gesture.Move && selected.Count == 1;
+            bool snap = SnapAttachments && Moving && selected.Count == 1;
+            UpdateAttachments(snap, now);
+            if (align && Moving && preview != null && attachmentGuideTargets.Count == 0 &&
+                !SelectedInkAdjusted && selected.All(mark => Studio.IsShapeTool(mark.Tool)))
+                AlignMove(point - start, now);
+        }
+        private bool SelectedInkAdjusted { get { return adjustments != null && selected.Any(adjustments.ContainsKey); } }
+        private void UpdateAttachments(bool snap, double now)
+        {
             if (preview == null || (!followAttachments && !snap)) return;
             Matrix change = frame.TransformTo(preview);
             adjustments = ShapeAttachments.Transform(document.Marks, selected, change, followAttachments, snap, now, attachmentGuideTargets);
-            if (adjustments != null && selected.Any(adjustments.ContainsKey)) {
+            if (SelectedInkAdjusted) {
                 adjustedFrame = SelectionFrame.Around(selected.Select(mark => {
                     Mark updated;
                     return adjustments.TryGetValue(mark, out updated) ? updated : mark.Transformed(change);
                 }), preview.Angle);
             }
         }
-        internal void Complete(Point point, bool shift, double now)
+        private void AlignMove(Vector drag, double now)
         {
-            Update(point, shift, now);
+            Rect bounds = Rect.Empty;
+            foreach (var mark in selected) bounds.Union(mark.VisibleBounds);
+            if (bounds.IsEmpty) return;
+            bounds.Offset(drag);
+            columnAlignment = new ShapeAlignment(); rowAlignment = new ShapeAlignment();
+            foreach (var mark in document.Marks) {
+                if (selected.Contains(mark) || !Studio.IsShapeTool(mark.Tool) || mark.Alpha(now) <= 0) continue;
+                if (adjustments != null && adjustments.ContainsKey(mark)) continue;
+                Rect target = mark.VisibleBounds;
+                if (target.IsEmpty) continue;
+                columnAlignment.Consider(bounds.Left, bounds.Right, target, true);
+                rowAlignment.Consider(bounds.Top, bounds.Bottom, target, false);
+            }
+            var correction = new Vector(columnAlignment.Offset, rowAlignment.Offset);
+            if (correction != new Vector()) {
+                preview = frame.Moved(drag + correction);
+                // Only the raw drag can form new connections. Existing connections follow the aligned move.
+                UpdateAttachments(false, now);
+                bounds.Offset(correction);
+            }
+            if (!SelectedInkAdjusted) alignedBounds = bounds;
+        }
+        internal void Complete(Point point, bool shift, bool align, double now)
+        {
+            Update(point, shift, align, now);
             if (preview != null || adjustments != null) {
                 Matrix change = preview == null ? Matrix.Identity : frame.TransformTo(preview);
                 selected = document.TransformSelected(selected, change, adjustments, gesture == Gesture.ConnectorEnd);
@@ -260,6 +297,10 @@ namespace Wordsmith
             }
             var display = adjustedFrame ?? preview ?? frame;
             if (display != null) display.Draw(dc, gesture == Gesture.Rotate ? rotationBelow : display.RotationBelow(Viewport));
+            if (!alignedBounds.IsEmpty) {
+                columnAlignment.Draw(dc, alignedBounds, true);
+                rowAlignment.Draw(dc, alignedBounds, false);
+            }
             if (gesture == Gesture.Marquee)
                 dc.DrawRectangle(ThemeColors.SelectionFill, Border, new Rect(start, current));
             if (SnapAttachments && !Active && selected.Count == 1 && selected.First().IsConnector) {
