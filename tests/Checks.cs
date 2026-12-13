@@ -1769,11 +1769,8 @@ namespace Wordsmith
             studio.Run("Arrow"); Pump();
             surface.CaptureMouse();
             Mouse(hwnd, 0x0200, 0, 183, 151);
-            var drawing = VisualTreeHelper.GetDrawing(surface);
-            var ringCenters = drawing.Children.OfType<GeometryDrawing>().Select(item => item.Geometry)
-                .OfType<EllipseGeometry>().Select(geometry => geometry.Center);
-            Check(new System.Collections.Generic.HashSet<Point>(ringCenters).SetEquals(left.AttachmentAnchors),
-                "Hovering near a rectangle anchor with the arrow tool shows all of that rectangle's anchors");
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { new Point(180, 150) }),
+                "Hovering near the rectangle shows only the anchor that will snap");
             DragOnOverlay(hwnd, 183, 151, 297, 151);
             arrow = doc.Marks.Last();
             Check(arrow.Endpoint(0) == new Point(180, 150) && arrow.Endpoint(1) == new Point(300, 150) &&
@@ -1782,7 +1779,7 @@ namespace Wordsmith
             studio.Run(CommandIds.Select);
             Mouse(hwnd, 0x0201, 1, 145, 140);
             Mouse(hwnd, 0x0200, 1, 165, 170);
-            drawing = VisualTreeHelper.GetDrawing(surface);
+            var drawing = VisualTreeHelper.GetDrawing(surface);
             Check(doc.Marks.Last() == arrow && drawing.Children.OfType<GeometryDrawing>().Any(item =>
                 item.Geometry is StreamGeometry && item.Geometry.Bounds.Left == 200), "Dragging a shape stretches its arrow in the live preview");
             Mouse(hwnd, 0x0202, 0, 165, 170);
@@ -1799,7 +1796,11 @@ namespace Wordsmith
             var detached = doc.Marks.Last();
             Check(detached.StartAttachment.Target == left.AttachmentId && detached.EndAttachment.IsFree && detached.Endpoint(1) == new Point(280, 210),
                 "Dragging a selected endpoint away releases just that attachment");
-            DragOnOverlay(hwnd, 330, 140, 312, 200);
+            Mouse(hwnd, 0x0201, 1, 330, 140);
+            Mouse(hwnd, 0x0200, 1, 312, 200);
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { new Point(282, 210) }),
+                "Moving a rectangle to a free arrow end shows only the new attachment point");
+            Mouse(hwnd, 0x0202, 0, 312, 200);
             var reattached = doc.Marks.Last();
             Check(reattached.EndAttachment.Target == right.AttachmentId && reattached.Endpoint(1) == new Point(282, 210),
                 "Moving a shape near a free endpoint attaches it on release");
@@ -1817,12 +1818,19 @@ namespace Wordsmith
             Check(doc.Marks.Contains(movedRight) && doc.Marks.Contains(reattached), "Undoing a target deletion restores its attachment");
 
             VerifyConnectorJoints(studio, hwnd, surface);
+            VerifyAttachmentGuides(studio, hwnd, surface);
             VerifyCustomShapeSnapping(studio, hwnd, surface);
             studio.Prefs.SnapShapeAttachments = false;
             studio.Prefs.FadeEnabled = fading;
             doc.Clear();
             studio.Run("Pen");
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static Point[] SnapGuideCenters(FrameworkElement surface)
+        {
+            return VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                .Where(drawing => drawing.Pen != null && drawing.Pen.Brush == ThemeColors.Mint)
+                .Select(drawing => drawing.Geometry).OfType<EllipseGeometry>().Select(ellipse => ellipse.Center).ToArray();
         }
         private static void VerifyConnectorJoints(Studio studio, IntPtr hwnd, FrameworkElement surface)
         {
@@ -1833,15 +1841,11 @@ namespace Wordsmith
             studio.Run("Arrow"); Pump();
             surface.CaptureMouse();
             Mouse(hwnd, 0x0200, 0, 170, 171);
-            var drawing = VisualTreeHelper.GetDrawing(surface);
-            Check(!drawing.Children.OfType<GeometryDrawing>().Any(item => item.Geometry is EllipseGeometry),
+            Check(SnapGuideCenters(surface).Length == 0,
                 "Hovering near the middle of an existing line offers no connector snap");
             Mouse(hwnd, 0x0200, 0, 222, 171);
-            drawing = VisualTreeHelper.GetDrawing(surface);
-            var ringCenters = drawing.Children.OfType<GeometryDrawing>().Select(item => item.Geometry)
-                .OfType<EllipseGeometry>().Select(geometry => geometry.Center);
-            Check(new System.Collections.Generic.HashSet<Point>(ringCenters).SetEquals(new[] { original.Endpoint(0), original.Endpoint(1) }),
-                "Hovering near one end of a line shows snap rings at both endpoints");
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { original.Endpoint(1) }),
+                "Hovering near one end of a line shows only that snap point");
             DragOnOverlay(hwnd, 222, 171, 270, 235);
             var joint = doc.Marks[0].EndAttachment.Joint;
             Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(220, 170),
@@ -1855,7 +1859,7 @@ namespace Wordsmith
             Mouse(hwnd, 0x0200, 0, 160, 170);
             Mouse(hwnd, 0x0201, 1, 160, 170);
             Mouse(hwnd, 0x0200, 1, 165, 205);
-            drawing = VisualTreeHelper.GetDrawing(surface);
+            var drawing = VisualTreeHelper.GetDrawing(surface);
             Check(doc.Marks[1].Endpoint(0) == new Point(220, 170) && drawing.Children.OfType<GeometryDrawing>().Any(item =>
                 item.Geometry is StreamGeometry && item.Geometry.Bounds.Left == 225), "Dragging the line pulls the arrow in the live preview");
             Mouse(hwnd, 0x0202, 0, 165, 205);
@@ -1867,7 +1871,11 @@ namespace Wordsmith
 
             DragOnOverlay(hwnd, 235, 185, 250, 150);
             Check(doc.Marks.All(mark => !mark.HasAttachments), "Dragging an endpoint away releases the joint");
-            DragOnOverlay(hwnd, 250, 150, 237, 184);
+            Mouse(hwnd, 0x0201, 1, 250, 150);
+            Mouse(hwnd, 0x0200, 1, 237, 184);
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { new Point(235, 185) }),
+                "Dragging a selected endpoint shows only the endpoint it can join");
+            Mouse(hwnd, 0x0202, 0, 237, 184);
             joint = doc.Marks[0].EndAttachment.Joint;
             Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(235, 185),
                 "Dragging a selected endpoint near another endpoint rejoins them");
@@ -1879,7 +1887,11 @@ namespace Wordsmith
             doc.Clear();
             doc.Add(original);
             doc.Add(Draw(Tool.Arrow, new Point(220, 190), new Point(300, 190), 2));
-            DragOnOverlay(hwnd, 260, 190, 260, 172);
+            Mouse(hwnd, 0x0201, 1, 260, 190);
+            Mouse(hwnd, 0x0200, 1, 260, 172);
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { new Point(220, 170) }),
+                "Moving an entire arrow shows only the endpoint that it will join");
+            Mouse(hwnd, 0x0202, 0, 260, 172);
             joint = doc.Marks[0].EndAttachment.Joint;
             Check(joint != null && doc.Marks[1].StartAttachment.Joint == joint && doc.Marks[1].Endpoint(0) == new Point(220, 170),
                 "Moving the whole arrow near a line endpoint also joins them");
@@ -1907,6 +1919,39 @@ namespace Wordsmith
             doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { doc.Marks[0] });
             Check(doc.Marks.All(mark => mark.StartAttachment.Joint == joint && mark.StartAttachment.Target == null),
                 "Removing the shape leaves the two connectors joined");
+        }
+        private static void VerifyAttachmentGuides(Studio studio, IntPtr hwnd, FrameworkElement surface)
+        {
+            var doc = studio.Document;
+            studio.Run("Line"); Pump();
+            surface.CaptureMouse();
+            foreach (Tool tool in new[] { Tool.Rectangle, Tool.Triangle, Tool.Ellipse, Tool.Line, Tool.Arrow }) {
+                doc.Clear();
+                var target = Draw(tool, new Point(120, 120), new Point(200, 180), 2);
+                doc.Add(target);
+                Point anchor = target.IsConnector ? target.Endpoint(1) : target.AttachmentAnchors[0];
+                Mouse(hwnd, 0x0200, 0, (int)Math.Round(anchor.X) + 2, (int)Math.Round(anchor.Y) + 2);
+                Check(SnapGuideCenters(surface).SequenceEqual(new[] { anchor }),
+                    "The Line tool shows a single valid snap point on " + tool);
+            }
+
+            doc.Clear();
+            var line = Draw(Tool.Line, new Point(120, 170), new Point(220, 170), 2);
+            var cut = line.Without(new EllipseGeometry(line.Endpoint(1), 8, 8));
+            doc.Add(cut);
+            Mouse(hwnd, 0x0200, 0, 221, 171);
+            Check(SnapGuideCenters(surface).Length == 0, "An erased line end offers no snap point");
+
+            studio.Run(CommandIds.Select);
+            DragOnOverlay(hwnd, 170, 170, 170, 170);
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { line.Endpoint(0) }),
+                "Selection offers an edit handle only at the visible line end");
+            doc.Add(Draw(Tool.Rectangle, new Point(250, 150), new Point(300, 190), 2));
+            Mouse(hwnd, 0x0201, 1, 170, 170);
+            Mouse(hwnd, 0x0200, 1, 198, 170);
+            Check(SnapGuideCenters(surface).Length == 0, "Moving a partially erased line shows no guide for its erased end");
+            Mouse(hwnd, 0x0202, 0, 198, 170);
+            Check(doc.Marks[0].EndAttachment.IsFree, "Moving a line leaves its erased end free");
         }
         private static void VerifyCustomShapeSnapping(Studio studio, IntPtr hwnd, FrameworkElement surface)
         {
@@ -1940,6 +1985,12 @@ namespace Wordsmith
             Matrix stamp = CustomShape.Placement(shape.Outline, left.Points[0], left.Points[1]).Value;
             Point leftTip = stamp.Transform(arrowTip);
             Point rightEdgeMid = shift.Transform(stamp.Transform(leftEdgeMid));
+            doc.Add(left);
+            studio.Run("Arrow"); Pump();
+            surface.CaptureMouse();
+            Mouse(hwnd, 0x0200, 0, (int)Math.Round(leftTip.X) + 2, (int)Math.Round(leftTip.Y) + 2);
+            Check(SnapGuideCenters(surface).SequenceEqual(new[] { leftTip }),
+                "Drawing toward a custom shape shows only its matching arrow tip");
             studio.Run(CommandIds.Select);
             foreach (bool moveArrowSide in new[] { false, true }) {
                 doc.Clear();
@@ -1956,10 +2007,9 @@ namespace Wordsmith
                 Mouse(hwnd, 0x0200, 0, x, y);
                 Mouse(hwnd, 0x0201, 1, x, y);
                 Mouse(hwnd, 0x0200, 1, endX, endY);
-                var drawing = VisualTreeHelper.GetDrawing(surface);
-                Check(doc.Marks[moving] == before && drawing.Children.OfType<GeometryDrawing>().Any(item =>
-                    item.Geometry is EllipseGeometry && (((EllipseGeometry)item.Geometry).Center - fixedAnchor).Length < .01),
-                    "The stationary snap anchor is shown while moving the " + (moveArrowSide ? "arrow" : "rectangle") + " side");
+                var rings = SnapGuideCenters(surface);
+                Check(doc.Marks[moving] == before && rings.Length == 1 && (rings[0] - fixedAnchor).Length < .01,
+                    "Only the stationary snap anchor is shown while moving the " + (moveArrowSide ? "arrow" : "rectangle") + " side");
                 Mouse(hwnd, 0x0202, 0, endX, endY);
                 var snapped = doc.Marks[moving];
                 Check((snapped.Placement.Transform(movingAnchor) - fixedAnchor).Length < .01 &&
@@ -1975,7 +2025,7 @@ namespace Wordsmith
             var box = Draw(Tool.Rectangle, new Point(400, 300), new Point(450, 350), 2);
             var marks = new System.Collections.Generic.List<Mark> { left, box };
             Vector nearCorner = new Point(403, 352) - stamp.Transform(corner);
-            var guides = new System.Collections.Generic.HashSet<Mark>();
+            var guides = new System.Collections.Generic.List<ShapeAttachments.Anchor>();
             Check(ShapeAttachments.SnapShapeMove(marks, left, nearCorner, studio.Now, guides) == nearCorner && guides.Count == 0,
                 "Two nearby corners do not snap without an open line or arrow end");
         }

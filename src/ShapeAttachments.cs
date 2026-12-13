@@ -90,19 +90,7 @@ namespace Wordsmith
             dc.DrawEllipse(null, Ring, point, 6, 6);
         }
 
-        internal static void DrawAnchors(DrawingContext dc, Mark mark)
-        {
-            if (mark.IsConnector) {
-                for (int end = 0; end < 2; end++)
-                    if (mark.HasEndpointInk(end)) DrawAnchor(dc, mark.Endpoint(end));
-                return;
-            }
-            Matrix placement = mark.Placement;
-            foreach (Point local in mark.AttachmentAnchors.Distinct())
-                if (mark.HasInkAtAnchor(local)) DrawAnchor(dc, placement.Transform(local));
-        }
-
-        internal static Vector SnapShapeMove(List<Mark> marks, Mark moving, Vector drag, double now, HashSet<Mark> guideTargets)
+        internal static Vector SnapShapeMove(List<Mark> marks, Mark moving, Vector drag, double now, List<Anchor> guideAnchors)
         {
             if (!moving.IsAttachmentTarget) return drag;
             Rect search = moving.VisibleBounds;
@@ -115,7 +103,7 @@ namespace Wordsmith
             var movingEnds = new HashSet<Point>(moving.OpenCustomConnectorEnds);
             var movedAnchors = moving.AttachmentAnchors.Where(moving.HasInkAtAnchor)
                 .Select(point => new { Position = moved.Transform(point), IsOpenEnd = movingEnds.Contains(point) }).ToArray();
-            Mark nearest = null;
+            Anchor? nearest = null;
             Vector offset = new Vector();
             double best = SnapRadiusSquared;
             for (int i = marks.Count - 1; i >= 0; i--) {
@@ -132,12 +120,12 @@ namespace Wordsmith
                         if (!isOpenEnd && !from.IsOpenEnd) continue;
                         Vector correction = anchor - from.Position;
                         double distance = correction.LengthSquared;
-                        if (distance > best || (distance == best && nearest != null)) continue;
-                        best = distance; offset = correction; nearest = target;
+                        if (distance > best || (distance == best && nearest.HasValue)) continue;
+                        best = distance; offset = correction; nearest = new Anchor(target, anchor);
                     }
                 }
             }
-            if (nearest != null) guideTargets.Add(nearest);
+            if (nearest.HasValue) guideAnchors.Add(nearest.Value);
             return drag + offset;
         }
 
@@ -181,7 +169,7 @@ namespace Wordsmith
 
         // The same replacements are used for the live preview and the document's undoable edit.
         internal static Dictionary<Mark, Mark> Transform(List<Mark> marks, HashSet<Mark> selected, Matrix change,
-            bool follow, bool snap, double now, HashSet<Mark> guideTargets)
+            bool follow, bool snap, double now, List<Anchor> guideAnchors)
         {
             if (!follow && !snap) return null;
             var single = selected.Count == 1 ? selected.First() : null;
@@ -195,7 +183,8 @@ namespace Wordsmith
                 }
             }
             object snapTarget = looseEnd.HasValue ? single.AttachmentId : null;
-            if (looseEnd.HasValue) guideTargets.Add(looseEnd.Value.Connector);
+            if (looseEnd.HasValue)
+                guideAnchors.Add(new Anchor(looseEnd.Value.Connector, looseEnd.Value.Anchor, looseEnd.Value.End));
             Dictionary<Mark, Mark> adjustments = null;
             IEnumerable<Mark> candidates = selected;
             if (looseEnd.HasValue || movedAttachments.Count > 0) candidates = marks;
@@ -218,7 +207,7 @@ namespace Wordsmith
                 adjustments.Add(connector, basis.WithConnectorEndpoints(nextStart, nextEnd, startAttachment, endAttachment));
             }
             if (snap && single != null && single.IsConnector)
-                adjustments = SnapConnector(marks, single, change, now, guideTargets, adjustments);
+                adjustments = SnapConnector(marks, single, change, now, guideAnchors, adjustments);
             return adjustments;
         }
 
@@ -236,28 +225,28 @@ namespace Wordsmith
         }
 
         private static Dictionary<Mark, Mark> SnapConnector(List<Mark> marks, Mark original, Matrix change, double now,
-            HashSet<Mark> guideTargets, Dictionary<Mark, Mark> adjustments)
+            List<Anchor> guideAnchors, Dictionary<Mark, Mark> adjustments)
         {
             Mark connector;
             if (adjustments == null || !adjustments.TryGetValue(original, out connector)) connector = original.Transformed(change);
             Point start = connector.Endpoint(0), end = connector.Endpoint(1);
             var startAttachment = connector.StartAttachment;
             var endAttachment = connector.EndAttachment;
-            var startHit = startAttachment.IsFree
+            var startHit = startAttachment.IsFree && connector.HasEndpointInk(0)
                 ? FindAnchor(marks, start, now, end, excluded: original, adjustments: adjustments) : null;
             if (startHit.HasValue) start = startHit.Value.Position;
-            var endHit = endAttachment.IsFree
+            var endHit = endAttachment.IsFree && connector.HasEndpointInk(1)
                 ? FindAnchor(marks, end, now, start, excluded: original, adjustments: adjustments) : null;
             if (!startHit.HasValue && !endHit.HasValue) return adjustments;
             if (adjustments == null) adjustments = new Dictionary<Mark, Mark>();
             if (startHit.HasValue) {
                 startAttachment = AttachTo(startHit.Value, adjustments);
-                guideTargets.Add(startHit.Value.Mark);
+                guideAnchors.Add(startHit.Value);
             }
             if (endHit.HasValue) {
                 end = endHit.Value.Position;
                 endAttachment = AttachTo(endHit.Value, adjustments);
-                guideTargets.Add(endHit.Value.Mark);
+                guideAnchors.Add(endHit.Value);
             }
             adjustments[original] = connector.WithConnectorEndpoints(start, end, startAttachment, endAttachment);
             return adjustments;

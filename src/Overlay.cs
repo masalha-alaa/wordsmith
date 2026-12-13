@@ -424,7 +424,7 @@ namespace Wordsmith
             if (!includePointer) return;
             if (preview != null) preview.Draw(dc, studio.Now);
             if (drawingAnchor.HasValue && drawingAnchor.Value.Mark.Alpha(studio.Now) > 0)
-                ShapeAttachments.DrawAnchors(dc, drawingAnchor.Value.Mark);
+                ShapeAttachments.DrawAnchor(dc, drawingAnchor.Value.Position);
             if (selecting) return;
             if (studio.Tool == Tool.Spotlight)
                 dc.DrawEllipse(ThemeColors.SpotlightFill, new Pen(ThemeColors.SpotlightOutline, InkSettings.SpotlightBorder),
