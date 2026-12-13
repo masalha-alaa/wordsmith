@@ -9,7 +9,7 @@ namespace Wordsmith
         private static readonly Pen Guide = new Pen(ThemeColors.Mint, 1) { DashStyle = DashStyles.Dash };
         private Rect? target;
         private double position;
-        private bool centerMatch;
+        private bool usesCenter;
         internal double Offset { get; private set; }
 
         internal void Consider(double low, double high, Rect bounds, bool x,
@@ -20,17 +20,22 @@ namespace Wordsmith
             Consider(low, last, bounds, min, max);
             Consider(high, first, bounds, min, max);
             Consider(high, last, bounds, min, max);
-            if (includeCenter)
-                Consider((low + high) / 2, (first + last) / 2, bounds, min, max, center: true);
+            if (!includeCenter) return;
+            double center = (low + high) / 2, targetCenter = (first + last) / 2;
+            Consider(center, targetCenter, bounds, min, max, centerMatch: true);
+            Consider(center, first, bounds, min, max, centerMatch: true);
+            Consider(center, last, bounds, min, max, centerMatch: true);
+            Consider(low, targetCenter, bounds, min, max, centerMatch: true);
+            Consider(high, targetCenter, bounds, min, max, centerMatch: true);
         }
 
-        private void Consider(double from, double to, Rect bounds, double min, double max, bool center = false)
+        private void Consider(double from, double to, Rect bounds, double min, double max, bool centerMatch = false)
         {
             double change = to - from, distance = Math.Abs(change);
             if (change < min || change > max || distance > ShapeSettings.SnapDistance) return;
             double best = Math.Abs(Offset);
-            if (target.HasValue && (distance > best || (distance == best && (center || !centerMatch)))) return;
-            target = bounds; position = to; Offset = change; centerMatch = center;
+            if (target.HasValue && (distance > best || (distance == best && (centerMatch || !usesCenter)))) return;
+            target = bounds; position = to; Offset = change; usesCenter = centerMatch;
         }
 
         internal void Draw(DrawingContext dc, Rect box, bool x)

@@ -2004,7 +2004,7 @@ namespace Wordsmith
             var doc = studio.Document;
             doc.Clear();
             var moving = Draw(Tool.Rectangle, new Point(150, 150), new Point(190, 180), 2);
-            var target = Draw(Tool.Rectangle, new Point(240, 210), new Point(310, 270), 2);
+            var target = Draw(Tool.Rectangle, new Point(240, 210), new Point(310, 286), 2);
             doc.Add(moving); doc.Add(target);
             var overlay = studio.Overlay;
             var surface = ((Canvas)overlay.Content).Children[0];
@@ -2076,15 +2076,17 @@ namespace Wordsmith
             var edgeTarget = Draw(Tool.Rectangle, new Point(265, 310), new Point(325, 340), 2);
             doc.Add(moving); doc.Add(centerTarget); doc.Add(edgeTarget);
             var surface = ((Canvas)studio.Overlay.Content).Children[0];
-            WithModifier(0x12, 0xA4, delegate {
-                Mouse(hwnd, 0x0201, 1, 165, 165);
-                Mouse(hwnd, 0x0200, 1, 284, 244);
+            Func<Point, bool> hasGuidesAt = point => {
                 var guides = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
                     .Where(drawing => drawing.Pen != null && drawing.Pen.DashStyle == DashStyles.Dash)
                     .Select(drawing => drawing.Geometry).OfType<LineGeometry>().ToArray();
-                Check(guides.Any(line => line.StartPoint.X == 291 && line.EndPoint.X == 291) &&
-                    guides.Any(line => line.StartPoint.Y == 247 && line.EndPoint.Y == 247),
-                    "Alt-drag draws dashed guides through both aligned centers");
+                return guides.Any(line => line.StartPoint.X == point.X && line.EndPoint.X == point.X) &&
+                    guides.Any(line => line.StartPoint.Y == point.Y && line.EndPoint.Y == point.Y);
+            };
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 165, 165);
+                Mouse(hwnd, 0x0200, 1, 284, 244);
+                Check(hasGuidesAt(new Point(291, 247)), "Alt-drag draws dashed guides through both aligned centers");
                 Mouse(hwnd, 0x0202, 0, 284, 244);
             });
             Check(doc.Marks[0].VisibleBounds == new Rect(270, 231, 42, 32),
@@ -2096,6 +2098,18 @@ namespace Wordsmith
             Rect snapped = doc.Marks[0].VisibleBounds;
             Check(snapped.Left == edgeTarget.VisibleBounds.Left && snapped.Top == 231,
                 "An equally close edge wins over the center on one axis while the other axis still centers");
+            doc.Clear();
+
+            var mixedTarget = Draw(Tool.Rectangle, new Point(240, 222), new Point(310, 290), 2);
+            doc.Add(moving); doc.Add(mixedTarget);
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 165, 165);
+                Mouse(hwnd, 0x0200, 1, 245, 225);
+                Check(hasGuidesAt(new Point(275, 221)), "Alt-drag shows guides for edge-to-center and center-to-edge matches");
+                Mouse(hwnd, 0x0202, 0, 245, 225);
+            });
+            Check(doc.Marks[0].VisibleBounds == new Rect(233, 205, 42, 32),
+                "A right edge snaps to a horizontal center coordinate while the vertical center snaps to a top edge");
             doc.Clear();
         }
         private static void VerifyTemporarySelectionMenuHover(Studio studio, IntPtr hwnd)
