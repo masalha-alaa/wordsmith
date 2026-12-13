@@ -547,7 +547,7 @@ namespace Wordsmith
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
         internal const string SaveCapture = "Opens the PNG save dialog.";
-        internal const string SaveAndCopyCapture = "Copies to the clipboard, then opens the PNG save dialog.";
+        internal const string SaveAndCopyCapture = "Copies to the clipboard and opens the save dialog.";
         internal const string CopyCapture = "Copies the screenshot to the clipboard.";
         internal const string RestartNumberStepsAtZero = "Start Number steps at 0 when Wordsmith opens, when you click Restart, or when you right-click the canvas with Number steps active. Turn this off to start at 1.";
         internal const string SnapShapeAttachments = "Snap line and arrow ends to shapes or join them to other endpoints. Connections follow as you move the ink.";
