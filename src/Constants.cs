@@ -162,7 +162,7 @@ namespace Wordsmith
         internal static readonly TimeSpan ShortcutStatusInterval = TimeSpan.FromSeconds(2);
         internal static readonly TimeSpan CollapseDuration = TimeSpan.FromMilliseconds(180);
         internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(100);
-        internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(320);
+        internal static readonly TimeSpan DismissDelay = TimeSpan.FromMilliseconds(350);
         internal const int TooltipDelayMilliseconds = 600;
         internal static readonly TimeSpan AnimationInterval = TimeSpan.FromMilliseconds(30);
         internal const int CaptureDelayMilliseconds = 90;
