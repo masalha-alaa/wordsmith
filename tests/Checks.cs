@@ -598,6 +598,7 @@ namespace Wordsmith
             Check(shortcutScroll.VerticalOffset == offset && shortcutScroll.ExtentHeight == extent &&
                 assign.PointToScreen(new Point()).Y == rowTop, "Assigning a custom shortcut keeps the scroll position and row stable");
             shortcuts.Close();
+            studio.Run(CommandIds.Cursor);
             studio.Run("Line");
             Click(FindButton(studio.Rail, "Line"));
             var row = PopupButton("Corner");
@@ -659,8 +660,21 @@ namespace Wordsmith
                 }
             studio.Run("Undo");
             Action edit = delegate {
-                var menu = PopupButton(studio.SelectedShape.Name).ContextMenu;
-                ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                var shapeRow = PopupButton(studio.SelectedShape.Name);
+                shapeRow.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                    { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+                var menu = shapeRow.ContextMenu;
+                Check(menu.IsOpen, "Right-click opens the custom shape menu for editing");
+                SelectionAction(menu, "Edit").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(!menu.IsOpen, "Editing closes the custom shape context menu");
+
+                var pointer = FindButton(studio.Rail, CommandIds.Cursor);
+                HoverEvent(pointer, WpfMouse.MouseEnterEvent);
+                WaitForUi(Timing.HoverDelay);
+                Check(PopupButton(UiText.HighlightedCursor) != null, "Pointer opens on hover after closing the shape editor");
+                HoverEvent(pointer, WpfMouse.MouseLeaveEvent);
+                WaitForUi(Timing.DismissDelay);
+                Check(PopupButton(UiText.HighlightedCursor) == null, "Pointer dismisses on mouse leave after closing the shape editor");
             };
             Click(FindButton(studio.Rail, studio.SelectedShape.Name));
             WithShapeEditor(edit, (editor, pad, name) => {
@@ -694,13 +708,18 @@ namespace Wordsmith
             studio.Rail.HideFlyout();
             foreach (bool confirm in new[] { false, true }) {
                 Click(FindButton(studio.Rail, "Elbow"));
-                var menu = PopupButton("Elbow").ContextMenu;
+                var shapeRow = PopupButton("Elbow");
+                shapeRow.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                    { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+                var menu = shapeRow.ContextMenu;
+                Check(menu.IsOpen, "Right-click opens the custom shape menu for deletion");
                 Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                     var prompt = Application.Current.Windows.OfType<DeleteShapeDialog>().Single();
                     Check(FindText(prompt, "Remove \"Elbow\" from Shapes?"), "Confirmation identifies the shape");
                     Click(FindButton(prompt, confirm ? "Delete" : "Cancel"));
                 }), DispatcherPriority.ApplicationIdle);
-                ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                SelectionAction(menu, "Delete").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(!menu.IsOpen, "Deleting closes the custom shape context menu");
                 Check(studio.Prefs.CustomShapes.Count == (confirm ? 4 : 5), confirm ? "Confirming deletes the custom shape" : "Canceling deletion keeps the custom shape");
             }
             Check(studio.Tool == Defaults.ShapeTool && !studio.Bindings.Any(b => b.Command == entry.Command) &&

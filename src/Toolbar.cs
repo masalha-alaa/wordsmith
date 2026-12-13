@@ -31,7 +31,7 @@ namespace Wordsmith
         private readonly DispatcherTimer hintDuration = new DispatcherTimer();
         private FrameworkElement hintOwner;
         private string pending, opened;
-        private bool shapeMenuOpen;
+        private ContextMenu openShapeMenu;
         private readonly Canvas flyoutSurface = new Canvas();
         private Rect flyoutBounds;
         private bool flyoutOnLeft;
@@ -97,7 +97,7 @@ namespace Wordsmith
             hover.Tick += delegate { hover.Stop(); if (pending != null) ShowFlyout(pending); };
             dismiss.Tick += delegate {
                 dismiss.Stop();
-                if (!shapeMenuOpen && opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
+                if (openShapeMenu == null && opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
             };
             LocationChanged += delegate { CloseHoverHint(); HideFlyout(); };
             SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(studio.WheelMessage); };
@@ -366,7 +366,9 @@ namespace Wordsmith
         }
         internal void HideFlyout()
         {
-            hover.Stop(); dismiss.Stop(); pending = null; opened = null; flyout.IsOpen = false;
+            hover.Stop(); dismiss.Stop(); pending = null; opened = null;
+            CloseShapeMenu();
+            flyout.IsOpen = false;
             flyoutPanels.Clear();
         }
         private void ShowFlyout(string id)
@@ -374,6 +376,7 @@ namespace Wordsmith
             CloseHoverHint();
             hover.Stop(); dismiss.Stop(); pending = null;
             if (opened == id && flyout.IsOpen) return;
+            CloseShapeMenu();
             if (opened == CommandIds.Palette) flyoutPanels.Remove(CommandIds.Palette);
             var panel = MeasuredFlyout(id);
             Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
@@ -586,16 +589,25 @@ namespace Wordsmith
             menu.Items.Add(edit); menu.Items.Add(delete);
             var normalBackground = row.Background;
             menu.Opened += delegate {
-                shapeMenuOpen = true;
+                if (openShapeMenu != menu) CloseShapeMenu();
+                openShapeMenu = menu;
                 row.Background = ThemeColors.Hover;
                 hover.Stop(); dismiss.Stop();
             };
             menu.Closed += delegate {
-                shapeMenuOpen = false;
                 row.Background = normalBackground;
+                if (openShapeMenu != menu) return;
+                openShapeMenu = null;
                 if (opened != null) dismiss.Start();
             };
             return menu;
+        }
+        private void CloseShapeMenu()
+        {
+            if (openShapeMenu == null) return;
+            var menu = openShapeMenu;
+            openShapeMenu = null;
+            menu.IsOpen = false;
         }
         private static void AttachContextMenu(FrameworkElement target, ContextMenu menu, PlacementMode placement)
         {
