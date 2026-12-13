@@ -254,8 +254,8 @@ namespace Wordsmith
                 if (adjustments != null && adjustments.ContainsKey(mark)) continue;
                 Rect target = mark.VisibleBounds;
                 if (target.IsEmpty) continue;
-                columnAlignment.Consider(bounds.Left, bounds.Right, target, true);
-                rowAlignment.Consider(bounds.Top, bounds.Bottom, target, false);
+                columnAlignment.Consider(bounds.Left, bounds.Right, target, true, includeCenter: true);
+                rowAlignment.Consider(bounds.Top, bounds.Bottom, target, false, includeCenter: true);
             }
             var correction = new Vector(columnAlignment.Offset, rowAlignment.Offset);
             if (correction != new Vector()) {

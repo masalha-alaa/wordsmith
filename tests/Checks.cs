@@ -1992,6 +1992,7 @@ namespace Wordsmith
             VerifySelectionGrouping(studio, hwnd);
             VerifySelectionHandles(studio, hwnd);
             VerifyAltShapeAlignment(studio, hwnd);
+            VerifyAltShapeCenterAlignment(studio, hwnd);
             VerifySelectionColors(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
             VerifyTemporaryShapeSelection(studio, hwnd);
@@ -2065,6 +2066,36 @@ namespace Wordsmith
 
             studio.Prefs.SnapShapeAttachments = snapAttachments;
             studio.Run(CommandIds.Select);
+            doc.Clear();
+        }
+        private static void VerifyAltShapeCenterAlignment(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            var moving = Draw(Tool.Rectangle, new Point(150, 150), new Point(190, 180), 2);
+            var centerTarget = Draw(Tool.Rectangle, new Point(260, 220), new Point(322, 274), 2);
+            var edgeTarget = Draw(Tool.Rectangle, new Point(265, 310), new Point(325, 340), 2);
+            doc.Add(moving); doc.Add(centerTarget); doc.Add(edgeTarget);
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 165, 165);
+                Mouse(hwnd, 0x0200, 1, 284, 244);
+                var guides = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                    .Where(drawing => drawing.Pen != null && drawing.Pen.DashStyle == DashStyles.Dash)
+                    .Select(drawing => drawing.Geometry).OfType<LineGeometry>().ToArray();
+                Check(guides.Any(line => line.StartPoint.X == 291 && line.EndPoint.X == 291) &&
+                    guides.Any(line => line.StartPoint.Y == 247 && line.EndPoint.Y == 247),
+                    "Alt-drag draws dashed guides through both aligned centers");
+                Mouse(hwnd, 0x0202, 0, 284, 244);
+            });
+            Check(doc.Marks[0].VisibleBounds == new Rect(270, 231, 42, 32),
+                "The nearer center wins over an edge and both axes snap on drop");
+            studio.Run("Undo");
+
+            // The later edge target and the earlier center target are both 3 px away on X.
+            WithModifier(0x12, 0xA4, () => DragOnOverlay(hwnd, 165, 165, 283, 244));
+            Rect snapped = doc.Marks[0].VisibleBounds;
+            Check(snapped.Left == edgeTarget.VisibleBounds.Left && snapped.Top == 231,
+                "An equally close edge wins over the center on one axis while the other axis still centers");
             doc.Clear();
         }
         private static void VerifyTemporarySelectionMenuHover(Studio studio, IntPtr hwnd)
