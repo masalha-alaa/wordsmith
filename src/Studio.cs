@@ -120,7 +120,7 @@ namespace Wordsmith
         {
             if (!Prefs.DisabledShortcuts.Remove(command)) Prefs.DisabledShortcuts.Add(command);
             RegisterKeys();
-            Rail.Refresh();
+            Rail.Refresh(shortcutsChanged: true);
             SavePreferences();
         }
         internal void ResetShortcuts()
@@ -131,7 +131,7 @@ namespace Wordsmith
             Prefs.DisabledShortcuts.Clear();
             RebuildBindings();
             SetShortcutEditing(false);
-            Rail.Refresh();
+            Rail.Refresh(shortcutsChanged: true);
             SavePreferences();
         }
         internal string ChangeShortcut(string command, Key key, ModifierKeys modifiers)
@@ -159,7 +159,7 @@ namespace Wordsmith
             Prefs.ShortcutOverrides.RemoveAll(o => o.Command == command);
             if (!unassign && (index >= Shortcuts.All.Length || Shortcuts.All[index].Key != key || Shortcuts.All[index].Modifiers != modifiers))
                 Prefs.ShortcutOverrides.Add(new ShortcutOverride { Command = command, Key = key, Modifiers = modifiers });
-            Rail.Refresh();
+            Rail.Refresh(shortcutsChanged: true);
             SavePreferences();
             return null;
         }

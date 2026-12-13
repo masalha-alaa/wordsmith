@@ -36,6 +36,11 @@ namespace Wordsmith
         private Rect flyoutBounds;
         private bool flyoutOnLeft;
         private readonly Dictionary<string, Border> flyoutPanels = new Dictionary<string, Border>();
+        private readonly Dictionary<string, Size> flyoutSizes = new Dictionary<string, Size>();
+        private readonly Dictionary<string, Size> constrainedFlyoutSizes = new Dictionary<string, Size>();
+        private double flyoutMaxWidth = double.PositiveInfinity;
+        private CustomShape[] measuredShapes = new CustomShape[0];
+        private int? measuredStepsRestart;
         private Tool pen = Defaults.DrawTool, shape = Defaults.ShapeTool, pointer = Defaults.PointerTool;
         private readonly Border panel;
         private readonly Viewbox view;
@@ -100,6 +105,7 @@ namespace Wordsmith
                 if (openShapeMenu == null && opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
             };
             LocationChanged += delegate { CloseHoverHint(); HideFlyout(); };
+            DpiChanged += delegate { HideFlyout(); flyoutSizes.Clear(); constrainedFlyoutSizes.Clear(); };
             SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(studio.WheelMessage); };
             PreviewMouseWheel += RailWheel;
             Closed += delegate { CloseHoverHint(); HideFlyout(); };
@@ -270,9 +276,11 @@ namespace Wordsmith
             System.Windows.Automation.AutomationProperties.SetItemStatus(buttons[CommandIds.Size], studio.Prefs.Width + UiText.PixelSuffix);
             flyoutPanels.Remove(CommandIds.Size);
         }
-        internal void Refresh()
+        internal void Refresh(bool shortcutsChanged = false)
         {
             flyoutPanels.Clear();
+            if (shortcutsChanged)
+                foreach (var id in buttons.Keys.Where(Group).Where(ShowsFlyoutShortcuts)) InvalidateFlyoutSize(id);
             RefreshPenWidth();
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: case Tool.Select: pointer = studio.Tool; break;
@@ -367,6 +375,24 @@ namespace Wordsmith
             flyout.IsOpen = false;
             flyoutPanels.Clear();
         }
+        private void InvalidateFlyoutSize(string id)
+        {
+            flyoutPanels.Remove(id);
+            flyoutSizes.Remove(id);
+            constrainedFlyoutSizes.Remove(id);
+        }
+        private void RefreshFlyoutSizes()
+        {
+            if (!measuredShapes.SequenceEqual(studio.Prefs.CustomShapes)) {
+                measuredShapes = studio.Prefs.CustomShapes.ToArray();
+                InvalidateFlyoutSize(CommandIds.Shape);
+            }
+            int? restart = studio.Tool == Tool.NumberSteps ? studio.NumberStepsRestartNumber : (int?)null;
+            if (measuredStepsRestart != restart) {
+                measuredStepsRestart = restart;
+                InvalidateFlyoutSize(CommandIds.Draw);
+            }
+        }
         private void ShowFlyout(string id)
         {
             CloseHoverHint();
@@ -374,33 +400,31 @@ namespace Wordsmith
             if (opened == id && flyout.IsOpen) return;
             CloseShapeMenu();
             if (opened == CommandIds.Palette) flyoutPanels.Remove(CommandIds.Palette);
-            var panel = MeasuredFlyout(id);
+            RefreshFlyoutSizes();
+            var panel = FlyoutPanel(id);
             Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
             Rect work = new Rect(view.PointFromScreen(pixels.TopLeft), view.PointFromScreen(pixels.BottomRight));
             if (!flyout.IsOpen) {
                 // Keep one layered window stationary for the hover session. Moving a live
                 // popup before WPF has painted its new child can flash its previous image.
                 var groups = buttons.Keys.Where(Group).ToArray();
-                double widest = groups.Max(tool => MeasuredFlyout(tool).DesiredSize.Width);
+                double widest = groups.Max(tool => FlyoutSize(tool).Width);
                 double rightSpace = work.Right - view.ActualWidth - ToolbarLayout.FlyoutGap;
                 double leftSpace = -work.Left - ToolbarLayout.FlyoutGap;
                 flyoutOnLeft = rightSpace < widest && leftSpace > rightSpace;
                 double maxWidth = Math.Max(0, flyoutOnLeft ? leftSpace : rightSpace);
-                flyoutBounds = Rect.Empty;
-                foreach (var tool in groups) {
-                    var groupPanel = MeasuredFlyout(tool);
-                    if (groupPanel.DesiredSize.Width > maxWidth) {
-                        groupPanel.MaxWidth = maxWidth;
-                        groupPanel.Measure(new Size(maxWidth, double.PositiveInfinity));
-                    }
-                    flyoutBounds.Union(PanelBounds(tool, groupPanel, work));
+                if (maxWidth != flyoutMaxWidth) {
+                    flyoutMaxWidth = maxWidth;
+                    constrainedFlyoutSizes.Clear();
                 }
+                flyoutBounds = Rect.Empty;
+                foreach (var tool in groups) flyoutBounds.Union(PanelBounds(tool, FittedFlyoutSize(tool), work));
                 flyoutSurface.Width = flyoutBounds.Width;
                 flyoutSurface.Height = flyoutBounds.Height;
                 flyout.HorizontalOffset = flyoutBounds.Left;
                 flyout.VerticalOffset = flyoutBounds.Top;
             }
-            var bounds = PanelBounds(id, panel, work);
+            var bounds = PanelBounds(id, FitFlyoutPanel(id, panel), work);
             opened = id;
             Canvas.SetLeft(panel, bounds.Left - flyoutBounds.Left);
             Canvas.SetTop(panel, bounds.Top - flyoutBounds.Top);
@@ -408,15 +432,38 @@ namespace Wordsmith
             flyoutSurface.Children.Add(panel);
             flyout.IsOpen = true;
         }
-        private Rect PanelBounds(string id, Border panel, Rect work)
+        private Rect PanelBounds(string id, Size size, Rect work)
         {
-            Size size = panel.DesiredSize;
             double x = flyoutOnLeft ? -ToolbarLayout.FlyoutGap - size.Width : view.ActualWidth + ToolbarLayout.FlyoutGap;
             double y = buttons[id].TranslatePoint(new Point(), view).Y - ToolbarLayout.FlyoutTopOffset;
             return new Rect(Desktop.Clamp(x, work.Left, work.Right - size.Width),
                 Desktop.Clamp(y, work.Top, work.Bottom - size.Height), size.Width, size.Height);
         }
-        private Border MeasuredFlyout(string id)
+        private Size FlyoutSize(string id)
+        {
+            Size size;
+            return flyoutSizes.TryGetValue(id, out size) ? size : FlyoutPanel(id).DesiredSize;
+        }
+        private Size FittedFlyoutSize(string id)
+        {
+            var size = FlyoutSize(id);
+            if (size.Width <= flyoutMaxWidth) return size;
+            if (!constrainedFlyoutSizes.TryGetValue(id, out size))
+                constrainedFlyoutSizes[id] = size = FitFlyoutPanel(id, FlyoutPanel(id));
+            return size;
+        }
+        private Size FitFlyoutPanel(string id, Border panel)
+        {
+            double width = flyoutSizes[id].Width > flyoutMaxWidth ? flyoutMaxWidth : double.PositiveInfinity;
+            panel.MaxWidth = width;
+            panel.Measure(new Size(width, double.PositiveInfinity));
+            return panel.DesiredSize;
+        }
+        private static bool ShowsFlyoutShortcuts(string id)
+        {
+            return id != CommandIds.Fade && id != CommandIds.Size && id != CommandIds.Palette;
+        }
+        private Border FlyoutPanel(string id)
         {
             Border existing;
             if (flyoutPanels.TryGetValue(id, out existing)) return existing;
@@ -510,7 +557,7 @@ namespace Wordsmith
             var available = new Size(double.PositiveInfinity, double.PositiveInfinity);
             // A SharedSizeGroup can grow after the popup is positioned. Reserve the widest
             // shortcut on every row before using the panel width to anchor its right edge.
-            if (id != CommandIds.Fade && id != CommandIds.Size && id != CommandIds.Palette) {
+            if (ShowsFlyoutShortcuts(id)) {
                 var rows = stack.Children.OfType<Button>().Select(b => (Grid)b.Content).ToArray();
                 double width = 0;
                 foreach (var row in rows) {
@@ -521,6 +568,10 @@ namespace Wordsmith
                 foreach (var row in rows) row.ColumnDefinitions[row.ColumnDefinitions.Count - 1].Width = new GridLength(width);
             }
             wrap.Measure(available);
+            Size previousSize;
+            if (flyoutSizes.TryGetValue(id, out previousSize) && previousSize != wrap.DesiredSize)
+                constrainedFlyoutSizes.Remove(id);
+            flyoutSizes[id] = wrap.DesiredSize;
             flyoutPanels.Add(id, wrap);
             return wrap;
         }

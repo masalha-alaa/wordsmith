@@ -117,6 +117,7 @@ namespace Wordsmith
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyFlyoutLayoutCache(studio.Rail);
             VerifyShapeEditorMonitors(studio);
             VerifyBoards(studio);
             Save(Render(studio.Rail), "toolbar-check.png");
@@ -2929,6 +2930,20 @@ namespace Wordsmith
             held[modifier] = held[side] = 0x80;
             if (!SetKeyboardState(held)) throw new Win32Exception();
             try { action(); } finally { SetKeyboardState(previous); }
+        }
+        private static void VerifyFlyoutLayoutCache(Toolbar rail)
+        {
+            var menu = FindButton(rail, AppInfo.Name);
+            Click(menu);
+            Check(PopupButton(CommandIds.CreateShape) != null, "The toolbar menu opens on first use");
+            Click(menu);
+            rail.Refresh();
+            Click(menu);
+            var panels = (System.Collections.IDictionary)typeof(Toolbar).GetField("flyoutPanels",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(rail);
+            Check(PopupButton(CommandIds.CreateShape) != null && panels.Count == 1 && panels.Contains(CommandIds.Menu),
+                "Reopening the toolbar menu after a refresh builds only the requested flyout");
+            rail.HideFlyout();
         }
         private static void VerifyToolbarChanges(Studio studio)
         {
