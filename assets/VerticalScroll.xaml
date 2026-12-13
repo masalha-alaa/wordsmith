@@ -4,7 +4,7 @@
     <Border Background="Transparent"/>
   </ControlTemplate>
   <Style TargetType="ScrollBar">
-    <Setter Property="Width" Value="12"/>
+    <Setter Property="Width" Value="{DynamicResource ScrollBarWidth}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Template">
       <Setter.Value>

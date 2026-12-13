@@ -16,6 +16,7 @@ namespace Wordsmith
     {
         private readonly Studio studio;
         private readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        private readonly StackPanel shortcutHeader = new StackPanel { Margin = DetailsLayout.ShortcutHeaderMargin, Background = Brushes.Transparent };
         private readonly StackPanel body = new StackPanel { Margin = DetailsLayout.BodyMargin };
         private readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 #if STORE
@@ -62,6 +63,12 @@ namespace Wordsmith
             tabs.Margin = DetailsLayout.TabStripMargin; DockPanel.SetDock(tabs, Dock.Top); layout.Children.Add(tabs);
             var rule = new Border { Height = ControlLayout.BorderWidth, Background = ThemeColors.Edge };
             DockPanel.SetDock(rule, Dock.Top); layout.Children.Add(rule);
+            DockPanel.SetDock(shortcutHeader, Dock.Top); layout.Children.Add(shortcutHeader);
+            shortcutHeader.MouseWheel += delegate(object sender, MouseWheelEventArgs e) {
+                var wheel = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent };
+                scroll.RaiseEvent(wheel);
+                e.Handled = wheel.Handled;
+            };
             scroll.Resources = Theme.ScrollResources();
             scroll.Content = body; layout.Children.Add(scroll);
             Grid.SetIsSharedSizeScope(body, true);
@@ -95,7 +102,11 @@ namespace Wordsmith
             UseLayoutRounding = showShortcuts;
             // Keep the gutter reserved when filtered results fit and the scrollbar track hides.
             scroll.VerticalScrollBarVisibility = showShortcuts ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto;
+            shortcutHeader.Visibility = showShortcuts ? Visibility.Visible : Visibility.Collapsed;
+            shortcutHeader.Children.Clear();
+            body.Margin = showShortcuts ? DetailsLayout.ShortcutListMargin : DetailsLayout.BodyMargin;
             shortcutButtons.Clear();
+            shortcutStatus = null;
             shortcutSearch = null;
             shortcutRows = null;
             shortcutWidthSamples = null;
@@ -109,14 +120,14 @@ namespace Wordsmith
                 b.Click += delegate { Select(target); }; tabs.Children.Add(b);
             }
             if (page == CommandIds.Settings) {
-                Heading(UiText.Toolbar);
+                body.Children.Add(Heading(UiText.Toolbar));
                 Toggle(UiText.LaunchOnStartup, HelpText.LaunchOnStartup, false, StartupRegistration.SetAsync, StartupRegistration.ReadAsync);
                 Toggle(UiText.Tooltips, HelpText.Tooltips, studio.Prefs.Tooltips, v => studio.Prefs.Tooltips = v);
                 Toggle(UiText.GlobalShortcuts, HelpText.GlobalShortcuts, studio.Prefs.Shortcuts,
                     delegate(bool v) { studio.Prefs.Shortcuts = v; studio.RegisterKeys(); });
-                Heading(UiText.Screenshots);
+                body.Children.Add(Heading(UiText.Screenshots));
                 Toggle(UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
-                Heading(UiText.Ink);
+                body.Children.Add(Heading(UiText.Ink));
                 ClickShapeSizeSetting();
                 Paragraph(HelpText.RememberInkStyle);
                 Toggle(UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
@@ -135,10 +146,10 @@ namespace Wordsmith
                     studio.ResetShortcuts();
                     RefreshShortcutRows();
                 };
-                Heading(UiText.KeyboardShortcuts, reset);
+                shortcutHeader.Children.Add(Heading(UiText.KeyboardShortcuts, reset));
                 shortcutStatus = Theme.Label(UiText.EditShortcuts, AppFonts.Body, ThemeColors.Muted);
                 shortcutStatus.TextWrapping = TextWrapping.Wrap;
-                body.Children.Add(shortcutStatus);
+                shortcutHeader.Children.Add(shortcutStatus);
                 AddShortcutSearch();
                 shortcutRows = new StackPanel();
                 shortcutWidthSamples = new Grid { Visibility = Visibility.Hidden,
@@ -165,7 +176,7 @@ namespace Wordsmith
             } else {
                 var mark = new Image { Source = Theme.Logo, Height = DetailsLayout.AboutLogoSize, Width = DetailsLayout.AboutLogoSize,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = DetailsLayout.AboutLogoMargin };
-                body.Children.Add(mark); Heading(AppInfo.Name);
+                body.Children.Add(mark); body.Children.Add(Heading(AppInfo.Name));
                 Paragraph(AppInfo.DisplayVersion);
 #if STORE
                 if (storeUpdateControls == null) storeUpdateControls = CreateStoreUpdateControls();
@@ -242,7 +253,7 @@ namespace Wordsmith
             field.Children.Add(shortcutSearch);
             field.Children.Add(placeholder);
             field.Children.Add(clear);
-            body.Children.Add(field);
+            shortcutHeader.Children.Add(field);
             clear.Click += delegate {
                 shortcutSearch.Focus();
                 shortcutSearch.Clear();
@@ -490,12 +501,12 @@ namespace Wordsmith
             foreach (var binding in studio.Bindings.Skip(Shortcuts.All.Length)) ReserveShortcutWidth(binding.Gesture);
             RefreshShortcutRows();
         }
-        private void Heading(string text, Button action = null)
+        private static DockPanel Heading(string text, Button action = null)
         {
             var row = new DockPanel { Margin = DetailsLayout.HeadingMargin };
             if (action != null) { DockPanel.SetDock(action, Dock.Right); row.Children.Add(action); }
             row.Children.Add(Theme.Label(text, AppFonts.SectionHeading, ThemeColors.Ink, true));
-            body.Children.Add(row);
+            return row;
         }
         private void Paragraph(string text)
         {

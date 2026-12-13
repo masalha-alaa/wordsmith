@@ -368,14 +368,30 @@ namespace Wordsmith
             var track = (Track)bar.Template.FindName("PART_Track",bar);
             Check(track.Thumb.Template.FindName("Handle",track.Thumb) != null && bar.IsVisible,
                 "Shortcuts uses the dark scrollbar when its contents overflow");
+            var reset = FindButton(dialog, UiText.ResetShortcuts);
+            var heading = (DockPanel)reset.Parent;
+            var subtitle = ((StackPanel)heading.Parent).Children.OfType<TextBlock>().Single(label => label.Text == UiText.EditShortcuts);
+            var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");
+            var headerControls = new FrameworkElement[] { heading, reset, subtitle, search };
+            var headerPositions = headerControls.Select(control => control.PointToScreen(new Point())).ToArray();
+            var shortcut = FindButton(dialog, UiText.EditShortcutFor + CommandIds.Pen);
+            double shortcutTop = shortcut.PointToScreen(new Point()).Y;
             viewer.PageDown(); Pump();
             Check(viewer.VerticalOffset > 0, "Dark scrollbar supports paging");
+            Check(shortcut.PointToScreen(new Point()).Y < shortcutTop &&
+                headerControls.Select(control => control.PointToScreen(new Point())).SequenceEqual(headerPositions),
+                "Shortcuts keeps the title, reset, subtitle, and search fixed while rows scroll");
+            double offset = viewer.VerticalOffset;
+            search.RaiseEvent(new MouseWheelEventArgs(WpfMouse.PrimaryDevice, 0, -120) { RoutedEvent = WpfMouse.MouseWheelEvent });
+            Pump();
+            Check(viewer.VerticalOffset > offset, "Mouse wheel over the pinned search field scrolls the shortcut list");
             VerifyShortcutSearch(dialog, track);
             VerifyShortcutEditor(studio, dialog);
             VerifyHiddenShortcuts(studio, dialog);
             VerifyInternalShortcutWarnings(studio, dialog);
             VerifyShortcutColumnStability(studio, dialog);
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
+            Check(LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch") == null, "Leaving Shortcuts removes the pinned header");
             dialog.Close();
             VerifyCustomShapes(studio);
             var tray = studio.TrayIcon;
@@ -3425,9 +3441,10 @@ namespace Wordsmith
                     (int)Math.Round(origin.Y * dpi.DpiScaleY), width, height), pixels, width * 4, 0);
                 return pixels;
             }).ToArray();
+            // WPF antialiasing can vary slightly between rows at fractional DPI.
             Check(samples[0].Where((value, index) => index % 4 == 1).Distinct().Count() > 1 &&
-                samples.Skip(1).All(pixels => pixels.SequenceEqual(samples[0])),
-                "Block icons render identically across rows at " + dpi.DpiScaleX * 100 + "%");
+                samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
+                "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
         }
         private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)
         {

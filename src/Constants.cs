@@ -226,7 +226,10 @@ namespace Wordsmith
     {
         internal const double Width = 410;
         internal const double Height = 482;
+        internal const double ScrollBarWidth = 12;
         internal static readonly Thickness BodyMargin = new Thickness(19, 17, 19, 18);
+        internal static readonly Thickness ShortcutHeaderMargin = new Thickness(BodyMargin.Left, BodyMargin.Top, BodyMargin.Right + ScrollBarWidth, 0);
+        internal static readonly Thickness ShortcutListMargin = new Thickness(BodyMargin.Left, 0, BodyMargin.Right, BodyMargin.Bottom);
         internal const double CornerRadius = 12;
         internal const double TitleBarHeight = 54;
         internal static readonly Thickness TitleBarMargin = new Thickness(14, 0, 9, 0);

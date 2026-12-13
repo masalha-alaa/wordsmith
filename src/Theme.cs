@@ -58,6 +58,7 @@ namespace Wordsmith
         internal static ResourceDictionary ScrollResources()
         {
             var styles = (ResourceDictionary)LoadMarkup("VerticalScroll.xaml");
+            styles["ScrollBarWidth"] = DetailsLayout.ScrollBarWidth;
             styles["ScrollThumb"] = ThemeColors.Edge;
             styles["ScrollHover"] = ThemeColors.Muted;
             return styles;
