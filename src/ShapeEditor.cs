@@ -55,6 +55,8 @@ namespace Wordsmith
             System.Windows.Automation.AutomationProperties.SetName(pad, "Shape drawing area");
             var fill = Theme.MenuCheckBox("Fill", false);
             fill.Name = "ShapeEditorFill";
+            // The Fill checkbox is currently unused in the custom shape editor.
+            fill.Visibility = Visibility.Collapsed;
             RoutedEventHandler toggleFill = delegate { pad.FillNewStrokes = fill.IsChecked == true; };
             fill.Checked += toggleFill; fill.Unchecked += toggleFill;
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 3, Margin = DetailsLayout.ParagraphMargin };
