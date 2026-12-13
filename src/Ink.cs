@@ -21,7 +21,7 @@ namespace Wordsmith
         private List<Point> points = new List<Point>();
         private Transform placement = Transform.Identity;
         private object attachmentId;
-        private Point[] anchors;
+        private Point[] anchors, openConnectorEnds;
         internal EndpointAttachment StartAttachment, EndAttachment;
         internal object AttachmentId { get { return attachmentId ?? (attachmentId = new object()); } }
         internal bool IsConnector { get { return Tool == Tool.Line || Tool == Tool.Arrow; } }
@@ -69,7 +69,7 @@ namespace Wordsmith
             geometry = null;
             inkArea = null;
             visibleBounds = null;
-            anchors = null;
+            anchors = null; openConnectorEnds = null;
             placedFill = null;
         }
 
@@ -103,6 +103,17 @@ namespace Wordsmith
             }
         }
         internal bool HasInkAtAnchor(Point local) { return eraseClip == null || eraseClip.FillContains(local); }
+
+        internal Point[] OpenCustomConnectorEnds
+        {
+            get {
+                if (openConnectorEnds != null) return openConnectorEnds;
+                if (Tool != Tool.Custom || ShapeTemplate == null || points.Count < 2) return Array.Empty<Point>();
+                var stamp = CustomShape.Placement(CustomOutline, points[0], points[1]);
+                return openConnectorEnds = stamp.HasValue
+                    ? ShapeTemplate.OpenConnectorEnds.Select(stamp.Value.Transform).ToArray() : Array.Empty<Point>();
+            }
+        }
 
         internal Mark WithEndpoint(int end, Point position, EndpointAttachment attachment)
         {

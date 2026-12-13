@@ -1817,6 +1817,7 @@ namespace Wordsmith
             Check(doc.Marks.Contains(movedRight) && doc.Marks.Contains(reattached), "Undoing a target deletion restores its attachment");
 
             VerifyConnectorJoints(studio, hwnd, surface);
+            VerifyCustomShapeSnapping(studio, hwnd, surface);
             studio.Prefs.SnapShapeAttachments = false;
             studio.Prefs.FadeEnabled = fading;
             doc.Clear();
@@ -1906,6 +1907,77 @@ namespace Wordsmith
             doc.DeleteSelected(new System.Collections.Generic.HashSet<Mark> { doc.Marks[0] });
             Check(doc.Marks.All(mark => mark.StartAttachment.Joint == joint && mark.StartAttachment.Target == null),
                 "Removing the shape leaves the two connectors joined");
+        }
+        private static void VerifyCustomShapeSnapping(Studio studio, IntPtr hwnd, FrameworkElement surface)
+        {
+            var doc = studio.Document;
+            doc.Clear();
+            CustomShape shape = null;
+            WithShapeEditor(() => studio.Run(CommandIds.CreateShape), (editor, pad, name) => {
+                Click(FindButton(editor, "Rectangle"));
+                EditorDrag(editor, pad, new Point(40, 90), new Point(110, 150));
+                Click(FindButton(editor, "Arrow"));
+                EditorDrag(editor, pad, new Point(110, 120), new Point(170, 120));
+                Click(FindButton(editor, "Line"));
+                EditorDrag(editor, pad, new Point(75, 150), new Point(75, 205));
+                shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Custom connectors", pad.Strokes);
+            });
+            var strokes = shape.OpenDrawing();
+            var rect = strokes[0].StylusPoints;
+            Point corner = rect[0].ToPoint();
+            Point leftEdgeMid = corner + (rect[3].ToPoint() - corner) / 2;
+            Point center = corner + (rect[2].ToPoint() - corner) / 2;
+            Point arrowTip = strokes[1].StylusPoints[1].ToPoint();
+            Point lineEnd = strokes[2].StylusPoints[1].ToPoint();
+            Check(new System.Collections.Generic.HashSet<Point>(shape.OpenConnectorEnds).SetEquals(new[] { arrowTip, lineEnd }),
+                "Only the open line end and arrow tip can initiate custom shape snaps");
+
+            var left = Draw(Tool.Custom, new Point(100, 140), new Point(230, 270), 2);
+            left.CustomOutline = shape.Outline; left.ShapeTemplate = shape;
+            Matrix shift = Matrix.Identity;
+            shift.Translate(230, 10);
+            var right = left.Transformed(shift);
+            Matrix stamp = CustomShape.Placement(shape.Outline, left.Points[0], left.Points[1]).Value;
+            Point leftTip = stamp.Transform(arrowTip);
+            Point rightEdgeMid = shift.Transform(stamp.Transform(leftEdgeMid));
+            studio.Run(CommandIds.Select);
+            foreach (bool moveArrowSide in new[] { false, true }) {
+                doc.Clear();
+                doc.Add(left); doc.Add(right);
+                int moving = moveArrowSide ? 0 : 1, still = 1 - moving;
+                var before = doc.Marks[moving];
+                Point movingAnchor = moveArrowSide ? stamp.Transform(arrowTip) : stamp.Transform(leftEdgeMid);
+                Point fixedAnchor = moveArrowSide ? rightEdgeMid : leftTip;
+                Point grip = before.Placement.Transform(stamp.Transform(center));
+                Vector drag = fixedAnchor - before.Placement.Transform(movingAnchor);
+                int x = (int)Math.Round(grip.X), y = (int)Math.Round(grip.Y);
+                int endX = x + (int)Math.Round(drag.X) + 3, endY = y + (int)Math.Round(drag.Y) + 2;
+
+                Mouse(hwnd, 0x0200, 0, x, y);
+                Mouse(hwnd, 0x0201, 1, x, y);
+                Mouse(hwnd, 0x0200, 1, endX, endY);
+                var drawing = VisualTreeHelper.GetDrawing(surface);
+                Check(doc.Marks[moving] == before && drawing.Children.OfType<GeometryDrawing>().Any(item =>
+                    item.Geometry is EllipseGeometry && (((EllipseGeometry)item.Geometry).Center - fixedAnchor).Length < .01),
+                    "The stationary snap anchor is shown while moving the " + (moveArrowSide ? "arrow" : "rectangle") + " side");
+                Mouse(hwnd, 0x0202, 0, endX, endY);
+                var snapped = doc.Marks[moving];
+                Check((snapped.Placement.Transform(movingAnchor) - fixedAnchor).Length < .01 &&
+                    snapped.Placement.Transform(new Vector(1, 1)) == before.Placement.Transform(new Vector(1, 1)) &&
+                    doc.Marks[still] == (moveArrowSide ? right : left),
+                    "Only the dragged custom shape moves to align the arrow tip and rectangle midpoint");
+                studio.Run("Undo");
+                Check(doc.Marks[moving] == before, "One undo restores the unsnapped custom shape");
+                studio.Run("Redo");
+                Check(doc.Marks[moving] == snapped, "Redo restores the snapped custom shape");
+            }
+
+            var box = Draw(Tool.Rectangle, new Point(400, 300), new Point(450, 350), 2);
+            var marks = new System.Collections.Generic.List<Mark> { left, box };
+            Vector nearCorner = new Point(403, 352) - stamp.Transform(corner);
+            var guides = new System.Collections.Generic.HashSet<Mark>();
+            Check(ShapeAttachments.SnapShapeMove(marks, left, nearCorner, studio.Now, guides) == nearCorner && guides.Count == 0,
+                "Two nearby corners do not snap without an open line or arrow end");
         }
         private static void VerifyShapeSelection(Studio studio, IntPtr hwnd)
         {

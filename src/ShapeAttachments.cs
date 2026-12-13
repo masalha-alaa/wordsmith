@@ -102,6 +102,45 @@ namespace Wordsmith
                 if (mark.HasInkAtAnchor(local)) DrawAnchor(dc, placement.Transform(local));
         }
 
+        internal static Vector SnapShapeMove(List<Mark> marks, Mark moving, Vector drag, double now, HashSet<Mark> guideTargets)
+        {
+            if (!moving.IsAttachmentTarget) return drag;
+            Rect search = moving.VisibleBounds;
+            if (search.IsEmpty) return drag;
+            search.Offset(drag);
+            search.Inflate(ShapeSettings.SnapDistance, ShapeSettings.SnapDistance);
+
+            Matrix moved = moving.Placement;
+            moved.Translate(drag.X, drag.Y);
+            var movingEnds = new HashSet<Point>(moving.OpenCustomConnectorEnds);
+            var movedAnchors = moving.AttachmentAnchors.Where(moving.HasInkAtAnchor)
+                .Select(point => new { Position = moved.Transform(point), IsOpenEnd = movingEnds.Contains(point) }).ToArray();
+            Mark nearest = null;
+            Vector offset = new Vector();
+            double best = SnapRadiusSquared;
+            for (int i = marks.Count - 1; i >= 0; i--) {
+                Mark target = marks[i];
+                if (target == moving || !target.IsAttachmentTarget || target.Alpha(now) <= 0 || !search.IntersectsWith(target.VisibleBounds))
+                    continue;
+                var targetEnds = new HashSet<Point>(target.OpenCustomConnectorEnds);
+                if (movingEnds.Count == 0 && targetEnds.Count == 0) continue;
+                Matrix placement = target.Placement;
+                foreach (Point local in target.AttachmentAnchors.Where(target.HasInkAtAnchor)) {
+                    bool isOpenEnd = targetEnds.Contains(local);
+                    Point anchor = placement.Transform(local);
+                    foreach (var from in movedAnchors) {
+                        if (!isOpenEnd && !from.IsOpenEnd) continue;
+                        Vector correction = anchor - from.Position;
+                        double distance = correction.LengthSquared;
+                        if (distance > best || (distance == best && nearest != null)) continue;
+                        best = distance; offset = correction; nearest = target;
+                    }
+                }
+            }
+            if (nearest != null) guideTargets.Add(nearest);
+            return drag + offset;
+        }
+
         private struct LooseEnd
         {
             internal readonly Mark Connector;
