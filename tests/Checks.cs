@@ -1201,7 +1201,7 @@ namespace Wordsmith
             var toolRow = (Panel)FindButton(editor, "Ellipse").Parent;
             var rows = toolRow.Children.Cast<Button>().GroupBy(button => button.TranslatePoint(new Point(), toolRow).Y)
                 .Select(row => string.Join(" ", row.Select(button => ((TextBlock)button.Content).Text)));
-            Check(rows.SequenceEqual(new[] { "Ellipse Rectangle Triangle", "Line Arrow Pen" }),
+            Check(rows.SequenceEqual(new[] { "Line Arrow Pen", "Rectangle Ellipse Triangle" }),
                 "Custom shape editor displays the drawing tools in two rows");
             foreach (var tool in ToolPresets.Shapes) {
                 var button = FindButton(editor, tool);
@@ -1311,8 +1311,10 @@ namespace Wordsmith
             Click(FindButton(studio.Rail, CommandIds.Rectangle));
             var triangle = PopupButton(CommandIds.Triangle);
             var shapes = (Panel)triangle.Parent;
-            Check(shapes.Children.IndexOf(triangle) == shapes.Children.IndexOf(PopupButton(CommandIds.Rectangle)) + 1 &&
-                FindText(triangle, "Ctrl+Shift+T"), "Triangle appears below Rectangle in Shapes with its shortcut");
+            var shapeNames = shapes.Children.OfType<Button>().Take(5).Select(button => AutomationProperties.GetName(button));
+            Check(shapeNames.SequenceEqual(new[] { "Line", "Arrow", "Rectangle", "Ellipse", "Triangle" }),
+                "The Shapes flyout displays its built-in tools in order");
+            Check(FindText(triangle, "Ctrl+Shift+T"), "Triangle displays its shortcut in Shapes");
             Click(triangle);
             Check(studio.Tool == Tool.Triangle && FindButton(studio.Rail, CommandIds.Triangle) != null, "Selecting Triangle updates the Shapes button");
             foreach (Tool tool in new[] { Tool.Line, Tool.Arrow, Tool.Rectangle, Tool.Ellipse, Tool.Triangle }) {

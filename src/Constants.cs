@@ -50,7 +50,7 @@ namespace Wordsmith
         internal const int EllipseSegments = 96;
         internal const double MoveHitRadius = 4;
         internal const double StrokeWidth = 3;
-        internal static readonly Tool[] EditorTools = { Tool.Ellipse, Tool.Rectangle, Tool.Triangle, Tool.Line, Tool.Arrow, Tool.Pen };
+        internal static readonly Tool[] EditorTools = { Tool.Line, Tool.Arrow, Tool.Pen, Tool.Rectangle, Tool.Ellipse, Tool.Triangle };
     }
 
     internal static class ColorPickerLayout
@@ -105,7 +105,7 @@ namespace Wordsmith
         internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
         internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight, CommandIds.Select };
         internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text, CommandIds.NumberSteps };
-        internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Ellipse, CommandIds.Rectangle, CommandIds.Triangle, CommandIds.Arrow };
+        internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Arrow, CommandIds.Rectangle, CommandIds.Ellipse, CommandIds.Triangle };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
         internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.Tips, CommandIds.About, CommandIds.Close };
         internal static readonly string[] DetailsTabs = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.Tips, CommandIds.About };
