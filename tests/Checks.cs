@@ -307,6 +307,12 @@ namespace Wordsmith
             Check(studio.Document.Marks.Count == 0, "Undo does not revive expired ink");
             VerifyPartialErase();
             VerifyToolbarChanges(studio);
+            // The toolbar palette checks above expect the first use of its custom color swatch.
+            var previousTool = studio.Tool;
+            VerifyColorPreviewPacing();
+            VerifyFillColorPreview(studio, hwnd);
+            VerifyCustomColorPreview(studio, hwnd);
+            studio.Run(previousTool.ToString());
             VerifyTips(studio);
             var dialog = new Details(studio, "Settings") { Owner = studio.Rail }; dialog.Show(); Pump();
             CheckFocusFrame(FindButton(dialog, "Tooltips on"));
@@ -393,11 +399,6 @@ namespace Wordsmith
             dialog.Select("About"); Check(FindText(dialog, AppInfo.DisplayVersion), "About shows the current version");
             Check(LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch") == null, "Leaving Shortcuts removes the pinned header");
             dialog.Close();
-            var previousTool = studio.Tool;
-            VerifyColorPreviewPacing();
-            VerifyFillColorPreview(studio, hwnd);
-            VerifyCustomColorPreview(studio, hwnd);
-            studio.Run(previousTool.ToString());
             VerifyCustomShapes(studio);
             var tray = studio.TrayIcon;
             var trayActions = tray.ContextMenu.MenuItems;
@@ -1079,7 +1080,7 @@ namespace Wordsmith
             EditorMouse(editor, pad, 0x0200, 0, right); EditorMouse(editor, pad, 0x0201, 1, right);
             EditorMouse(editor, pad, 0x0200, 1, near);
             Check(guideCount() == 3, "Equal legs on an ellipse show two ticks and a level-tip guide");
-            EditorMouse(editor, pad, 0x0200, 1, new Point(278, 160));
+            EditorMouse(editor, pad, 0x0200, 1, new Point(285, 160));
             Check(guideCount() == 1, "Level tips show a guide even at different lengths");
             EditorMouse(editor, pad, 0x0200, 1, new Point(280, 200));
             Check(guideCount() == 0, "Dragging past the match releases the length snap and guides");
@@ -1198,6 +1199,12 @@ namespace Wordsmith
             var rect = PointBounds(pad.Strokes.Last().StylusPoints);
             Check(Math.Abs(rect.Width - oval.Width) > 1 && Math.Abs(rect.Height - oval.Height) > 3,
                 "Unchecked size snapping leaves nearby dimensions free");
+            // Leave enough space between anchors to exercise outline snapping on its own.
+            Click(FindButton(editor, "Clear"));
+            Click(FindButton(editor, "Ellipse"));
+            EditorDrag(editor, pad, new Point(170, 35), new Point(310, 175));
+            Click(FindButton(editor, "Rectangle"));
+            EditorDrag(editor, pad, new Point(30, 180), new Point(120, 260));
             var saved = CustomShape.Create(Guid.NewGuid().ToString("N"), "Outline test", pad.Strokes).OpenDrawing();
             pad.Strokes.Clear(); pad.Strokes.Add(saved);
             rect = PointBounds(saved[1].StylusPoints);
@@ -1205,7 +1212,7 @@ namespace Wordsmith
             Point a = curve[5].ToPoint(), b = curve[6].ToPoint();
             Point between = a + (b - a) / 2;
             var nearCurve = between + new Vector(3, 1);
-            var nearEdge = new Point(rect.Left + 3, rect.Top + 16);
+            var nearEdge = new Point(rect.Left + 3, rect.Top + rect.Height / 4);
             checkbox.IsChecked = true;
             Click(FindButton(editor, "Line"));
             EditorDrag(editor, pad, nearEdge, nearCurve);

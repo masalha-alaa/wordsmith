@@ -44,3 +44,13 @@
 - Lines and arrows now snap and attach to shapes by default. You can change this under **Settings → Ink**.
 - Fixed menu items losing their hover highlight while holding **Ctrl**.
 - Check for updates in the **About** tab.
+
+## 1.1.6
+
+- Fill built-in and custom shapes. Use **Fill…** on a selected shape to set its interior color independently of its outline.
+- Adjust opacity for ink and fills. The custom ink and fill pickers preview changes on selected drawings before you apply them.
+- Press **Ctrl+A** with **Select shapes** active to select every drawing. Hold **Alt** while dragging a selection to snap its edges and centerlines to nearby shapes, with on-canvas alignment guides.
+- The Drawing surface button remembers your last whiteboard or blackboard across restarts. The board covers the toolbar's monitor, including in screenshots with the background enabled.
+- The **Shapes** flyout shows tool icons, and custom shape actions open at the pointer. The custom shape editor opens full-size on the toolbar's monitor even when displays use different scaling.
+- The **Shortcuts** header stays visible while you scroll. **Tips** explains the new selection and alignment shortcuts.
+- The Microsoft Store edition checks for updates in **About** and offers to open the Store when one is available.
