@@ -161,6 +161,31 @@ namespace Wordsmith
                 BorderThickness = new Thickness(outlined ? ControlLayout.BorderWidth : 0), Cursor = System.Windows.Input.Cursors.Hand,
                 Padding = new Thickness(0) };
             System.Windows.Automation.AutomationProperties.SetName(button, name);
+            button.Template = ButtonTemplate(typeof(Button));
+            return button;
+        }
+        internal static RadioButton Segment(string name)
+        {
+            var label = Label(name, AppFonts.SettingLabel, ThemeColors.Muted, true);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            var option = new RadioButton { Content = label, Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent, BorderThickness = ControlLayout.Border, FocusVisualStyle = null,
+                Cursor = Cursors.Hand, MinHeight = DetailsLayout.SegmentHeight, Padding = DetailsLayout.TabPadding };
+            System.Windows.Automation.AutomationProperties.SetName(option, name);
+            var template = ButtonTemplate(typeof(RadioButton));
+            var selected = new Trigger { Property = RadioButton.IsCheckedProperty, Value = true };
+            selected.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Active, ControlLayout.ButtonFrame));
+            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ThemeColors.Muted, ControlLayout.ButtonFrame));
+            template.Triggers.Add(selected);
+            template.Triggers.Add(focus);
+            option.Template = template;
+            option.Checked += delegate { label.Foreground = ThemeColors.Mint; };
+            option.Unchecked += delegate { label.Foreground = ThemeColors.Muted; };
+            return option;
+        }
+        private static ControlTemplate ButtonTemplate(System.Type targetType)
+        {
             var frame = new FrameworkElementFactory(typeof(Border), ControlLayout.ButtonFrame);
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(ControlLayout.ButtonRadius));
             frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
@@ -169,12 +194,11 @@ namespace Wordsmith
             var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
             presenter.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
             frame.AppendChild(presenter);
-            var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
+            var template = new ControlTemplate(targetType) { VisualTree = frame };
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
             hover.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Hover, ControlLayout.ButtonFrame));
             template.Triggers.Add(hover);
-            button.Template = template;
-            return button;
+            return template;
         }
     }
 }

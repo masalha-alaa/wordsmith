@@ -117,6 +117,7 @@ namespace Wordsmith
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyScreenshotOutputSettings(studio);
             VerifyFlyoutLayoutCache(studio.Rail);
             VerifyShapeEditorMonitors(studio);
             VerifyBoards(studio);
@@ -3833,6 +3834,60 @@ namespace Wordsmith
             Check(samples[0].Where((value, index) => index % 4 == 1).Distinct().Count() > 1 &&
                 samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
                 "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
+        }
+        private static void VerifyScreenshotOutputSettings(Studio studio)
+        {
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
+            using (var xml = new StringReader("<Preferences><CopyCapture>false</CopyCapture></Preferences>"))
+                Check(((Preferences)serializer.Deserialize(xml)).CaptureOutput == ScreenshotOutput.Save,
+                    "Existing screenshot preferences without clipboard copying keep the save dialog");
+            using (var xml = new StringReader("<Preferences><CopyCapture>true</CopyCapture></Preferences>"))
+                Check(((Preferences)serializer.Deserialize(xml)).CaptureOutput == ScreenshotOutput.Both,
+                    "Existing screenshot preferences with clipboard copying keep both outputs");
+            using (var xml = new StringReader("<Preferences><SaveCapture>false</SaveCapture></Preferences>"))
+                Check(((Preferences)serializer.Deserialize(xml)).CaptureOutput == ScreenshotOutput.Save,
+                    "Invalid screenshot preferences with both outputs off fall back to saving");
+
+            var dialog = new Details(studio, CommandIds.Settings) { Owner = studio.Rail };
+            dialog.Show(); Pump();
+            try {
+                var group = (Grid)LogicalTreeHelper.FindLogicalNode(dialog, "ScreenshotOutputOptions");
+                var choices = group.Children.OfType<RadioButton>().ToArray();
+                Check(choices.Select(AutomationProperties.GetName).SequenceEqual(new[] {
+                    UiText.SaveScreenshot, UiText.SaveAndCopyScreenshot, UiText.CopyToClipboard }),
+                    "Screenshots settings show Save screenshot, Both, and Copy to clipboard in order");
+                Check(choices[0].IsChecked == true && FindText(dialog, HelpText.SaveCapture),
+                    "Screenshots default to the PNG save dialog");
+                var source = (HwndSource)PresentationSource.FromVisual(dialog);
+                Check(choices[0].Focus(), "The selected screenshot output accepts keyboard focus");
+                PressKey(source.Handle, 0x27, 0x014D0001);
+                Check(choices[1].IsKeyboardFocused && choices[1].IsChecked == true && FindText(dialog, HelpText.SaveAndCopyCapture),
+                    "Right arrow selects Both and updates the screenshot description");
+                PressKey(source.Handle, 0x25, 0x014B0001);
+                Check(choices[0].IsChecked == true && studio.Prefs.CaptureOutput == ScreenshotOutput.Save,
+                    "Left arrow returns to Save screenshot");
+
+                var copy = choices[2];
+                Point center = copy.TranslatePoint(new Point(copy.ActualWidth / 2, copy.ActualHeight / 2), dialog);
+                var hit = dialog.InputHitTest(center) as DependencyObject;
+                Check(hit == copy || (hit != null && copy.IsAncestorOf(hit)), "Copy to clipboard can be clicked in the Settings window");
+                var click = typeof(RadioButton).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                click.Invoke(copy, null);
+                Check(copy.IsChecked == true && FindText(dialog, HelpText.CopyCapture), "Selecting Copy to clipboard updates the screenshot description");
+                click.Invoke(copy, null);
+                Check(copy.IsChecked == true && copy.IsTabStop && choices.Count(option => option.IsChecked == true) == 1,
+                    "Activating the selected screenshot output keeps exactly one option selected");
+                using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                    var saved = (Preferences)serializer.Deserialize(file);
+                    Check(saved.CaptureOutput == ScreenshotOutput.Copy && saved.CopyCapture && !saved.SaveCapture,
+                        "Clipboard-only screenshot output is saved in preferences");
+                }
+                Save(Render((FrameworkElement)dialog.Content), "screenshot-settings-check.png");
+            } finally {
+                dialog.Close();
+                studio.Prefs.CaptureOutput = ScreenshotOutput.Save;
+                studio.SavePreferences();
+            }
         }
         private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)
         {

@@ -475,6 +475,7 @@ namespace Wordsmith
         {
             capturing = true; Rail.HideFlyout();
             bool includeBackground = Prefs.IncludeCaptureBackground;
+            var output = Prefs.CaptureOutput;
             try {
                 if (Prefs.LastScreenshotMode != mode) {
                     Prefs.LastScreenshotMode = mode;
@@ -510,15 +511,17 @@ namespace Wordsmith
                     } finally { Overlay.Opacity = 1; Rail.Opacity = 1; if (details != null) details.Opacity = 1; }
                 }
                 var result = Compose(desktop, bounds, includeBackground);
-                if (Prefs.CopyCapture) {
+                if (output != ScreenshotOutput.Save) {
                     try { CopyScreenshot(result, includeBackground); }
                     catch (System.Runtime.InteropServices.ExternalException) {
-                        MessageBox.Show(Rail, CaptureSettings.ClipboardBusy, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                        string message = output == ScreenshotOutput.Both ? CaptureSettings.ClipboardBusyWithSave : CaptureSettings.ClipboardBusy;
+                        MessageBox.Show(Rail, message, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 }
+                if (output == ScreenshotOutput.Copy) return;
                 var save = new SaveFileDialog { Title = CaptureSettings.SaveTitle, Filter = CaptureSettings.FileFilter,
                     AddExtension = true, DefaultExt = CaptureSettings.Extension,
-                        FileName = CaptureSettings.NamePrefix + DateTime.Now.ToString(CaptureSettings.TimestampFormat),
+                    FileName = CaptureSettings.NamePrefix + DateTime.Now.ToString(CaptureSettings.TimestampFormat),
                     InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
                 if (save.ShowDialog(Rail) == true) {
                     using (var stream = save.OpenFile()) SavePng(result, stream);

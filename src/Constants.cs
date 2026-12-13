@@ -121,6 +121,7 @@ namespace Wordsmith
         internal const bool ShortcutsEnabled = true;
         internal const bool TooltipsEnabled = true;
         internal const bool CopyCapture = false;
+        internal const bool SaveCapture = true;
         internal const string InkColor = InkColors.Cyan;
         internal const Tool PointerTool = Tool.Cursor;
         internal const Board Surface = Board.Desktop;
@@ -251,6 +252,8 @@ namespace Wordsmith
         internal static readonly Thickness HeadingMargin = new Thickness(0, 4, 0, 8);
         internal static readonly Thickness ParagraphMargin = new Thickness(0, 0, 0, 13);
         internal static readonly Thickness ToggleRowMargin = new Thickness(0, 2, 0, 12);
+        internal const double SegmentHeight = 32;
+        internal const double SegmentInset = 2;
         internal const double ThumbSize = 13;
         internal const double ThumbRadius = 7;
         internal const double TrackRadius = 9;
@@ -307,7 +310,8 @@ namespace Wordsmith
 
     internal static class CaptureSettings
     {
-        internal const string ClipboardBusy = "The clipboard is busy. You can still save the PNG.";
+        internal const string ClipboardBusy = "The clipboard is busy. Try taking the screenshot again.";
+        internal const string ClipboardBusyWithSave = "The clipboard is busy. You can still save the PNG.";
         internal const string ClipboardPngFormat = "PNG";
         internal const string SaveTitle = "Save annotated screenshot";
         internal const string FileFilter = "PNG image (*.png)|*.png";
@@ -483,6 +487,8 @@ namespace Wordsmith
         internal const string Tooltips = "Tooltips";
         internal const string GlobalShortcuts = "Global shortcuts";
         internal const string Screenshots = "Screenshots";
+        internal const string SaveScreenshot = "Save screenshot";
+        internal const string SaveAndCopyScreenshot = "Both";
         internal const string CopyToClipboard = "Copy to clipboard";
         internal const string Ink = "Ink";
         internal const string ClickShapeSize = "Click shape size";
@@ -540,7 +546,9 @@ namespace Wordsmith
         internal const string StartupChangeFailed = "Windows could not change this setting. Check Apps → Startup in Windows Settings.";
         internal const string Tooltips = "Show tool names and shortcuts on hover.";
         internal const string GlobalShortcuts = "Use Wordsmith shortcuts in any app. When ink is hidden, only the show/hide shortcut stays active.";
-        internal const string CopyCapture = "Copy the annotated image before choosing a PNG file.";
+        internal const string SaveCapture = "Opens the PNG save dialog.";
+        internal const string SaveAndCopyCapture = "Copies to the clipboard, then opens the PNG save dialog.";
+        internal const string CopyCapture = "Copies the screenshot to the clipboard.";
         internal const string RestartNumberStepsAtZero = "Start Number steps at 0 when Wordsmith opens, when you click Restart, or when you right-click the canvas with Number steps active. Turn this off to start at 1.";
         internal const string SnapShapeAttachments = "Snap line and arrow ends to shapes or join them to other endpoints. Connections follow as you move the ink.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";

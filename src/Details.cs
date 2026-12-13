@@ -157,7 +157,7 @@ namespace Wordsmith
             Toggle(body, UiText.GlobalShortcuts, HelpText.GlobalShortcuts, studio.Prefs.Shortcuts,
                 delegate(bool v) { studio.Prefs.Shortcuts = v; studio.RegisterKeys(); });
             body.Children.Add(Heading(UiText.Screenshots));
-            Toggle(body, UiText.CopyToClipboard, HelpText.CopyCapture, studio.Prefs.CopyCapture, v => studio.Prefs.CopyCapture = v);
+            ScreenshotOutputSetting(body);
             body.Children.Add(Heading(UiText.Ink));
             ClickShapeSizeSetting(body);
             Paragraph(body, HelpText.RememberInkStyle);
@@ -630,6 +630,55 @@ namespace Wordsmith
             desc.Margin = DetailsLayout.DescriptionMargin;
             labels.Children.Add(desc);
             return labels;
+        }
+        private void ScreenshotOutputSetting(StackPanel body)
+        {
+            var row = new StackPanel { Margin = DetailsLayout.ToggleRowMargin };
+            var track = Theme.Box(ThemeColors.Panel, ControlLayout.ButtonRadius + DetailsLayout.SegmentInset, DetailsLayout.SegmentInset);
+            track.BorderBrush = ThemeColors.Edge;
+            track.BorderThickness = ControlLayout.Border;
+            var segments = new Grid { Name = "ScreenshotOutputOptions" };
+            segments.ColumnDefinitions.Add(new ColumnDefinition());
+            segments.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            segments.ColumnDefinitions.Add(new ColumnDefinition());
+            var description = Theme.Label(string.Empty, AppFonts.SettingDescription, ThemeColors.Muted);
+            description.TextWrapping = TextWrapping.Wrap;
+            description.Margin = DetailsLayout.DescriptionMargin;
+            AddScreenshotOutput(segments, description, ScreenshotOutput.Save, UiText.SaveScreenshot, HelpText.SaveCapture);
+            AddScreenshotOutput(segments, description, ScreenshotOutput.Both, UiText.SaveAndCopyScreenshot, HelpText.SaveAndCopyCapture);
+            AddScreenshotOutput(segments, description, ScreenshotOutput.Copy, UiText.CopyToClipboard, HelpText.CopyCapture);
+            segments.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key != Key.Left && e.Key != Key.Right) return;
+                int index = segments.Children.IndexOf(e.OriginalSource as UIElement);
+                if (index < 0) return;
+                int step = e.Key == Key.Left ? -1 : 1;
+                int count = segments.Children.Count;
+                var next = (RadioButton)segments.Children[(index + step + count) % count];
+                next.Focus();
+                next.IsChecked = true;
+                e.Handled = true;
+            };
+            track.Child = segments;
+            row.Children.Add(track);
+            row.Children.Add(description);
+            body.Children.Add(row);
+        }
+        private void AddScreenshotOutput(Grid segments, TextBlock description, ScreenshotOutput output, string name, string help)
+        {
+            var option = Theme.Segment(name);
+            System.Windows.Automation.AutomationProperties.SetHelpText(option, help);
+            option.IsTabStop = studio.Prefs.CaptureOutput == output;
+            option.IsChecked = option.IsTabStop;
+            if (option.IsTabStop) description.Text = help;
+            option.Checked += delegate {
+                option.IsTabStop = true;
+                description.Text = help;
+                studio.Prefs.CaptureOutput = output;
+                studio.SavePreferences();
+            };
+            option.Unchecked += delegate { option.IsTabStop = false; };
+            Grid.SetColumn(option, segments.Children.Count);
+            segments.Children.Add(option);
         }
         private void Toggle(StackPanel body, string name, string description, bool value, Action<bool> update)
         {

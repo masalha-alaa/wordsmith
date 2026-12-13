@@ -16,6 +16,7 @@ namespace Wordsmith
     }
 
     public enum ScreenshotMode { CurrentMonitor, AllMonitors, SelectArea }
+    internal enum ScreenshotOutput { Save, Both, Copy }
 
     public sealed class Preferences
     {
@@ -40,6 +41,18 @@ namespace Wordsmith
         public bool Shortcuts = Defaults.ShortcutsEnabled;
         public bool Tooltips = Defaults.TooltipsEnabled;
         public bool CopyCapture = Defaults.CopyCapture;
+        // Older preferences omit this field and always open the save dialog.
+        public bool SaveCapture = Defaults.SaveCapture;
+        internal ScreenshotOutput CaptureOutput {
+            get {
+                if (!CopyCapture) return ScreenshotOutput.Save;
+                return SaveCapture ? ScreenshotOutput.Both : ScreenshotOutput.Copy;
+            }
+            set {
+                CopyCapture = value == ScreenshotOutput.Both || value == ScreenshotOutput.Copy;
+                SaveCapture = value != ScreenshotOutput.Copy;
+            }
+        }
         public bool IncludeCaptureBackground = true;
         public ScreenshotMode LastScreenshotMode = ScreenshotMode.CurrentMonitor;
         public Board LastBoard = Defaults.BoardTool;
