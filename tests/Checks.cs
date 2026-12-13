@@ -2022,11 +2022,126 @@ namespace Wordsmith
             VerifySelectionMenu(studio, hwnd);
             VerifySelectionGrouping(studio, hwnd);
             VerifySelectionHandles(studio, hwnd);
+            VerifyAltShapeAlignment(studio, hwnd);
+            VerifyAltShapeCenterAlignment(studio, hwnd);
             VerifySelectionColors(studio, hwnd);
             VerifyIdleFade(studio, hwnd);
             VerifyTemporaryShapeSelection(studio, hwnd);
             doc.Clear(); studio.Run(CommandIds.Cursor);
             Desktop.Place(studio.Rail, railOrigin.X, railOrigin.Y); Pump();
+        }
+        private static void VerifyAltShapeAlignment(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            doc.Clear();
+            var moving = Draw(Tool.Rectangle, new Point(150, 150), new Point(190, 180), 2);
+            var target = Draw(Tool.Rectangle, new Point(240, 210), new Point(310, 286), 2);
+            doc.Add(moving); doc.Add(target);
+            var overlay = studio.Overlay;
+            var surface = ((Canvas)overlay.Content).Children[0];
+            Func<int> guideCount = () => VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>().Count(
+                drawing => drawing.Geometry is LineGeometry && drawing.Pen != null &&
+                    drawing.Pen.Brush == ThemeColors.Mint && drawing.Pen.DashStyle == DashStyles.Dash);
+            Action begin = delegate {
+                Mouse(hwnd, 0x0201, 1, 165, 165);
+                Mouse(hwnd, 0x0200, 1, 209, 221);
+            };
+            Action drop = () => Mouse(hwnd, 0x0202, 0, 209, 221);
+            Action<int, int> altKey = (message, flags) => {
+                SendMessage(hwnd, message, new IntPtr(0x12), new IntPtr(flags)); Pump();
+            };
+
+            begin();
+            Check(guideCount() == 0, "Dragging without Alt shows no alignment guides");
+            WithModifier(0x12, 0xA4, delegate {
+                altKey(0x0104, 0x20380001);
+                Check(guideCount() == 2, "Pressing Alt mid-drag shows both guides with the pointer stationary");
+            });
+            altKey(0x0105, unchecked((int)0xC0380001));
+            Check(guideCount() == 0, "Releasing Alt mid-drag clears the guides with the pointer stationary");
+            drop();
+            Check(doc.Marks[0].VisibleBounds == new Rect(193, 205, 42, 32), "Releasing Alt before dropping restores the free move");
+            studio.Run("Undo");
+
+            WithModifier(0x12, 0xA5, delegate { begin(); drop(); });
+            Rect snapped = doc.Marks[0].VisibleBounds;
+            Check(snapped.Right == target.VisibleBounds.Left && snapped.Top == target.VisibleBounds.Top &&
+                snapped.Size == moving.VisibleBounds.Size && guideCount() == 0,
+                "Dropping with right Alt commits both edge alignments, preserves size, and clears the guides");
+            studio.Run("Undo");
+            Check(doc.Marks[0] == moving, "One undo restores an Alt-aligned move");
+
+            bool snapAttachments = studio.Prefs.SnapShapeAttachments;
+            studio.Prefs.SnapShapeAttachments = true;
+            studio.Run(CommandIds.Select);
+            var line = Draw(Tool.Line, new Point(234, 206), new Point(234, 280), 2);
+            doc.Add(line);
+            WithModifier(0x12, 0xA4, delegate {
+                begin();
+                Check(guideCount() == 0, "A connector snap takes priority over Alt alignment");
+                drop();
+            });
+            Check(doc.Marks[0].VisibleBounds == new Rect(193, 205, 42, 32) &&
+                doc.Marks[2].StartAttachment.Target == moving.AttachmentId,
+                "An Alt-drag preserves the existing connector snap and attachment");
+
+            doc.Clear();
+            doc.Add(moving); doc.Add(target);
+            var follower = Draw(Tool.Line, new Point(150, 150), new Point(110, 100), 2);
+            doc.Add(follower, new ShapeAttachments.Anchor(moving, follower.Endpoint(0)));
+            studio.Run(CommandIds.Pen);
+            WithModifier(0x11, 0xA2, () => WithModifier(0x12, 0xA4, delegate { begin(); drop(); }));
+            Check(doc.Marks[0].VisibleBounds == snapped && doc.Marks[2].Endpoint(0) == new Point(198, 210) &&
+                doc.Marks[2].Endpoint(1) == follower.Endpoint(1) && doc.Marks[2].StartAttachment.Target == moving.AttachmentId,
+                "Alt aligns during temporary Ctrl selection and existing connections follow the aligned shape");
+
+            studio.Prefs.SnapShapeAttachments = snapAttachments;
+            studio.Run(CommandIds.Select);
+            doc.Clear();
+        }
+        private static void VerifyAltShapeCenterAlignment(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            var moving = Draw(Tool.Rectangle, new Point(150, 150), new Point(190, 180), 2);
+            var centerTarget = Draw(Tool.Rectangle, new Point(260, 220), new Point(322, 274), 2);
+            var edgeTarget = Draw(Tool.Rectangle, new Point(265, 310), new Point(325, 340), 2);
+            doc.Add(moving); doc.Add(centerTarget); doc.Add(edgeTarget);
+            var surface = ((Canvas)studio.Overlay.Content).Children[0];
+            Func<Point, bool> hasGuidesAt = point => {
+                var guides = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
+                    .Where(drawing => drawing.Pen != null && drawing.Pen.DashStyle == DashStyles.Dash)
+                    .Select(drawing => drawing.Geometry).OfType<LineGeometry>().ToArray();
+                return guides.Any(line => line.StartPoint.X == point.X && line.EndPoint.X == point.X) &&
+                    guides.Any(line => line.StartPoint.Y == point.Y && line.EndPoint.Y == point.Y);
+            };
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 165, 165);
+                Mouse(hwnd, 0x0200, 1, 284, 244);
+                Check(hasGuidesAt(new Point(291, 247)), "Alt-drag draws dashed guides through both aligned centers");
+                Mouse(hwnd, 0x0202, 0, 284, 244);
+            });
+            Check(doc.Marks[0].VisibleBounds == new Rect(270, 231, 42, 32),
+                "The nearer center wins over an edge and both axes snap on drop");
+            studio.Run("Undo");
+
+            // The later edge target and the earlier center target are both 3 px away on X.
+            WithModifier(0x12, 0xA4, () => DragOnOverlay(hwnd, 165, 165, 283, 244));
+            Rect snapped = doc.Marks[0].VisibleBounds;
+            Check(snapped.Left == edgeTarget.VisibleBounds.Left && snapped.Top == 231,
+                "An equally close edge wins over the center on one axis while the other axis still centers");
+            doc.Clear();
+
+            var mixedTarget = Draw(Tool.Rectangle, new Point(240, 222), new Point(310, 290), 2);
+            doc.Add(moving); doc.Add(mixedTarget);
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 165, 165);
+                Mouse(hwnd, 0x0200, 1, 245, 225);
+                Check(hasGuidesAt(new Point(275, 221)), "Alt-drag shows guides for edge-to-center and center-to-edge matches");
+                Mouse(hwnd, 0x0202, 0, 245, 225);
+            });
+            Check(doc.Marks[0].VisibleBounds == new Rect(233, 205, 42, 32),
+                "A right edge snaps to a horizontal center coordinate while the vertical center snaps to a top edge");
+            doc.Clear();
         }
         private static void VerifyTemporarySelectionMenuHover(Studio studio, IntPtr hwnd)
         {

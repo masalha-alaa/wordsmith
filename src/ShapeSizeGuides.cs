@@ -9,7 +9,6 @@ namespace Wordsmith
     {
         private readonly List<ShapeOutline> outlines;
         private static readonly Pen Dimension = new Pen(ThemeColors.Mint, 1.5);
-        private static readonly Pen Alignment = new Pen(ThemeColors.Mint, 1) { DashStyle = DashStyles.Dash };
         private Rect preview = Rect.Empty;
         private Tool kind;
         private Point grip;
@@ -39,13 +38,9 @@ namespace Wordsmith
         }
         private double EdgeOffset(double low, double high, bool x, double min, double max)
         {
-            double best = double.PositiveInfinity;
-            foreach (var outline in outlines) {
-                double a = Low(outline.Bounds, x), b = High(outline.Bounds, x);
-                Consider(a - low, min, max, ref best); Consider(b - low, min, max, ref best);
-                Consider(a - high, min, max, ref best); Consider(b - high, min, max, ref best);
-            }
-            return double.IsInfinity(best) ? 0 : best;
+            var alignment = new ShapeAlignment();
+            foreach (var outline in outlines) alignment.Consider(low, high, outline.Bounds, x, min, max);
+            return alignment.Offset;
         }
         internal Vector AlignMove(Tool tool, Rect box, Point pointer, Rect allowed, bool locked)
         {
@@ -137,11 +132,7 @@ namespace Wordsmith
                 guide = gripAtLow ? highSide : lowSide;
                 aligned = NearestMatch(x, guide, false);
             }
-            if (aligned != null) {
-                double low = Math.Min(Low(preview, !x), Low(aligned.Bounds, !x));
-                double high = Math.Max(High(preview, !x), High(aligned.Bounds, !x));
-                dc.DrawLine(Alignment, Position(guide, low, x), Position(guide, high, x));
-            }
+            if (aligned != null) ShapeAlignment.DrawGuide(dc, preview, aligned.Bounds, guide, x);
             var sizeMatch = NearestMatch(x, Span(preview, x), true);
             if (sizeMatch != null && Span(preview, x) > 0) {
                 DrawDimension(dc, preview, kind, x);
