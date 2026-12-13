@@ -3863,6 +3863,9 @@ namespace Wordsmith
                 PressKey(source.Handle, 0x27, 0x014D0001);
                 Check(choices[1].IsKeyboardFocused && choices[1].IsChecked == true && FindText(dialog, HelpText.SaveAndCopyCapture),
                     "Right arrow selects Both and updates the screenshot description");
+                var selectedFrame = (Border)choices[1].Template.FindName(ControlLayout.ButtonFrame, choices[1]);
+                Check(selectedFrame.Background == ThemeColors.Active && selectedFrame.BorderBrush == Brushes.Transparent &&
+                    choices[1].FocusVisualStyle == null, "The focused screenshot output uses the green highlight without a focus border");
                 PressKey(source.Handle, 0x25, 0x014B0001);
                 Check(choices[0].IsChecked == true && studio.Prefs.CaptureOutput == ScreenshotOutput.Save,
                     "Left arrow returns to Save screenshot");

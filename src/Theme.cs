@@ -175,10 +175,7 @@ namespace Wordsmith
             var template = ButtonTemplate(typeof(RadioButton));
             var selected = new Trigger { Property = RadioButton.IsCheckedProperty, Value = true };
             selected.Setters.Add(new Setter(Border.BackgroundProperty, ThemeColors.Active, ControlLayout.ButtonFrame));
-            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ThemeColors.Muted, ControlLayout.ButtonFrame));
             template.Triggers.Add(selected);
-            template.Triggers.Add(focus);
             option.Template = template;
             option.Checked += delegate { label.Foreground = ThemeColors.Mint; };
             option.Unchecked += delegate { label.Foreground = ThemeColors.Muted; };
