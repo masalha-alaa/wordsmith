@@ -41,7 +41,8 @@ namespace Wordsmith
     internal static class ShapeSettings
     {
         internal const int Capacity = 5;
-        internal const int NameLength = 28;
+        internal const int NameLength = 18;
+        internal const int LegacyNameLength = 28;
         internal const int MaxStrokes = 64;
         internal const int MaxPoints = 8192;
         internal const double PadSize = 360;
@@ -215,6 +216,7 @@ namespace Wordsmith
         internal static readonly Thickness OptionMargin = new Thickness(6, 0, 7, 0);
         internal const double CheckIconSize = 13;
         internal static readonly Thickness CheckMargin = new Thickness(0, 0, 7, 0);
+        internal static readonly Thickness OptionIconMargin = new Thickness(0, 0, 7, 0);
         internal static readonly Thickness OptionLabelMargin = new Thickness(0, 0, 9, 0);
         internal const double OptionHeight = 32;
         internal const double MinimumOptionWidth = 178;

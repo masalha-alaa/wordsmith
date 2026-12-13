@@ -60,7 +60,9 @@ namespace Wordsmith
                         if (binding != null && binding.Command == CommandIds.Eraser) binding.Command = CommandIds.EraseWhole;
                     if (p.DisabledShortcuts.Remove(CommandIds.Eraser)) p.DisabledShortcuts.Add(CommandIds.EraseWhole);
                     var ids = new HashSet<string>();
-                    p.CustomShapes.RemoveAll(s => s == null || ids.Count >= ShapeSettings.Capacity || !s.Valid() || !ids.Add(s.Id));
+                    // Keep shapes saved before the editor's name limit was reduced.
+                    p.CustomShapes.RemoveAll(s => s == null || ids.Count >= ShapeSettings.Capacity ||
+                        !s.Valid(ShapeSettings.LegacyNameLength) || !ids.Add(s.Id));
                     return p;
                 }
             } catch (Exception e) {

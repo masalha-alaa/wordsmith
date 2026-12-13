@@ -156,6 +156,7 @@ namespace Wordsmith
             string error = null;
             bool keepingName = original != null && string.Equals(original.Name, title, StringComparison.OrdinalIgnoreCase);
             if (title.Length == 0) error = "Enter a shape name.";
+            else if (title.Length > ShapeSettings.NameLength) error = "Use " + ShapeSettings.NameLength + " characters or fewer for the shape name.";
             else if (library.Exists(s => s != original && string.Equals(s.Name, title, StringComparison.OrdinalIgnoreCase)) ||
                 (!keepingName && ToolPresets.Shapes.Contains(title, StringComparer.OrdinalIgnoreCase))) error = "Choose a different shape name.";
             else if (pad.Strokes.Count == 0) error = "Draw your shape inside the frame.";

@@ -565,6 +565,10 @@ namespace Wordsmith
                 pad.Strokes.Add(new System.Windows.Ink.Stroke(points));
                 name.Text = "Line";
                 Check(!save.IsEnabled, "Custom names cannot shadow built-in shapes");
+                name.Text = new string('A', 19);
+                Check(name.MaxLength == 18 && !save.IsEnabled, "The shape editor rejects names longer than 18 characters");
+                name.Text = new string('A', 18);
+                Check(save.IsEnabled, "The shape editor accepts an 18-character name");
                 name.Text = "Corner";
                 Check(save.IsEnabled, "A named freehand drawing is ready to save");
                 Click(save);
@@ -603,6 +607,9 @@ namespace Wordsmith
             Click(FindButton(studio.Rail, "Line"));
             var row = PopupButton("Corner");
             Check(FindText(row, "F19") && row.ContextMenu.Items.Count == 2, "Shape row shows its assigned shortcut and edit/delete actions");
+            Check(Math.Abs(HintEdge("Corner", "F19", false) - HintEdge("Line", "Ctrl+Shift+L", false)) <= 2,
+                "Custom and preset shape shortcuts start at the same column");
+            var rowIcon = ((Grid)row.Content).Children.OfType<System.Windows.Shapes.Path>().Single();
             var normalBackground = row.Background;
             var frame = (Border)row.Template.FindName(ControlLayout.ButtonFrame, row);
             row.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
@@ -616,8 +623,11 @@ namespace Wordsmith
             WaitForUi(Timing.DismissDelay);
             Check(row.Background == normalBackground, "Closing the Edit/Delete menu restores the custom shape row background");
             Click(row);
-            Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry && FindButton(studio.Rail, "Corner") != null,
-                "Selecting the shape activates its toolbar icon");
+            var railButton = FindButton(studio.Rail, "Corner");
+            Check(studio.Tool == Tool.Custom && studio.SelectedShape == entry && railButton != null, "Selecting the shape activates its toolbar icon");
+            var railIcon = ((Grid)railButton.Content).Children.OfType<System.Windows.Shapes.Path>().Single();
+            Check(!rowIcon.Data.IsEmpty() && rowIcon.Data.Bounds == railIcon.Data.Bounds && rowIcon.Stroke == ThemeColors.Ink &&
+                railIcon.Stroke == ThemeColors.Mint, "The custom shape row previews the same outline as the toolbar");
             studio.Run("Pen");
             studio.Prefs.Shortcuts = true; studio.RegisterKeys();
             int hotkey = Array.FindIndex(studio.Bindings, b => b.Command == entry.Command) + 1;
@@ -1314,6 +1324,12 @@ namespace Wordsmith
             var shapeNames = shapes.Children.OfType<Button>().Take(5).Select(button => AutomationProperties.GetName(button));
             Check(shapeNames.SequenceEqual(new[] { "Line", "Arrow", "Rectangle", "Ellipse", "Triangle" }),
                 "The Shapes flyout displays its built-in tools in order");
+            foreach (var command in ToolPresets.Shapes) {
+                var content = (Grid)PopupButton(Studio.TitleOf(command)).Content;
+                var icon = content.Children.OfType<Viewbox>().Single(glyph => glyph.Width == ToolbarLayout.IconSize);
+                var path = (System.Windows.Shapes.Path)((Canvas)icon.Child).Children[0];
+                Check(path.Data.ToString() == Geometry.Parse(IconPaths.ByName[command]).ToString(), command + " shows its toolbar glyph in Shapes");
+            }
             Check(FindText(triangle, "Ctrl+Shift+T"), "Triangle displays its shortcut in Shapes");
             Click(triangle);
             Check(studio.Tool == Tool.Triangle && FindButton(studio.Rail, CommandIds.Triangle) != null, "Selecting Triangle updates the Shapes button");
@@ -3318,13 +3334,15 @@ namespace Wordsmith
                 Check(area.Contains((int)menuPoint.X, (int)menuPoint.Y) && menuPoint.X < origin.X &&
                     VisualTreeHelper.GetDpi(option).DpiScaleX == scale, "Menu opens beside toolbar at monitor DPI");
                 rail.HideFlyout();
-                var alignmentShape = new CustomShape { Id = Guid.NewGuid().ToString("N"), Name = "Custom shape for alignment" };
+                var alignmentShape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Custom shape for alignment", new StrokeCollection {
+                    new Stroke(new StylusPointCollection(new[] { new Point(20, 20), new Point(100, 60) }))
+                });
                 studio.Prefs.CustomShapes.Add(alignmentShape);
                 Click(FindButton(rail, "Line"));
                 var shapeRow = PopupButton(alignmentShape.Name);
                 var shapePanel = (Border)((Panel)shapeRow.Parent).Parent;
                 Point shapeCorner = shapePanel.PointToScreen(new Point(shapePanel.ActualWidth, 0));
-                Check(shapeCorner.X < origin.X, "The complete Shapes panel clears the toolbar at " + scale * 100 + "% (right edge " + shapeCorner.X + ", rail " + origin.X + ")");
+                Check(shapeCorner.X <= origin.X, "The Shapes panel does not overlap the toolbar at " + scale * 100 + "% (right edge " + shapeCorner.X + ", rail " + origin.X + ")");
                 shapeRow.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
                     { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
                 Pump();

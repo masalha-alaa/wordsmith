@@ -298,11 +298,7 @@ namespace Wordsmith
                     swatch.BorderBrush = ThemeColors.Muted;
                     grid.Children.Add(swatch);
                 } else if (customIcon) {
-                    double size = ToolbarLayout.IconSize;
-                    grid.Children.Add(new System.Windows.Shapes.Path { Width = size, Height = size,
-                        Data = CustomShape.Place(studio.SelectedShape.Outline, new Point(1, 1), new Point(size - 1, size - 1)),
-                        Stroke = active ? ThemeColors.Mint : ThemeColors.Ink, StrokeThickness = ControlLayout.GlyphStroke,
-                        StrokeLineJoin = PenLineJoin.Round });
+                    grid.Children.Add(CustomShapeIcon(studio.SelectedShape, active ? ThemeColors.Mint : ThemeColors.Ink));
                 } else {
                     string glyph = id == CommandIds.Board ? CommandIds.Board : id == CommandIds.Visible && !studio.Visible ? IconPaths.Hidden : command;
                     grid.Children.Add(Theme.Glyph(glyph, active ? ThemeColors.Mint : ThemeColors.Ink, ToolbarLayout.IconSize));
@@ -438,10 +434,11 @@ namespace Wordsmith
                     if (studio.Tool == Tool.NumberSteps) AddNumberStepControls(stack);
                     break;
                 case CommandIds.Shape:
-                    Options(stack, ToolPresets.Shapes);
+                    foreach (var command in ToolPresets.Shapes)
+                        ShapeOption(stack, command, command == studio.Tool.ToString());
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
                     foreach (var entry in studio.Prefs.CustomShapes) {
-                        var row = Option(stack, entry.Name, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry);
+                        var row = ShapeOption(stack, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry, entry);
                         AttachContextMenu(row, ShapeMenu(entry, wrap, row), PlacementMode.MousePoint);
                     }
                     Divider(stack);
@@ -521,7 +518,7 @@ namespace Wordsmith
                     hint.Measure(available);
                     width = Math.Max(width, hint.DesiredSize.Width);
                 }
-                foreach (var row in rows) row.ColumnDefinitions[2].Width = new GridLength(width);
+                foreach (var row in rows) row.ColumnDefinitions[row.ColumnDefinitions.Count - 1].Width = new GridLength(width);
             }
             wrap.Measure(available);
             flyoutPanels.Add(id, wrap);
@@ -619,21 +616,42 @@ namespace Wordsmith
                 e.Handled = true;
             };
         }
-        private Button Option(Panel stack, string label, string command, bool selected, string measurement = null)
+        private static FrameworkElement CustomShapeIcon(CustomShape entry, Brush stroke)
+        {
+            double size = ToolbarLayout.IconSize;
+            var data = CustomShape.Place(entry.Outline, new Point(1, 1), new Point(size - 1, size - 1));
+            var bounds = data.Bounds;
+            return new Path { Width = size, Height = size, Data = data,
+                RenderTransform = new TranslateTransform((size - bounds.Width) / 2 - bounds.Left, (size - bounds.Height) / 2 - bounds.Top),
+                Stroke = stroke, StrokeThickness = ControlLayout.GlyphStroke, StrokeLineJoin = PenLineJoin.Round,
+                IsHitTestVisible = false };
+        }
+        private Button ShapeOption(Panel stack, string command, bool selected, CustomShape entry = null)
+        {
+            var stroke = selected ? ThemeColors.Mint : ThemeColors.Ink;
+            var icon = entry == null ? Theme.Glyph(command, stroke, ToolbarLayout.IconSize) : CustomShapeIcon(entry, stroke);
+            return Option(stack, entry == null ? Studio.TitleOf(command) : entry.Name, command, selected, icon: icon);
+        }
+        private Button Option(Panel stack, string label, string command, bool selected, string measurement = null, FrameworkElement icon = null)
         {
             var line = new Grid { Margin = ToolbarLayout.OptionMargin };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition());
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var check = Theme.Glyph(IconPaths.Check, ThemeColors.Mint, ToolbarLayout.CheckIconSize);
             check.Opacity = selected ? 1 : 0;
             check.Margin = ToolbarLayout.CheckMargin; line.Children.Add(check);
+            if (icon != null) {
+                icon.Margin = ToolbarLayout.OptionIconMargin;
+                Grid.SetColumn(icon, 1); line.Children.Add(icon);
+            }
             var title = Theme.Label(label, AppFonts.MenuLabel, selected ? ThemeColors.Mint : ThemeColors.Ink);
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.Margin = ToolbarLayout.OptionLabelMargin;
-            Grid.SetColumn(title, 1); line.Children.Add(title);
+            Grid.SetColumn(title, 2); line.Children.Add(title);
             var hint = Theme.Label(measurement ?? studio.ShortcutHint(command), AppFonts.MenuHint, ThemeColors.Muted);
-            Grid.SetColumn(hint, 2); line.Children.Add(hint);
+            Grid.SetColumn(hint, 3); line.Children.Add(hint);
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);
             button.Height = ToolbarLayout.OptionHeight;
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;

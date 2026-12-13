@@ -110,10 +110,10 @@ namespace Wordsmith
             return new Matrix(scale, 0, 0, scale,
                 start.X - anchor.X * scale, start.Y - anchor.Y * scale);
         }
-        internal bool Valid()
+        internal bool Valid(int maxNameLength = ShapeSettings.NameLength)
         {
             Guid id;
-            if (!Guid.TryParseExact(Id, "N", out id) || string.IsNullOrWhiteSpace(Name) || Name.Length > ShapeSettings.NameLength ||
+            if (!Guid.TryParseExact(Id, "N", out id) || string.IsNullOrWhiteSpace(Name) || Name.Length > maxNameLength ||
                 Ink == null || Ink.Length == 0 || Ink.Length > ShapeSettings.MaxPoints * 64) return false;
             try {
                 var strokes = OpenDrawing();
