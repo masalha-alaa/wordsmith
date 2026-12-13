@@ -165,6 +165,7 @@ namespace Wordsmith
                 RefreshShortcutRows();
             } else if (page == CommandIds.Tips) {
                 Tip("Temporary selection", "Hold Ctrl while using a drawing tool or a shape tool to select ink temporarily. Release Ctrl to resume drawing.");
+                Tip("Shape alignment", "Hold Alt while dragging selected shapes to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment.");
                 Tip("Proportional scaling", "Hold Shift while placing a shape to apply proportional scaling and snap lines and arrows in " +
                     ShapeSettings.AngleStepDegrees + "\u00B0 steps.");
                 Tip("Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
