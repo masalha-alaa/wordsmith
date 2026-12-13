@@ -14,7 +14,11 @@ namespace Wordsmith
     {
         internal readonly Stroke Stroke;
         internal readonly Point Position;
-        internal ShapeSnapPoint(Stroke stroke, Point position) { Stroke = stroke; Position = position; }
+        internal readonly Stroke Group;
+        internal ShapeSnapPoint(Stroke stroke, Point position, Stroke group = null)
+        {
+            Stroke = stroke; Position = position; Group = group ?? stroke;
+        }
     }
 
     internal sealed class ShapeDrawingPad : InkCanvas
@@ -32,6 +36,7 @@ namespace Wordsmith
             StrokeThickness = 2, Fill = ThemeColors.Active, Visibility = Visibility.Hidden };
         private readonly Path snapPoints = new Path { Stroke = ThemeColors.Mint, StrokeThickness = 1.5 };
         private readonly List<ShapeSnapPoint> anchors = new List<ShapeSnapPoint>();
+        private ShapeSnapPoint[] anchorGroups;
         private readonly List<ShapeOutline> outlines = new List<ShapeOutline>();
         private readonly ShapeSizeGuides sizeGuides;
         private readonly EdgeGuides edgeGuides = new EdgeGuides();
@@ -145,10 +150,12 @@ namespace Wordsmith
             anchors.Clear();
             var frame = new Rect(0, 0, Width, Height);
             var positions = new HashSet<Point>();
+            var strokes = Strokes.Where(s => s != exclude).ToArray();
+            anchorGroups = ShapePathAnchors.Collect(strokes).Where(anchor => frame.Contains(anchor.Position)).ToArray();
+            foreach (var anchor in anchorGroups)
+                if (positions.Add(anchor.Position)) anchors.Add(anchor);
             outlines.Clear();
-            foreach (var stroke in Strokes.Where(s => s != exclude)) {
-                foreach (Point point in Anchors(stroke))
-                    if (frame.Contains(point) && positions.Add(point)) anchors.Add(new ShapeSnapPoint(stroke, point));
+            foreach (var stroke in strokes) {
                 Tool kind = StrokeTool(stroke);
                 if (ShapeDrag.IsClosedShape(kind)) outlines.Add(new ShapeOutline(stroke, kind));
             }
@@ -227,10 +234,9 @@ namespace Wordsmith
             Point contact = hit.Value.Position;
             Canvas.SetLeft(target, contact.X - target.Width / 2);
             Canvas.SetTop(target, contact.Y - target.Height / 2);
-            var frame = new Rect(0, 0, Width, Height);
             var rings = new GeometryGroup();
-            foreach (Point point in Anchors(hit.Value.Stroke).Distinct())
-                if (point != contact && frame.Contains(point)) rings.Children.Add(new EllipseGeometry(point, 6, 6));
+            foreach (Point point in anchorGroups.Where(anchor => anchor.Group == hit.Value.Group).Select(anchor => anchor.Position).Distinct())
+                if (point != contact) rings.Children.Add(new EllipseGeometry(point, 6, 6));
             snapPoints.Data = rings;
         }
         private Stroke GrabAt(Point point) { return Strokes.LastOrDefault(s => ShapeStrokeMove.CanGrab(s, point)); }
@@ -261,8 +267,8 @@ namespace Wordsmith
                     Focus();
                     if (CaptureMouse()) {
                         var others = Strokes.Where(s => s != stroke);
-                        move = new ShapeStrokeMove(stroke, rawPointer, RenderSize, others);
                         RebuildAnchors(stroke);
+                        move = new ShapeStrokeMove(stroke, rawPointer, RenderSize, anchorGroups);
                         Tool kind = StrokeTool(stroke);
                         if (kind == Tool.Line || kind == Tool.Arrow)
                             edgeGuides.Prepare(others, outlines, stroke.StylusPoints[0].ToPoint());

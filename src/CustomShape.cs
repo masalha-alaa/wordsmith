@@ -93,7 +93,8 @@ namespace Wordsmith
             get {
                 if (anchors == null) {
                     var frame = new Rect(0, 0, ShapeSettings.PadSize, ShapeSettings.PadSize);
-                    anchors = OpenDrawing().SelectMany(ShapeDrawingPad.Anchors).Where(frame.Contains).Distinct().ToArray();
+                    anchors = ShapePathAnchors.Collect(OpenDrawing()).Select(anchor => anchor.Position)
+                        .Where(frame.Contains).Distinct().ToArray();
                 }
                 return anchors;
             }

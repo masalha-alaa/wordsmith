@@ -120,6 +120,7 @@ namespace Wordsmith
             VerifyScreenshotOutputSettings(studio);
             VerifyFlyoutLayoutCache(studio.Rail);
             VerifyShapeEditorMonitors(studio);
+            VerifyCustomPathAnchors(studio);
             VerifyBoards(studio);
             Save(Render(studio.Rail), "toolbar-check.png");
             var penButton = FindButton(studio.Rail, "Pen");
@@ -625,6 +626,64 @@ namespace Wordsmith
                 studio.Prefs.CustomShapes.Remove(shape);
                 Desktop.Place(studio.Rail, previous.X, previous.Y); Pump();
             }
+        }
+        private static void VerifyCustomPathAnchors(Studio studio)
+        {
+            Point start = new Point(35, 90), middle = new Point(65, 90), finish = new Point(86, 90);
+            Func<Point, Point, Stroke> segment = (from, to) => new Stroke(new StylusPointCollection(new[] { from, to }));
+            var dashes = new StrokeCollection {
+                segment(start, new Point(45, 90)), segment(middle, new Point(54, 90)), segment(new Point(75, 90), finish)
+            };
+            var shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Dashes", dashes);
+            var reopened = shape.OpenDrawing();
+            start = reopened[0].StylusPoints[0].ToPoint(); finish = reopened[2].StylusPoints[1].ToPoint();
+            Check(shape.Anchors.SequenceEqual(new[] { start, finish }), "A saved dashed path exposes only its outside endpoints");
+
+            var stamp = Draw(Tool.Custom, new Point(100, 130), new Point(202, 130), 3);
+            stamp.CustomOutline = shape.Outline;
+            stamp.ShapeTemplate = shape;
+            var marks = new System.Collections.Generic.List<Mark> { stamp };
+            var nearStart = ShapeAttachments.FindAnchor(marks, new Point(102, 131), 0);
+            var nearFinish = ShapeAttachments.FindAnchor(marks, new Point(200, 131), 0);
+            Check(nearStart.HasValue && (nearStart.Value.Position - stamp.Points[0]).Length < .01 &&
+                nearFinish.HasValue && (nearFinish.Value.Position - stamp.Points[1]).Length < .01 &&
+                !ShapeAttachments.FindAnchor(marks, new Point(160, 130), 0).HasValue,
+                "A placed dashed path accepts attachments at its scaled ends and skips its internal dash junctions");
+
+            var editorWindow = new ShapeEditor(studio, shape);
+            WithShapeEditor(() => editorWindow.ShowInWorkArea(), (editor, pad, name) => {
+                var drawing = (ShapeDrawingPad)pad;
+                drawing.SelectTool(Tool.Line);
+                var guides = drawing.Guides.Children.OfType<System.Windows.Shapes.Path>().Single();
+                var pressed = new Point(45, 170);
+                EditorMouse(editor, pad, 0x0201, 1, pressed);
+                EditorMouse(editor, pad, 0x0200, 1, start + new Vector(2, 1));
+                var rings = guides.Data as GeometryGroup;
+                Check(rings != null && rings.Children.OfType<EllipseGeometry>().Select(ring => ring.Center).SequenceEqual(new[] { finish }),
+                    "Snapping to one end of a reopened path reveals the other end");
+                EditorMouse(editor, pad, 0x0200, 1, middle);
+                Check(guides.Data == null, "The editor does not show snap guides at interior dashes");
+                EditorMouse(editor, pad, 0x0202, 0, pressed);
+
+                drawing.SelectTool(Tool.Arrow);
+                EditorDrag(editor, pad, finish, new Point(133, 118));
+                var tip = pad.Strokes.Last().StylusPoints[1].ToPoint();
+                drawing.SelectTool(Tool.Rectangle);
+                EditorDrag(editor, pad, new Point(180, 60), new Point(240, 145));
+                var rectangle = ShapeDrawingPad.Anchors(pad.Strokes.Last()).ToArray();
+                var composite = CustomShape.Create(shape.Id, shape.Name, pad.Strokes);
+                var expected = new[] { start, tip }.Concat(rectangle).ToArray();
+                Check(composite.Anchors.Length == expected.Length &&
+                    composite.Anchors.Zip(expected, (actual, anchor) => (actual - anchor).Length < .1).All(match => match),
+                    "A dashed path that bends into an arrow shares two anchors and a separate rectangle keeps its anchors");
+            });
+
+            var fork = new Point(150, 150);
+            var branches = new StrokeCollection {
+                segment(new Point(110, 150), fork), segment(fork, new Point(190, 150)), segment(fork, new Point(150, 190))
+            };
+            Check(ShapePathAnchors.Collect(branches).Count() == 6,
+                "A fork keeps its stroke endpoints when there are competing continuations");
         }
         private static void VerifyCustomShapes(Studio studio)
         {

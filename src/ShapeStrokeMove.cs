@@ -21,7 +21,7 @@ namespace Wordsmith
         private Vector offset;
         internal bool Changed { get { return offset != new Vector(); } }
 
-        internal ShapeStrokeMove(Stroke stroke, Point point, Size frame, IEnumerable<Stroke> others)
+        internal ShapeStrokeMove(Stroke stroke, Point point, Size frame, IEnumerable<ShapeSnapPoint> anchors)
         {
             Stroke = stroke; Original = stroke.StylusPoints;
             grab = point; kind = ShapeDrawingPad.StrokeTool(stroke);
@@ -32,13 +32,16 @@ namespace Wordsmith
                 new Point(Math.Max(0, frame.Width - bounds.Right), Math.Max(0, frame.Height - bounds.Bottom)));
             if (ShapeDrag.IsClosedShape(kind)) {
                 outline = new ShapeOutline(stroke, kind);
-                fixedLineEnds = others.Where(s => IsLine(ShapeDrawingPad.StrokeTool(s)))
-                    .SelectMany(s => s.StylusPoints.Take(2).Select(p => new ShapeSnapPoint(s, p.ToPoint())))
-                    .Where(end => new Rect(frame).Contains(end.Position)).GroupBy(end => end.Position)
+                fixedLineEnds = anchors.Where(IsLineEnd).GroupBy(end => end.Position)
                     .Select(group => group.First()).ToArray();
             }
         }
         private static bool IsLine(Tool tool) { return tool == Tool.Line || tool == Tool.Arrow; }
+        private static bool IsLineEnd(ShapeSnapPoint anchor)
+        {
+            return IsLine(ShapeDrawingPad.StrokeTool(anchor.Stroke)) &&
+                anchor.Stroke.StylusPoints.Take(2).Any(point => point.ToPoint() == anchor.Position);
+        }
         internal static bool CanGrab(Stroke stroke, Point point)
         {
             if (stroke.HitTest(point, 2 * ShapeSettings.MoveHitRadius)) return true;
