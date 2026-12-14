@@ -44,12 +44,7 @@ namespace Wordsmith
             surface.Children.Add(new Path { Data = shade, Fill = Theme.Brush("#66000000"), IsHitTestVisible = false });
             surface.Children.Add(new Path { Data = opening, Stroke = ThemeColors.Mint, StrokeThickness = 1, IsHitTestVisible = false });
 
-            hint = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, 10);
-            hint.Child = Theme.Label(CaptureSettings.SelectAreaHint, AppFonts.MenuLabel, ThemeColors.Ink);
-            hint.IsHitTestVisible = false;
-            hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(hint, toolbarMonitor.Left - bounds.Left + (toolbarMonitor.Width - hint.DesiredSize.Width) / 2);
-            Canvas.SetTop(hint, toolbarMonitor.Top - bounds.Top + 24);
+            hint = Theme.ScreenshotHint(CaptureSettings.SelectAreaHint, bounds, toolbarMonitor);
             surface.Children.Add(hint);
 
             Loaded += delegate { FitDesktop(); Focus(); };

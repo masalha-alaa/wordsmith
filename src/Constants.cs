@@ -170,6 +170,7 @@ namespace Wordsmith
         internal const double ColorPreviewInterval = 1.0 / 30;
         internal const double ColorPreviewSlowFrame = .04;
         internal const int CaptureDelayMilliseconds = 90;
+        internal const double ScreenshotNoticeSeconds = 2;
     }
 
     internal static class ToolbarLayout
@@ -310,6 +311,7 @@ namespace Wordsmith
 
     internal static class CaptureSettings
     {
+        internal const string DrawingCopied = "Drawing copied";
         internal const string ClipboardBusy = "The clipboard is busy. Try taking the screenshot again.";
         internal const string ClipboardBusyWithSave = "The clipboard is busy. You can still save the PNG.";
         internal const string ClipboardPngFormat = "PNG";

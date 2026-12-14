@@ -521,6 +521,7 @@ namespace Wordsmith
         private async void Capture(ScreenshotMode mode)
         {
             capturing = true; Rail.HideFlyout();
+            Overlay.HideCopyNotice();
             bool includeBackground = Prefs.IncludeCaptureBackground;
             var output = Prefs.CaptureOutput;
             try {
@@ -559,8 +560,10 @@ namespace Wordsmith
                 }
                 var result = Compose(desktop, bounds, includeBackground);
                 if (output != ScreenshotOutput.Save) {
-                    try { CopyScreenshot(result, includeBackground); }
-                    catch (System.Runtime.InteropServices.ExternalException) {
+                    try {
+                        CopyScreenshot(result, includeBackground);
+                        Overlay.ShowCopyNotice(ToolbarScreen.WorkingArea);
+                    } catch (System.Runtime.InteropServices.ExternalException) {
                         string message = output == ScreenshotOutput.Both ? CaptureSettings.ClipboardBusyWithSave : CaptureSettings.ClipboardBusy;
                         new ConfirmationDialog(Rail, AppInfo.Name, message).ShowDialog();
                     }

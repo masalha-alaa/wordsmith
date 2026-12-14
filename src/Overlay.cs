@@ -22,6 +22,8 @@ namespace Wordsmith
             IsEnabled = false, FontSize = AppFonts.MenuHint, Foreground = ThemeColors.Muted
         };
         private readonly DispatcherTimer animation;
+        private Border copyNotice;
+        private double copyNoticeUntil;
         private Mark preview;
         private InkColorPreview colorPreview;
         private NumberBadge numberPreview;
@@ -87,6 +89,7 @@ namespace Wordsmith
                     if (position != pointer) { pointer = position; update = true; }
                 }
                 double now = studio.Now;
+                if (copyNotice != null && now >= copyNoticeUntil) HideCopyNotice();
                 if (editingExistingText && textMark.Alpha(now) <= 0) FinishText(false);
                 if (studio.Document.Marks.Any(m => m.Alpha(now) < 1)) {
                     if (studio.Document.RemoveExpired(now)) {
@@ -120,6 +123,20 @@ namespace Wordsmith
             Redraw();
         }
         internal void Redraw() { surface.InvalidateVisual(); }
+        internal void ShowCopyNotice(System.Drawing.Rectangle workArea)
+        {
+            HideCopyNotice();
+            bool bottom = studio.Rail.CenterPixel.Y < workArea.Top + workArea.Height / 2;
+            copyNotice = Theme.ScreenshotHint(CaptureSettings.DrawingCopied, System.Windows.Forms.SystemInformation.VirtualScreen, workArea, bottom);
+            layer.Children.Add(copyNotice);
+            copyNoticeUntil = studio.Now + Timing.ScreenshotNoticeSeconds;
+        }
+        internal void HideCopyNotice()
+        {
+            if (copyNotice == null) return;
+            layer.Children.Remove(copyNotice);
+            copyNotice = null;
+        }
         internal void SelectAllInk()
         {
             selectionMenu.IsOpen = false;

@@ -118,6 +118,7 @@ namespace Wordsmith
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
             VerifyDrawingPng(studio);
             VerifyScreenshotOutputSettings(studio);
+            VerifyCopyNotice(studio);
             VerifyFlyoutLayoutCache(studio.Rail);
             VerifyToolbarRotation(studio);
             VerifyShapeEditorMonitors(studio);
@@ -4317,6 +4318,21 @@ namespace Wordsmith
                 studio.SavePreferences();
             }
         }
+        private static void VerifyCopyNotice(Studio studio)
+        {
+            var work = Forms.Screen.FromHandle(new WindowInteropHelper(studio.Rail).Handle).WorkingArea;
+            studio.Overlay.ShowCopyNotice(work);
+            studio.Overlay.ShowCopyNotice(work);
+            Pump();
+            var layer = (Canvas)studio.Overlay.Content;
+            var notice = layer.Children.OfType<Border>().Single(b => FindText(b, "Drawing copied"));
+            var center = notice.PointToScreen(new Point(notice.ActualWidth / 2, notice.ActualHeight / 2));
+            Check(notice.IsVisible && !notice.IsHitTestVisible && Math.Abs(center.X - work.Left - work.Width / 2.0) <= 1 &&
+                center.Y > work.Top && center.Y < work.Bottom,
+                "Repeated copies show one click-through confirmation centered on the toolbar monitor");
+            WaitForUi(TimeSpan.FromSeconds(Timing.ScreenshotNoticeSeconds));
+            Check(!FindText(layer, "Drawing copied"), "The screenshot copy confirmation disappears automatically");
+        }
         private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)
         {
             var rail = studio.Rail;
@@ -4344,6 +4360,7 @@ namespace Wordsmith
                 "The screenshot background row uses a dark focus highlight without an outline");
             VerifyScreenshotCheckboxTheme(background, true);
             VerifyCapture(() => Click(camera), monitor.Size, new[] { monitorCenter });
+            Check(!FindText(studio.Overlay, "Drawing copied"), "Save-only screenshots skip the copy confirmation");
 
             VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
             background = ScreenshotBackgroundOption();
