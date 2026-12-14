@@ -64,3 +64,7 @@
 - Custom lines and arrows now snap at their ends. For recognized dashed paths, only the two outer ends act as snap points. The connection setting is now called **Attach shapes** under **Settings → Ink**.
 - Search **Tips** by title.
 - UI improvements, performance enhancement, and bug fixes.
+
+## 1.1.8
+
+- Fixed a startup issue that caused **Settings** to open too far from the vertical toolbar.
