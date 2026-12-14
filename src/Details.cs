@@ -223,7 +223,7 @@ namespace Wordsmith
             Tip(body, "Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
             Tip(body, "Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
             Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
-                "Choose Import to restore it. If you already have a drawing, choose Replace or Cancel. Camera screenshots cannot be restored.");
+                "Choose Import to restore it.");
             Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
                 ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
             tab.Search = AddTipSearch(tab);

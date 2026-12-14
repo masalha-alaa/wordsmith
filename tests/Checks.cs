@@ -470,9 +470,8 @@ namespace Wordsmith
                 "Import and export PNG drawings", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
             string drawingTip = ((TextBlock)tips[tips.Length - 2].Children[1]).Text;
-            Check(drawingTip.Contains("Right-click the toolbar icon") && drawingTip.Contains("Export") &&
-                drawingTip.Contains("Import") && drawingTip.Contains("screenshots cannot be restored"),
-                "Tips distinguishes editable PNG drawings from screenshots");
+            Check(drawingTip == "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
+                "Choose Import to restore it.", "Tips explains how to export and restore an editable PNG");
             Check(((TextBlock)tips.Last().Children[1]).Text ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
                 "Tips explains how to hide the toolbar and restore it from the tray");
