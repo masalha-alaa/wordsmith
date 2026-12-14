@@ -113,6 +113,14 @@ namespace Wordsmith
             studio.Start(); Pump();
             Check(firstVisible == saved && studio.Rail.PointToScreen(new Point()) == saved,
                 "Toolbar first appears at its saved position");
+            var toolbar = ((Viewbox)studio.Rail.Content).Child;
+            var settings = new Details(studio, CommandIds.Settings) { Owner = studio.Rail };
+            settings.Show(); Pump();
+            double toolbarRight = toolbar.PointToScreen(new Point(toolbar.RenderSize.Width, 0)).X;
+            double gap = settings.PointToScreen(new Point()).X - toolbarRight;
+            Check(Math.Abs(gap - ToolbarLayout.DialogGap * Desktop.MonitorScale(saved)) <= 1,
+                "Settings opens beside the visible toolbar on startup (gap " + gap + " px)");
+            settings.Close();
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
@@ -3163,7 +3171,11 @@ namespace Wordsmith
                     Click(FindButton(rail, UiText.PenSize));
                     Check(onSide(PopupButton("Medium")), "The size flyout opens to the " + side);
                     rail.HideFlyout();
-                    Check(onSide(settings), "Open Settings follows to the " + side);
+                    double settingsGap = openLeft
+                        ? panel.PointToScreen(new Point()).X - settings.PointToScreen(new Point(settings.ActualWidth, 0)).X
+                        : settings.PointToScreen(new Point()).X - panel.PointToScreen(new Point(panel.ActualWidth, 0)).X;
+                    Check(Math.Abs(settingsGap - ToolbarLayout.DialogGap * VisualTreeHelper.GetDpi(rail).DpiScaleX) <= 1,
+                        "Open Settings follows the visible edge on the " + side);
                     var colorPicker = new InkColorPicker(rail, Colors.White);
                     colorPicker.Show(); Pump();
                     Check(onSide(colorPicker), "The color picker opens to the " + side);

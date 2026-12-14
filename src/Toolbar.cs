@@ -142,6 +142,9 @@ namespace Wordsmith
             folding.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             rail.Orientation = tools.Orientation = colors.Orientation =
                 studio.Prefs.HorizontalToolbar ? Orientation.Horizontal : Orientation.Vertical;
+            // Limit the window itself so dialogs anchor to the visible toolbar from the first show.
+            MaxWidth = Horizontal ? double.PositiveInfinity : ToolbarLayout.ThicknessLimit;
+            MaxHeight = Horizontal ? ToolbarLayout.ThicknessLimit : double.PositiveInfinity;
             rotate.Header = Horizontal ? UiText.VerticalToolbar : UiText.HorizontalToolbar;
             SizeControl(grip, double.NaN, ToolbarLayout.GripHeight);
             SizeControl(quick, ToolbarLayout.QuickColorWidth, ToolbarLayout.QuickColorHeight, ToolbarLayout.QuickColorMargin);
