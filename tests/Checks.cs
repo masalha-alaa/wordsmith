@@ -324,7 +324,7 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
-            var attachments = FindButton(dialog, "Snap and attach lines and arrows on");
+            var attachments = FindButton(dialog, "Attach shapes on");
             Check(attachments != null && studio.Prefs.SnapShapeAttachments, "Shape attachment snapping is on by default");
             Click(attachments);
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
@@ -522,8 +522,8 @@ namespace Wordsmith
 
             Click(FindButton(dialog, CommandIds.Settings));
             Check(LogicalTreeHelper.FindLogicalNode(dialog, "TipSearch") == null, "Leaving Tips removes the search field");
-            Check(FindText(dialog, HelpText.RememberInkStyle) && !FindText(dialog, "Mouse-wheel sizing"),
-                "Settings keeps the ink preference note and leaves wheel sizing to Tips");
+            Check(!FindText(dialog, "Pen width and ink color are remembered when you close the toolbar.") &&
+                !FindText(dialog, "Mouse-wheel sizing"), "Settings omits the ink preference note and leaves wheel sizing to Tips");
             Click(FindButton(dialog, CommandIds.Tips));
             Check(FindText(dialog, "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active."),
                 "The Tips tab shows wheel sizing help");

@@ -167,7 +167,6 @@ namespace Wordsmith
             ScreenshotOutputSetting(body);
             body.Children.Add(Heading(UiText.Ink));
             ClickShapeSizeSetting(body);
-            Paragraph(body, HelpText.RememberInkStyle);
             Toggle(body, UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
                 studio.Prefs.SnapShapeAttachments = v;
                 studio.Overlay.RefreshMode();
