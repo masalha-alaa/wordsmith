@@ -54,3 +54,13 @@
 - The **Shapes** flyout shows tool icons, and custom shape actions open at the pointer. The custom shape editor opens full-size on the toolbar's monitor even when displays use different scaling.
 - The **Shortcuts** header stays visible while you scroll. **Tips** explains the new selection and alignment shortcuts.
 - The Microsoft Store edition checks for updates in **About** and offers to open the Store when one is available.
+
+## 1.1.7
+
+- Right-click the toolbar icon and choose **Export** to save an editable PNG without the desktop background. Choose **Import** to continue editing later. If you replace an existing drawing, one **Undo** brings it back.
+- Switch between **Horizontal toolbar** and **Vertical toolbar** from the toolbar icon menu. Wordsmith remembers your layout. Menus and dialogs open toward the center of the current monitor when space allows.
+- Under **Settings → Screenshots**, choose **Save screenshot**, **Copy to clipboard**, or **Both**. A brief **Drawing copied** message confirms a successful copy.
+- Hold **Alt** while dragging **Number steps** badges to align them with shapes or other badges.
+- Custom lines and arrows now snap at their ends. For recognized dashed paths, only the two outer ends act as snap points. The connection setting is now called **Attach shapes** under **Settings → Ink**.
+- Search **Tips** by title. The search box stays visible as you scroll.
+- The ink palette keeps the pinned color count visible. Hover over the count for pinning instructions, even when toolbar tooltips are off.
