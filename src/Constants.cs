@@ -447,7 +447,8 @@ namespace Wordsmith
         internal const string SecondsSuffix = " s";
         internal const string Off = "Off";
         internal const string DragToolbar = "Drag to move the toolbar";
-        internal const string RotateToolbar = "Rotate toolbar";
+        internal const string HorizontalToolbar = "Horizontal toolbar";
+        internal const string VerticalToolbar = "Vertical toolbar";
         internal const string HideToolbar = "Hide toolbar";
         internal const string QuickColorPrefix = "Quick color ";
         internal const string CloseWindow = "Close window";

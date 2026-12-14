@@ -474,7 +474,7 @@ namespace Wordsmith
             Check(drawingTip == "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.", "Tips explains how to export and restore an editable PNG");
             Check(((TextBlock)tips[tips.Length - 2].Children[1]).Text ==
-                "Right-click the toolbar icon and choose Rotate toolbar to switch between horizontal and vertical layouts.",
+                "Right-click the toolbar icon and choose Horizontal toolbar or Vertical toolbar.",
                 "Tips explains how to rotate the toolbar in either direction");
             Check(((TextBlock)tips.Last().Children[1]).Text ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
@@ -555,11 +555,11 @@ namespace Wordsmith
             var hide = SelectionAction(menu, "Hide toolbar");
             Check(menu.IsOpen && menu.Items.Count == 5 && Equals(((MenuItem)menu.Items[0]).Header, "Import") &&
                 Equals(((MenuItem)menu.Items[1]).Header, "Export") && menu.Items[2] is Separator &&
-                Equals(((MenuItem)menu.Items[3]).Header, "Rotate toolbar") && menu.Items[4] == hide,
-                "Right-clicking the nib offers Import and Export above Rotate toolbar and Hide toolbar");
+                Equals(((MenuItem)menu.Items[3]).Header, "Horizontal toolbar") && menu.Items[4] == hide,
+                "Right-clicking the nib offers Import and Export above Horizontal toolbar and Hide toolbar");
             Save(RenderPopup(menu), "toolbar-menu-check.png");
             VerifyMenuHoverWithCtrl((MenuItem)menu.Items[0], hide, Key.LeftCtrl);
-            VerifyMenuHoverWithCtrl(SelectionAction(menu, "Rotate toolbar"), hide, Key.LeftCtrl);
+            VerifyMenuHoverWithCtrl(SelectionAction(menu, "Horizontal toolbar"), hide, Key.LeftCtrl);
             menu.IsOpen = false;
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
             Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible, "Hide toolbar leaves only the tray icon");
@@ -3100,15 +3100,15 @@ namespace Wordsmith
             var palette = FindButton(rail, UiText.InkColors);
             var origin = rail.PointToScreen(new Point());
             var work = Desktop.WorkArea(origin);
-            Action rotate = delegate {
+            Action<string> rotate = delegate(string label) {
                 grip.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
                     { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
                 Pump();
-                Choose(grip.ContextMenu, "Rotate toolbar");
+                Choose(grip.ContextMenu, label);
             };
             Check(rail.ActualHeight > rail.ActualWidth, "The toolbar starts vertical by default");
             Desktop.Place(rail, work.Right - 100, work.Top + 12); Pump();
-            rotate();
+            rotate("Horizontal toolbar");
             Check(rail.ActualWidth > rail.ActualHeight &&
                 grip.TranslatePoint(new Point(), rail).X < eye.TranslatePoint(new Point(), rail).X &&
                 eye.TranslatePoint(new Point(), rail).X < quick.TranslatePoint(new Point(), rail).X &&
@@ -3157,7 +3157,7 @@ namespace Wordsmith
             Check(!palette.IsVisible && eye.IsVisible && rail.ActualWidth < width, "The horizontal toolbar folds toward the icon");
             Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && Math.Abs(rail.ActualWidth - width) < 2, "The horizontal toolbar expands to its original width");
-            Click(eye); rotate(); WaitForUi(Timing.CollapseDuration);
+            Click(eye); rotate("Vertical toolbar"); WaitForUi(Timing.CollapseDuration);
             Check(!palette.IsVisible && eye.IsVisible && rail.ActualHeight > rail.ActualWidth, "Rotating during collapse preserves hidden ink");
             Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && rail.PointToScreen(new Point(0, rail.ActualHeight)).Y <= work.Bottom + 1,

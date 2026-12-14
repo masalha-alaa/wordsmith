@@ -24,6 +24,7 @@ namespace Wordsmith
         private readonly Ellipse[] quickDots = new Ellipse[ToolPresets.Quick.Length];
         private readonly StackPanel rail = new StackPanel(), tools = new StackPanel(), colors = new StackPanel();
         private readonly Border grip = Theme.Box(Brushes.Transparent, ToolbarLayout.GripRadius, 0);
+        private readonly MenuItem rotate = new MenuItem();
         private readonly UniformGrid quick = new UniformGrid { Columns = ToolbarLayout.QuickColorColumns };
         private readonly List<Border> dividers = new List<Border>();
         internal bool Horizontal { get { return rail.Orientation == Orientation.Horizontal; } }
@@ -69,7 +70,6 @@ namespace Wordsmith
             gripMenu.Items.Add(new Separator {
                 Style = (Style)gripMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
             });
-            var rotate = new MenuItem { Header = UiText.RotateToolbar };
             rotate.Click += delegate {
                 studio.Prefs.HorizontalToolbar = !Horizontal;
                 ApplyOrientation();
@@ -139,6 +139,7 @@ namespace Wordsmith
             rail.Orientation = tools.Orientation = colors.Orientation =
                 studio.Prefs.HorizontalToolbar ? Orientation.Horizontal : Orientation.Vertical;
             grip.ContextMenu.Placement = Horizontal ? PlacementMode.Bottom : PlacementMode.Right;
+            rotate.Header = Horizontal ? UiText.VerticalToolbar : UiText.HorizontalToolbar;
             SizeControl(grip, double.NaN, ToolbarLayout.GripHeight);
             SizeControl(quick, ToolbarLayout.QuickColorWidth, ToolbarLayout.QuickColorHeight, ToolbarLayout.QuickColorMargin);
             foreach (var divider in dividers)
