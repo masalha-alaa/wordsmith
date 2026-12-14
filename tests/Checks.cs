@@ -414,6 +414,7 @@ namespace Wordsmith
             VerifyHideToTray(studio);
             trayActions[0].PerformClick(); Pump();
             Check(!tray.Visible && !studio.Rail.IsVisible && !studio.Overlay.IsVisible, "Tray Exit removes the icon and closes Wordsmith");
+            Check(studio.Notice.Dispatcher.Thread.Join(2000), "Tray Exit stops the copy confirmation thread");
             GC.KeepAlive(app);
         }
         private static void VerifyDetailsTabReuse(Studio studio, Details dialog, ScrollViewer viewer)
@@ -562,8 +563,10 @@ namespace Wordsmith
             VerifyMenuHoverWithCtrl((MenuItem)menu.Items[0], hide, Key.LeftCtrl);
             VerifyMenuHoverWithCtrl(SelectionAction(menu, "Horizontal toolbar"), hide, Key.LeftCtrl);
             menu.IsOpen = false;
+            studio.ShowCopyNotice();
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
-            Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible, "Hide toolbar leaves only the tray icon");
+            Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible &&
+                !studio.Notice.Dispatcher.Invoke(() => studio.Notice.Window.IsVisible), "Hide toolbar leaves only the tray icon");
             uint key = (uint)KeyInterop.VirtualKeyFromKey(Key.F21);
             Check(Desktop.RegisterHotKey(handle, 200, 0, key), "Hiding to tray releases the global shortcut");
             Desktop.UnregisterHotKey(handle, 200);
@@ -4321,22 +4324,50 @@ namespace Wordsmith
         private static void VerifyCopyNotice(Studio studio)
         {
             var work = Forms.Screen.FromHandle(new WindowInteropHelper(studio.Rail).Handle).WorkingArea;
-            studio.Overlay.ShowCopyNotice(work);
-            studio.Overlay.ShowCopyNotice(work);
-            Pump();
-            var layer = (Canvas)studio.Overlay.Content;
-            var notice = layer.Children.OfType<Border>().Single(b => FindText(b, "Drawing copied"));
-            var center = notice.PointToScreen(new Point(notice.ActualWidth / 2, notice.ActualHeight / 2));
-            Check(notice.IsVisible && !notice.IsHitTestVisible && Math.Abs(center.X - work.Left - work.Width / 2.0) <= 1 &&
-                center.Y > work.Top && center.Y < work.Bottom,
-                "Repeated copies show one click-through confirmation centered on the toolbar monitor");
-            Check(notice.BorderBrush == ThemeColors.Edge && notice.BorderThickness == ControlLayout.Border &&
-                notice.Padding.Left > 10 && ((TextBlock)notice.Child).FontSize > AppFonts.MenuLabel,
-                "The copy confirmation has a themed border, larger padding and larger text");
-            WaitForUi(Timing.CopyNoticeFade);
-            Check(notice.Opacity == 1 && notice.HasAnimatedProperties, "The copy confirmation fades to full opacity");
+            studio.ShowCopyNotice();
+            var notice = studio.Notice;
+            Check(notice.Dispatcher != studio.Rail.Dispatcher, "Copy confirmations run independently of the Save dialog");
+            var window = notice.Dispatcher.Invoke(() => notice.Window, DispatcherPriority.ApplicationIdle);
+            notice.Hide();
+            Check(!notice.Dispatcher.Invoke(() => window.IsVisible), "The previous confirmation is hidden before another capture");
+            int intermediate = 0;
+            Border pill = null;
+            EventHandler sample = delegate {
+                if (pill.Opacity > 0 && pill.Opacity < 1) intermediate++;
+            };
+            notice.Dispatcher.Invoke(delegate {
+                pill = (Border)((Viewbox)window.Content).Child;
+                CompositionTarget.Rendering += sample;
+            });
+            studio.ShowCopyNotice();
+            // Simulate the main dispatcher being busy opening the native Save dialog.
+            System.Threading.Thread.Sleep(Timing.CopyNoticeFade + TimeSpan.FromMilliseconds(250));
+            notice.Dispatcher.Invoke(delegate {
+                CompositionTarget.Rendering -= sample;
+                Check(intermediate > 0 && pill.Opacity == 1, "The confirmation fades in while the main dispatcher is blocked");
+                var center = pill.PointToScreen(new Point(pill.ActualWidth / 2, pill.ActualHeight / 2));
+                int styles = GetWindowLong(new WindowInteropHelper(window).Handle, WindowsApi.ExtendedStyleIndex);
+                Check(window == notice.Window && window.IsVisible && (styles & WindowsApi.PassThroughStyles) == WindowsApi.PassThroughStyles &&
+                    Math.Abs(center.X - work.Left - work.Width / 2.0) <= 1 && center.Y > work.Top && center.Y < work.Bottom,
+                    "Repeated copies reuse a click-through confirmation centered on the toolbar monitor");
+                Check(FindText(pill, "Drawing copied") && pill.BorderBrush == ThemeColors.Edge && pill.BorderThickness == ControlLayout.Border &&
+                    pill.Padding.Left > 10 && ((TextBlock)pill.Child).FontSize > AppFonts.MenuLabel,
+                    "The copy confirmation has a themed border, larger padding and larger text");
+            });
             WaitForUi(Timing.CopyNoticeHold + Timing.CopyNoticeFade);
-            Check(!FindText(layer, "Drawing copied"), "The screenshot copy confirmation disappears automatically");
+            Check(!notice.Dispatcher.Invoke(() => window.IsVisible), "The screenshot copy confirmation disappears automatically");
+            foreach (var screen in Forms.Screen.AllScreens) {
+                var area = screen.WorkingArea;
+                notice.Show(area, false);
+                notice.Dispatcher.Invoke(delegate {
+                    WindowRect rect;
+                    Check(GetWindowRect(new WindowInteropHelper(window).Handle, out rect) && rect.Top == area.Top + 24 &&
+                        Math.Abs(rect.Left + rect.Right - area.Left - area.Right) <= 1,
+                        "Copy confirmation keeps its top margin and horizontal center on " + screen.DeviceName +
+                        " " + area + " at " + rect.Left + "," + rect.Top + " to " + rect.Right + "," + rect.Bottom);
+                }, DispatcherPriority.ApplicationIdle);
+                notice.Hide();
+            }
         }
         private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)
         {
@@ -4365,7 +4396,7 @@ namespace Wordsmith
                 "The screenshot background row uses a dark focus highlight without an outline");
             VerifyScreenshotCheckboxTheme(background, true);
             VerifyCapture(() => Click(camera), monitor.Size, new[] { monitorCenter });
-            Check(!FindText(studio.Overlay, "Drawing copied"), "Save-only screenshots skip the copy confirmation");
+            Check(!studio.Notice.Dispatcher.Invoke(() => studio.Notice.Window.IsVisible), "Save-only screenshots skip the copy confirmation");
 
             VerifyScreenshotMenu(camera, UiText.CurrentMonitor);
             background = ScreenshotBackgroundOption();

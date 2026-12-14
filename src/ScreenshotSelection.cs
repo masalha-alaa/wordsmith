@@ -46,7 +46,10 @@ namespace Wordsmith
 
             hint = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, 10);
             hint.Child = Theme.Label(CaptureSettings.SelectAreaHint, AppFonts.MenuLabel, ThemeColors.Ink);
-            Theme.PositionScreenshotHint(hint, bounds, toolbarMonitor);
+            hint.IsHitTestVisible = false;
+            hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(hint, toolbarMonitor.Left - bounds.Left + (toolbarMonitor.Width - hint.DesiredSize.Width) / 2);
+            Canvas.SetTop(hint, toolbarMonitor.Top - bounds.Top + 24);
             surface.Children.Add(hint);
 
             Loaded += delegate { FitDesktop(); Focus(); };

@@ -80,13 +80,6 @@ namespace Wordsmith
             return new Border { CornerRadius = new CornerRadius(radius), Background = background,
                 Padding = new Thickness(padding), SnapsToDevicePixels = true };
         }
-        internal static void PositionScreenshotHint(Border hint, System.Drawing.Rectangle bounds, System.Drawing.Rectangle monitor, bool bottom = false)
-        {
-            hint.IsHitTestVisible = false;
-            hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(hint, monitor.Left - bounds.Left + (monitor.Width - hint.DesiredSize.Width) / 2);
-            Canvas.SetTop(hint, (bottom ? monitor.Bottom - 24 - hint.DesiredSize.Height : monitor.Top + 24) - bounds.Top);
-        }
         public static FrameworkElement Glyph(string name, Brush stroke, double size)
         {
             var canvas = new Canvas { Width = ControlLayout.GlyphViewSize, Height = ControlLayout.GlyphViewSize };

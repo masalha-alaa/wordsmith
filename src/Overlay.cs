@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Wordsmith
@@ -23,7 +22,6 @@ namespace Wordsmith
             IsEnabled = false, FontSize = AppFonts.MenuHint, Foreground = ThemeColors.Muted
         };
         private readonly DispatcherTimer animation;
-        private Border copyNotice;
         private Mark preview;
         private InkColorPreview colorPreview;
         private NumberBadge numberPreview;
@@ -122,34 +120,6 @@ namespace Wordsmith
             Redraw();
         }
         internal void Redraw() { surface.InvalidateVisual(); }
-        internal void ShowCopyNotice(System.Drawing.Rectangle workArea)
-        {
-            HideCopyNotice();
-            bool bottom = studio.Rail.CenterPixel.Y < workArea.Top + workArea.Height / 2;
-            var notice = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, 12);
-            notice.Child = Theme.Label(CaptureSettings.DrawingCopied, AppFonts.CopyNotice, ThemeColors.Ink);
-            notice.BorderBrush = ThemeColors.Edge;
-            notice.BorderThickness = ControlLayout.Border;
-            Theme.PositionScreenshotHint(notice, System.Windows.Forms.SystemInformation.VirtualScreen, workArea, bottom);
-            copyNotice = notice;
-            layer.Children.Add(notice);
-
-            var fade = Timing.CopyNoticeFade;
-            var fadeOut = fade + Timing.CopyNoticeHold;
-            var opacity = new DoubleAnimationUsingKeyFrames();
-            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.Zero));
-            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(1, fade));
-            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(1, fadeOut));
-            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(0, fadeOut + fade));
-            opacity.Completed += delegate { if (copyNotice == notice) HideCopyNotice(); };
-            notice.BeginAnimation(OpacityProperty, opacity);
-        }
-        internal void HideCopyNotice()
-        {
-            if (copyNotice == null) return;
-            layer.Children.Remove(copyNotice);
-            copyNotice = null;
-        }
         internal void SelectAllInk()
         {
             selectionMenu.IsOpen = false;

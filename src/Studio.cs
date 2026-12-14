@@ -25,6 +25,7 @@ namespace Wordsmith
         internal readonly InkDocument Document = new InkDocument();
         internal readonly Toolbar Rail;
         internal readonly Overlay Overlay;
+        internal CopyNotice Notice { get; private set; }
         internal Forms.NotifyIcon TrayIcon { get; private set; }
         internal Tool Tool = Defaults.PointerTool;
         internal Board Board = Defaults.Surface;
@@ -103,6 +104,7 @@ namespace Wordsmith
             if (closing || capturing || modalDialogOpen || !Rail.IsVisible) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
             if (details != null) details.Close();
+            if (Notice != null) Notice.Hide();
             Rail.HideFlyout(); Rail.Hide(); Overlay.Hide();
             RegisterKeys();
         }
@@ -405,6 +407,7 @@ namespace Wordsmith
         }
         private void Stop()
         {
+            if (Notice != null) Notice.Stop();
             var icon = TrayIcon.Icon;
             var menu = TrayIcon.ContextMenu;
             TrayIcon.Visible = false;
@@ -518,10 +521,16 @@ namespace Wordsmith
                 Clipboard.SetDataObject(data, true);
             }
         }
+        internal void ShowCopyNotice()
+        {
+            if (Notice == null) Notice = new CopyNotice();
+            var work = ToolbarScreen.WorkingArea;
+            Notice.Show(work, Rail.CenterPixel.Y < work.Top + work.Height / 2);
+        }
         private async void Capture(ScreenshotMode mode)
         {
             capturing = true; Rail.HideFlyout();
-            Overlay.HideCopyNotice();
+            if (Notice != null) Notice.Hide();
             bool includeBackground = Prefs.IncludeCaptureBackground;
             var output = Prefs.CaptureOutput;
             try {
@@ -562,7 +571,7 @@ namespace Wordsmith
                 if (output != ScreenshotOutput.Save) {
                     try {
                         CopyScreenshot(result, includeBackground);
-                        Overlay.ShowCopyNotice(ToolbarScreen.WorkingArea);
+                        ShowCopyNotice();
                     } catch (System.Runtime.InteropServices.ExternalException) {
                         string message = output == ScreenshotOutput.Both ? CaptureSettings.ClipboardBusyWithSave : CaptureSettings.ClipboardBusy;
                         new ConfirmationDialog(Rail, AppInfo.Name, message).ShowDialog();
