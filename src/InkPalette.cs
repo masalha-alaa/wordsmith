@@ -27,7 +27,7 @@ namespace Wordsmith
         private readonly List<Swatch> swatches = new List<Swatch>();
         private readonly Swatch custom;
         private readonly Button apply;
-        private readonly TextBlock hint, pinCount;
+        internal readonly TextBlock PinCount;
         private Color inkColor;
 
         internal event Action<string> ColorChosen;
@@ -66,12 +66,9 @@ namespace Wordsmith
             apply.Click += delegate { if (apply.IsEnabled) QuickColorsApplied((string[])pins.Clone()); };
             DockPanel.SetDock(apply, Dock.Right);
             actions.Children.Add(apply);
-            var status = new Grid { Margin = ToolbarLayout.OptionMargin };
-            hint = Theme.Label("Right-click to pin", AppFonts.MenuHint, ThemeColors.Muted);
-            pinCount = Theme.Label("", AppFonts.MenuHint, ThemeColors.Muted);
-            status.Children.Add(hint);
-            status.Children.Add(pinCount);
-            actions.Children.Add(status);
+            PinCount = Theme.Label("", AppFonts.MenuHint, ThemeColors.Muted);
+            PinCount.Margin = ToolbarLayout.OptionMargin;
+            actions.Children.Add(PinCount);
             Children.Add(actions);
             Refresh();
         }
@@ -154,9 +151,7 @@ namespace Wordsmith
             }
             if (pins == null) return;
             int count = pins.Count(color => color != null);
-            hint.Visibility = count == pins.Length ? Visibility.Visible : Visibility.Hidden;
-            pinCount.Visibility = count == pins.Length ? Visibility.Hidden : Visibility.Visible;
-            pinCount.Text = count + " of " + pins.Length + " pinned";
+            PinCount.Text = count + " of " + pins.Length + " pinned";
             apply.IsEnabled = count == pins.Length && !pins.SequenceEqual(saved);
             apply.Opacity = apply.IsEnabled ? 1 : .5;
         }

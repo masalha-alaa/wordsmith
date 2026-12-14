@@ -240,7 +240,7 @@ namespace Wordsmith
                 CloseHoverHint();
                 return;
             }
-            if (flyout.IsOpen) HideFlyout();
+            if (flyout.IsOpen && !flyoutSurface.IsAncestorOf(hintOwner)) HideFlyout();
             ((ToolTip)hintOwner.ToolTip).IsOpen = true;
             hintDuration.Interval = TimeSpan.FromMilliseconds(ToolTipService.GetShowDuration(hintOwner));
             hintDuration.Start();
@@ -604,6 +604,7 @@ namespace Wordsmith
                     break;
                 case CommandIds.Palette:
                     var palette = new InkPalette(studio.Prefs.QuickColors, recentCustomColor, studio.InkColor);
+                    Tip(palette.PinCount, "Right click to pin / unpin colors", null);
                     palette.ColorChosen += color => { HideFlyout(); studio.SetColor(color); };
                     palette.CustomColorRequested += delegate { PickCustomColor(wrap, palette); };
                     palette.QuickColorsApplied += ApplyQuickColors;

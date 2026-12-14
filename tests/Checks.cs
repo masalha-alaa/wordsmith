@@ -3372,6 +3372,14 @@ namespace Wordsmith
             var orange = PopupButton("#E28223");
             var apply = PopupButton(UiText.ApplyQuickColors);
             var footer = (FrameworkElement)apply.Parent;
+            var count = ((InkPalette)footer.Parent).PinCount;
+            Check(count.IsVisible && count.Text == "4 of 4 pinned", "A full palette shows the pin count");
+            var tip = (ToolTip)count.ToolTip;
+            HoverEvent(count, WpfMouse.MouseEnterEvent);
+            WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
+            Check(tip.IsOpen && FindText(tip, "Right click to pin / unpin colors") && PopupButton(UiText.ApplyQuickColors) == apply,
+                "Hovering the count shows pinning instructions without closing the palette");
+            HoverEvent(count, WpfMouse.MouseLeaveEvent);
             double footerWidth = footer.ActualWidth;
             Point applyPosition = apply.PointToScreen(new Point());
             Check(AutomationProperties.GetItemStatus(cyan) == "Quick color 1" && !apply.IsEnabled,
@@ -3380,9 +3388,9 @@ namespace Wordsmith
             Check(AutomationProperties.GetItemStatus(orange) == "Unpinned" && !apply.IsEnabled,
                 "A fifth right-click leaves all four saved pins in place");
             RightClickSwatch(cyan);
-            Check(!apply.IsEnabled, "Three pins cannot be applied");
+            Check(count.IsVisible && count.Text == "3 of 4 pinned" && !apply.IsEnabled, "Three pins are shown and cannot be applied");
             Check(footer.ActualWidth == footerWidth && apply.PointToScreen(new Point()) == applyPosition,
-                "Switching from the pin hint to the count keeps the palette width and Apply position");
+                "Changing the pin count keeps the palette width and Apply position");
             RightClickSwatch(orange);
             Check(apply.IsEnabled && studio.Prefs.QuickColors.SequenceEqual(ToolPresets.Quick) && studio.Prefs.Color == oldInk,
                 "A four-pin draft preserves the saved slots and the active ink until applied");
