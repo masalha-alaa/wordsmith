@@ -206,6 +206,11 @@ namespace Wordsmith
             parent.Children.Add(divider);
             return divider;
         }
+        private bool HintEnabled(FrameworkElement target)
+        {
+            // Tooltips controls toolbar names and shortcuts. Keep instructions inside flyouts available.
+            return studio.Prefs.Tooltips || flyoutSurface.IsAncestorOf(target);
+        }
         private void Tip(FrameworkElement target, string name, string detail)
         {
             var stack = new StackPanel();
@@ -218,7 +223,7 @@ namespace Wordsmith
             target.ToolTip = tip;
             target.MouseEnter += delegate {
                 CloseHoverHint();
-                if (!studio.Prefs.Tooltips) return;
+                if (!HintEnabled(target)) return;
                 hintOwner = target;
                 hintDelay.Start();
             };
@@ -229,14 +234,14 @@ namespace Wordsmith
             target.PreviewMouseDown += delegate { CloseHoverHint(); };
             target.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) {
                 // Pointer hints have their own timer. WPF can still service keyboard tooltip requests.
-                if (target.IsMouseOver || hintOwner == target || !studio.Prefs.Tooltips || pending != null || flyout.IsOpen) e.Handled = true;
+                if (target.IsMouseOver || hintOwner == target || !HintEnabled(target) || pending != null || flyout.IsOpen) e.Handled = true;
             };
         }
         private void ShowHoverHint()
         {
             hintDelay.Stop();
             if (hintOwner == null) return;
-            if (!hintOwner.IsVisible || !studio.Prefs.Tooltips || pending != null || (opened != null && buttons[opened] == hintOwner)) {
+            if (!hintOwner.IsVisible || !HintEnabled(hintOwner) || pending != null || (opened != null && buttons[opened] == hintOwner)) {
                 CloseHoverHint();
                 return;
             }

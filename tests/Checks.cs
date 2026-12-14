@@ -3375,11 +3375,17 @@ namespace Wordsmith
             var count = ((InkPalette)footer.Parent).PinCount;
             Check(count.IsVisible && count.Text == "4 of 4 pinned", "A full palette shows the pin count");
             var tip = (ToolTip)count.ToolTip;
-            HoverEvent(count, WpfMouse.MouseEnterEvent);
-            WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
-            Check(tip.IsOpen && FindText(tip, "Right click to pin / unpin colors") && PopupButton(UiText.ApplyQuickColors) == apply,
-                "Hovering the count shows pinning instructions without closing the palette");
-            HoverEvent(count, WpfMouse.MouseLeaveEvent);
+            bool originalTooltips = studio.Prefs.Tooltips;
+            foreach (bool enabled in new[] { false, true }) {
+                studio.Prefs.Tooltips = enabled;
+                HoverEvent(count, WpfMouse.MouseEnterEvent);
+                WaitForUi(TimeSpan.FromMilliseconds(Timing.TooltipDelayMilliseconds));
+                Check(tip.IsOpen && FindText(tip, "Right click to pin / unpin colors") && PopupButton(UiText.ApplyQuickColors) == apply,
+                    "Hovering the count shows pinning instructions with toolbar tooltips " + (enabled ? "on" : "off"));
+                HoverEvent(count, WpfMouse.MouseLeaveEvent);
+                Check(!tip.IsOpen, "Leaving the count closes the pinning instructions");
+            }
+            studio.Prefs.Tooltips = originalTooltips;
             double footerWidth = footer.ActualWidth;
             Point applyPosition = apply.PointToScreen(new Point());
             Check(AutomationProperties.GetItemStatus(cyan) == "Quick color 1" && !apply.IsEnabled,
