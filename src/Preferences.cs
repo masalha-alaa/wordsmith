@@ -56,6 +56,7 @@ namespace Wordsmith
         public bool IncludeCaptureBackground = true;
         public ScreenshotMode LastScreenshotMode = ScreenshotMode.CurrentMonitor;
         public Board LastBoard = Defaults.BoardTool;
+        public bool HorizontalToolbar;
         public double RailLeft = double.NaN, RailTop = double.NaN;
         internal string StoragePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name, AppInfo.PreferencesFile);
         internal static Preferences Load()

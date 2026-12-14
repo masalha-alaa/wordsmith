@@ -174,7 +174,7 @@ namespace Wordsmith
 
     internal static class ToolbarLayout
     {
-        internal const double MaximumWidth = 50;
+        internal const double ThicknessLimit = 50;
         internal const double LogoSize = 32;
         internal const double GripRadius = 5;
         internal const double GripHeight = 44;
@@ -186,8 +186,8 @@ namespace Wordsmith
         internal const double CornerRadius = 12;
         internal const double Padding = 4;
         internal const double DotOutlineWidth = .7;
-        internal const double MinimumViewHeight = 150;
-        internal const double ScreenVerticalMargin = 12;
+        internal const double MinimumViewLength = 150;
+        internal const double ScreenMargin = 12;
         internal const double DefaultRightMargin = 18;
         internal const double GripAnchorY = 18;
         internal static readonly Thickness DividerMargin = new Thickness(7, 4, 7, 4);
@@ -214,7 +214,7 @@ namespace Wordsmith
         internal const double FlyoutRadius = 9;
         internal const double FlyoutPadding = 5;
         internal const double FlyoutGap = 0;
-        internal const double FlyoutTopOffset = 3;
+        internal const double FlyoutOffset = 3;
         internal const double DialogGap = 8;
         internal static readonly Thickness OptionMargin = new Thickness(6, 0, 7, 0);
         internal const double CheckIconSize = 13;
@@ -447,6 +447,7 @@ namespace Wordsmith
         internal const string SecondsSuffix = " s";
         internal const string Off = "Off";
         internal const string DragToolbar = "Drag to move the toolbar";
+        internal const string RotateToolbar = "Rotate toolbar";
         internal const string HideToolbar = "Hide toolbar";
         internal const string QuickColorPrefix = "Quick color ";
         internal const string CloseWindow = "Close window";

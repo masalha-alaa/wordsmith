@@ -119,6 +119,7 @@ namespace Wordsmith
             VerifyDrawingPng(studio);
             VerifyScreenshotOutputSettings(studio);
             VerifyFlyoutLayoutCache(studio.Rail);
+            VerifyToolbarRotation(studio);
             VerifyShapeEditorMonitors(studio);
             VerifyCustomPathAnchors(studio);
             VerifyBoards(studio);
@@ -467,11 +468,14 @@ namespace Wordsmith
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
                 "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management",
-                "Import and export PNG drawings", "Hide toolbar in the tray" }),
+                "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
-            string drawingTip = ((TextBlock)tips[tips.Length - 2].Children[1]).Text;
+            string drawingTip = ((TextBlock)tips[tips.Length - 3].Children[1]).Text;
             Check(drawingTip == "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.", "Tips explains how to export and restore an editable PNG");
+            Check(((TextBlock)tips[tips.Length - 2].Children[1]).Text ==
+                "Right-click the toolbar icon and choose Rotate toolbar to switch between horizontal and vertical layouts.",
+                "Tips explains how to rotate the toolbar in either direction");
             Check(((TextBlock)tips.Last().Children[1]).Text ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
                 "Tips explains how to hide the toolbar and restore it from the tray");
@@ -495,7 +499,7 @@ namespace Wordsmith
                 "The wheel scrolls the tips without moving the search field");
             search.Text = "export";
             Pump();
-            Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 2] }),
+            Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 3] }),
                 "Searching for Export finds the editable PNG tip");
             Save(Render((FrameworkElement)dialog.Content), "drawing-tip-check.png");
             search.Text = " TRAY ";
@@ -548,12 +552,14 @@ namespace Wordsmith
                 { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
             Pump();
             var menu = grip.ContextMenu;
-            var hide = (MenuItem)menu.Items[3];
-            Check(menu.IsOpen && menu.Items.Count == 4 && Equals(((MenuItem)menu.Items[0]).Header, "Import") &&
-                Equals(((MenuItem)menu.Items[1]).Header, "Export") && menu.Items[2] is Separator && Equals(hide.Header, "Hide toolbar"),
-                "Right-clicking the nib offers Import and Export above Hide toolbar");
+            var hide = SelectionAction(menu, "Hide toolbar");
+            Check(menu.IsOpen && menu.Items.Count == 5 && Equals(((MenuItem)menu.Items[0]).Header, "Import") &&
+                Equals(((MenuItem)menu.Items[1]).Header, "Export") && menu.Items[2] is Separator &&
+                Equals(((MenuItem)menu.Items[3]).Header, "Rotate toolbar") && menu.Items[4] == hide,
+                "Right-clicking the nib offers Import and Export above Rotate toolbar and Hide toolbar");
             Save(RenderPopup(menu), "toolbar-menu-check.png");
             VerifyMenuHoverWithCtrl((MenuItem)menu.Items[0], hide, Key.LeftCtrl);
+            VerifyMenuHoverWithCtrl(SelectionAction(menu, "Rotate toolbar"), hide, Key.LeftCtrl);
             menu.IsOpen = false;
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
             Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible, "Hide toolbar leaves only the tray icon");
@@ -3083,6 +3089,80 @@ namespace Wordsmith
             Check(PopupButton(CommandIds.CreateShape) != null && panels.Count == 1 && panels.Contains(CommandIds.Menu),
                 "Reopening the toolbar menu after a refresh builds only the requested flyout");
             rail.HideFlyout();
+        }
+        private static void VerifyToolbarRotation(Studio studio)
+        {
+            var rail = studio.Rail;
+            var panel = (Border)((Viewbox)rail.Content).Child;
+            var grip = (Border)((Panel)panel.Child).Children[0];
+            var eye = FindButton(rail, UiText.InkVisibility);
+            var quick = FindButton(rail, "Quick color 1");
+            var palette = FindButton(rail, UiText.InkColors);
+            var origin = rail.PointToScreen(new Point());
+            var work = Desktop.WorkArea(origin);
+            Action rotate = delegate {
+                grip.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                    { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+                Pump();
+                Choose(grip.ContextMenu, "Rotate toolbar");
+            };
+            Check(rail.ActualHeight > rail.ActualWidth, "The toolbar starts vertical by default");
+            Desktop.Place(rail, work.Right - 100, work.Top + 12); Pump();
+            rotate();
+            Check(rail.ActualWidth > rail.ActualHeight &&
+                grip.TranslatePoint(new Point(), rail).X < eye.TranslatePoint(new Point(), rail).X &&
+                eye.TranslatePoint(new Point(), rail).X < quick.TranslatePoint(new Point(), rail).X &&
+                quick.TranslatePoint(new Point(), rail).X < palette.TranslatePoint(new Point(), rail).X,
+                "The horizontal toolbar has its icon on the left and colors on the right");
+            Check(rail.PointToScreen(new Point(rail.ActualWidth, 0)).X <= work.Right + 1,
+                "Rotating at the right edge keeps the entire toolbar on screen");
+            Save(Render(rail), "horizontal-toolbar-check.png");
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                var restored = new Studio(saved);
+                new WindowInteropHelper(restored.Rail).EnsureHandle();
+                restored.Rail.InitialPosition(); restored.Rail.Show(); Pump();
+                Check(restored.Rail.ActualWidth > restored.Rail.ActualHeight &&
+                    restored.Rail.PointToScreen(new Point()) == rail.PointToScreen(new Point()),
+                    "The saved horizontal layout and position survive restart");
+                restored.Rail.Close(); restored.Overlay.Close();
+            }
+            foreach (var screen in Forms.Screen.AllScreens) {
+                var area = screen.WorkingArea;
+                Desktop.Place(rail, area.Left + 24, area.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                var corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
+                double scale = Desktop.MonitorScale(corner);
+                Click(palette);
+                var custom = PopupButton(UiText.CustomColor);
+                var point = custom.PointToScreen(new Point());
+                Check(point.Y >= corner.Y - 1 && area.Contains((int)point.X, (int)point.Y) &&
+                    VisualTreeHelper.GetDpi(custom).DpiScaleX == scale,
+                    "The palette opens below the horizontal toolbar at " + scale * 100 + "%");
+                rail.HideFlyout();
+                var picker = new InkColorPicker(rail, Colors.White);
+                picker.Show(); Pump();
+                var pickerCorner = picker.PointToScreen(new Point(picker.ActualWidth, 0));
+                Check(Math.Abs(pickerCorner.X - corner.X) <= 1 && Math.Abs(pickerCorner.Y - corner.Y - ToolbarLayout.DialogGap * scale) <= 1,
+                    "The custom color picker aligns with the horizontal palette at " + scale * 100 + "%");
+                picker.Close();
+            }
+            Desktop.Place(rail, origin.X, work.Bottom - 100); Pump(); rail.KeepOnScreen(); Pump();
+            Click(FindButton(rail, UiText.PenSize));
+            var medium = PopupButton("Medium");
+            Check(medium.PointToScreen(new Point(0, medium.ActualHeight)).Y <= rail.PointToScreen(new Point()).Y,
+                "The size flyout opens above the horizontal toolbar near the bottom");
+            rail.HideFlyout();
+            double width = rail.ActualWidth;
+            Click(eye); WaitForUi(Timing.CollapseDuration);
+            Check(!palette.IsVisible && eye.IsVisible && rail.ActualWidth < width, "The horizontal toolbar folds toward the icon");
+            Click(eye); WaitForUi(Timing.CollapseDuration);
+            Check(palette.IsVisible && Math.Abs(rail.ActualWidth - width) < 2, "The horizontal toolbar expands to its original width");
+            Click(eye); rotate(); WaitForUi(Timing.CollapseDuration);
+            Check(!palette.IsVisible && eye.IsVisible && rail.ActualHeight > rail.ActualWidth, "Rotating during collapse preserves hidden ink");
+            Click(eye); WaitForUi(Timing.CollapseDuration);
+            Check(palette.IsVisible && rail.PointToScreen(new Point(0, rail.ActualHeight)).Y <= work.Bottom + 1,
+                "The vertical toolbar expands on screen after rotation");
+            Desktop.Place(rail, origin.X, origin.Y); Pump(); rail.KeepOnScreen();
         }
         private static void VerifyToolbarChanges(Studio studio)
         {

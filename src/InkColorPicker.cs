@@ -77,7 +77,7 @@ namespace Wordsmith
             SetColor(initial, null);
             Loaded += delegate {
                 if (selectionBounds.HasValue) Desktop.PlaceBesideSelection(this, selectionBounds.Value);
-                else Desktop.PlaceAtToolbarBottom(this, rail);
+                else Desktop.PlaceAtToolbarEnd(this, rail);
             };
         }
         private void DragFromBackground(object sender, MouseButtonEventArgs e)

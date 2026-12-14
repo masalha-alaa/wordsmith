@@ -43,6 +43,7 @@ namespace Wordsmith
             Loaded += delegate {
                 ShowNearRail();
                 studio.Rail.LocationChanged += RailMoved;
+                studio.Rail.SizeChanged += RailResized;
                 studio.Rail.DpiChanged += RailDpiChanged;
             };
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
@@ -85,6 +86,7 @@ namespace Wordsmith
             Deactivated += delegate { shortcutTimer.Stop(); StopRecording(); CloseShortcutHint(); };
             Closed += delegate {
                 studio.Rail.LocationChanged -= RailMoved;
+                studio.Rail.SizeChanged -= RailResized;
                 studio.Rail.DpiChanged -= RailDpiChanged;
                 StopRecording();
                 shortcutTimer.Stop();
@@ -93,6 +95,11 @@ namespace Wordsmith
             Select(page);
         }
         private void RailMoved(object sender, EventArgs e) { ShowNearRail(); }
+        private void RailResized(object sender, SizeChangedEventArgs e)
+        {
+            // Rotation changes both dimensions. Folding normally changes only one.
+            if (e.WidthChanged && e.HeightChanged) ShowNearRail();
+        }
         private void RailDpiChanged(object sender, DpiChangedEventArgs e) { ShowNearRail(); }
         private void ShowNearRail()
         {
@@ -224,6 +231,8 @@ namespace Wordsmith
             Tip(body, "Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
             Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.");
+            Tip(body, UiText.RotateToolbar, "Right-click the toolbar icon and choose " + UiText.RotateToolbar +
+                " to switch between horizontal and vertical layouts.");
             Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
                 ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
             tab.Search = AddTipSearch(tab);

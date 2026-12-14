@@ -60,8 +60,12 @@ namespace Wordsmith
                 width, height, flags))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
-        internal static void PlaceAtSettingsPosition(Window window, Window rail)
+        internal static void PlaceAtSettingsPosition(Window window, Toolbar rail)
         {
+            if (rail.Horizontal) {
+                PlaceAtToolbarEnd(window, rail);
+                return;
+            }
             Point origin = rail.PointToScreen(new Point());
             Rect area = WorkArea(origin);
             double scale = MonitorScale(origin);
@@ -73,7 +77,7 @@ namespace Wordsmith
             if (x < area.Left) x = origin.X + (rail.ActualWidth + ToolbarLayout.DialogGap) * scale;
             Place(window, Clamp(x, area.Left, area.Right - width * scale), Clamp(origin.Y, area.Top, area.Bottom - height * scale));
         }
-        internal static void PlaceAtToolbarBottom(Window window, Window rail)
+        internal static void PlaceAtToolbarEnd(Window window, Toolbar rail)
         {
             Point origin = rail.PointToScreen(new Point());
             Point corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
@@ -83,8 +87,16 @@ namespace Wordsmith
             window.MaxHeight = area.Height / scale;
             double width = Math.Min(window.ActualWidth * scale, area.Width);
             double height = Math.Min(window.ActualHeight * scale, area.Height);
-            double left = origin.X - ToolbarLayout.DialogGap * scale;
-            double right = corner.X + ToolbarLayout.DialogGap * scale;
+            double gap = ToolbarLayout.DialogGap * scale;
+            double left = origin.X - gap, right = corner.X + gap;
+            if (rail.Horizontal) {
+                double above = origin.Y - gap - area.Top, below = area.Bottom - corner.Y - gap;
+                if (Math.Max(above, below) >= height || Math.Max(left - area.Left, area.Right - right) < width) {
+                    double y = below < height && above > below ? origin.Y - gap - height : corner.Y + gap;
+                    Place(window, Clamp(corner.X - width, area.Left, area.Right - width), Clamp(y, area.Top, area.Bottom - height));
+                    return;
+                }
+            }
             double x = left - width;
             if (x < area.Left && area.Right - right > left - area.Left) x = right;
             Place(window, Clamp(x, area.Left, area.Right - width), Clamp(corner.Y - height, area.Top, area.Bottom - height));
