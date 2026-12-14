@@ -28,6 +28,7 @@ namespace Wordsmith
         private readonly UniformGrid quick = new UniformGrid { Columns = ToolbarLayout.QuickColorColumns };
         private readonly List<Border> dividers = new List<Border>();
         internal bool Horizontal { get { return rail.Orientation == Orientation.Horizontal; } }
+        internal Point CenterPixel { get { return PointToScreen(new Point(ActualWidth / 2, ActualHeight / 2)); } }
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
         private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative };
         private readonly DispatcherTimer hover = new DispatcherTimer { Interval = Timing.HoverDelay };
@@ -82,7 +83,8 @@ namespace Wordsmith
             hide.Click += delegate { studio.HideToTray(); };
             gripMenu.Items.Add(hide);
             gripMenu.Opened += delegate { CloseHoverHint(); HideFlyout(); };
-            AttachContextMenu(grip, gripMenu, PlacementMode.Right);
+            AttachContextMenu(grip, gripMenu, () => Horizontal ? PlacementMode.Bottom :
+                Desktop.OnRightHalf(CenterPixel) ? PlacementMode.Left : PlacementMode.Right);
             rail.Children.Add(grip);
             dividers.Add(Divider(rail));
             Row(rail, CommandIds.Visible);
@@ -140,7 +142,6 @@ namespace Wordsmith
             folding.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             rail.Orientation = tools.Orientation = colors.Orientation =
                 studio.Prefs.HorizontalToolbar ? Orientation.Horizontal : Orientation.Vertical;
-            grip.ContextMenu.Placement = Horizontal ? PlacementMode.Bottom : PlacementMode.Right;
             rotate.Header = Horizontal ? UiText.VerticalToolbar : UiText.HorizontalToolbar;
             SizeControl(grip, double.NaN, ToolbarLayout.GripHeight);
             SizeControl(quick, ToolbarLayout.QuickColorWidth, ToolbarLayout.QuickColorHeight, ToolbarLayout.QuickColorMargin);
@@ -450,7 +451,8 @@ namespace Wordsmith
             if (opened == CommandIds.Palette) flyoutPanels.Remove(CommandIds.Palette);
             RefreshFlyoutSizes();
             var panel = FlyoutPanel(id);
-            Rect pixels = Desktop.WorkArea(view.PointToScreen(new Point()));
+            Point center = CenterPixel;
+            Rect pixels = Desktop.WorkArea(center);
             Rect work = new Rect(view.PointFromScreen(pixels.TopLeft), view.PointFromScreen(pixels.BottomRight));
             if (!flyout.IsOpen) {
                 // Keep one layered window stationary for the hover session. Moving a live
@@ -459,7 +461,7 @@ namespace Wordsmith
                 double largest = groups.Select(FlyoutSize).Max(size => Horizontal ? size.Height : size.Width);
                 double after = (Horizontal ? work.Bottom - view.ActualHeight : work.Right - view.ActualWidth) - ToolbarLayout.FlyoutGap;
                 double before = (Horizontal ? -work.Top : -work.Left) - ToolbarLayout.FlyoutGap;
-                flyoutBeforeRail = after < largest && before > after;
+                flyoutBeforeRail = Horizontal ? after < largest && before > after : Desktop.OpenLeft(center, before, after, largest);
                 double room = Math.Max(0, flyoutBeforeRail ? before : after);
                 var limit = Horizontal ? new Size(work.Width, room) : new Size(room, work.Height);
                 if (limit != flyoutLimit) {
@@ -543,7 +545,7 @@ namespace Wordsmith
                     if (studio.Prefs.CustomShapes.Count > 0) Divider(stack);
                     foreach (var entry in studio.Prefs.CustomShapes) {
                         var row = ShapeOption(stack, entry.Command, studio.Tool == Tool.Custom && studio.SelectedShape == entry, entry);
-                        AttachContextMenu(row, ShapeMenu(entry, wrap, row), PlacementMode.MousePoint);
+                        AttachContextMenu(row, ShapeMenu(entry, wrap, row), () => PlacementMode.MousePoint);
                     }
                     Divider(stack);
                     var fill = Theme.MenuCheckBox("Fill", studio.FillShapes);
@@ -714,12 +716,13 @@ namespace Wordsmith
             openShapeMenu = null;
             menu.IsOpen = false;
         }
-        private static void AttachContextMenu(FrameworkElement target, ContextMenu menu, PlacementMode placement)
+        private static void AttachContextMenu(FrameworkElement target, ContextMenu menu, Func<PlacementMode> placement)
         {
             target.ContextMenu = menu;
             menu.PlacementTarget = target;
-            menu.Placement = placement;
+            target.ContextMenuOpening += delegate { menu.Placement = placement(); };
             target.PreviewMouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                menu.Placement = placement();
                 menu.IsOpen = true;
                 e.Handled = true;
             };

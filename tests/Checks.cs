@@ -3108,17 +3108,46 @@ namespace Wordsmith
                 var bounds = new Rect(panel.PointToScreen(new Point()), panel.PointToScreen(new Point(panel.ActualWidth, panel.ActualHeight)));
                 var menu = grip.ContextMenu;
                 var popup = new Rect(menu.PointToScreen(new Point()), menu.PointToScreen(new Point(menu.ActualWidth, menu.ActualHeight)));
+                var screen = Forms.Screen.FromHandle(new WindowInteropHelper(rail).Handle).Bounds;
                 double gap = rail.Horizontal ? Math.Max(popup.Top - bounds.Bottom, bounds.Top - popup.Bottom)
-                    : Math.Max(popup.Left - bounds.Right, bounds.Left - popup.Right);
+                    : bounds.Left + bounds.Right > screen.Left + screen.Right ? bounds.Left - popup.Right : popup.Left - bounds.Right;
                 Check(Math.Abs(gap) < 1, "The icon menu sits flush against the " + (rail.Horizontal ? "horizontal" : "vertical") +
                     " toolbar at " + VisualTreeHelper.GetDpi(rail).DpiScaleX * 100 + "%");
             };
             Check(rail.ActualHeight > rail.ActualWidth, "The toolbar starts vertical by default");
+            var settings = new Details(studio, CommandIds.Settings) { Owner = rail };
+            settings.Show(); Pump();
             foreach (var screen in Forms.Screen.AllScreens) {
                 Desktop.Place(rail, screen.WorkingArea.Left + 24, screen.WorkingArea.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
+                // Straddle the midpoint when possible, leaving room for Settings on narrow displays.
+                double middle = screen.Bounds.Left + screen.Bounds.Width / 2.0;
+                double widthPixels = rail.PointToScreen(new Point(rail.ActualWidth, 0)).X - rail.PointToScreen(new Point()).X;
+                double space = (DetailsLayout.Width + ToolbarLayout.DialogGap) * VisualTreeHelper.GetDpi(rail).DpiScaleX;
+                foreach (bool openLeft in new[] { false, true }) {
+                    double x = openLeft ? Math.Max(middle - widthPixels * .25, screen.WorkingArea.Left + space)
+                        : Math.Min(middle - widthPixels * .75, screen.WorkingArea.Right - space - widthPixels);
+                    Desktop.Place(rail, x, screen.WorkingArea.Top + 12); Pump();
+                    openMenu();
+                    grip.ContextMenu.IsOpen = false; Pump();
+                    double left = rail.PointToScreen(new Point()).X;
+                    double right = rail.PointToScreen(new Point(rail.ActualWidth, 0)).X;
+                    Func<FrameworkElement, bool> onSide = element => openLeft
+                        ? element.PointToScreen(new Point(element.ActualWidth, 0)).X <= left + 1
+                        : element.PointToScreen(new Point()).X >= right - 1;
+                    string side = (openLeft ? "left" : "right") + " of the toolbar on " + screen.DeviceName;
+                    Click(FindButton(rail, UiText.PenSize));
+                    Check(onSide(PopupButton("Medium")), "The size flyout opens to the " + side);
+                    rail.HideFlyout();
+                    Check(onSide(settings), "Open Settings follows to the " + side);
+                    var colorPicker = new InkColorPicker(rail, Colors.White);
+                    colorPicker.Show(); Pump();
+                    Check(onSide(colorPicker), "The color picker opens to the " + side);
+                    colorPicker.Close();
+                }
             }
+            settings.Close();
             Desktop.Place(rail, work.Right - 100, work.Top + 12); Pump();
             openMenu();
             Choose(grip.ContextMenu, "Horizontal toolbar");

@@ -47,10 +47,25 @@ namespace Wordsmith
             uint x, y;
             return GetDpiForMonitor(monitor, WindowsApi.EffectiveMonitorDpi, out x, out y) == 0 ? x / WindowsApi.DipsPerInch : SystemScale;
         }
+        private static Forms.Screen ScreenAt(Point pixel)
+        {
+            return Forms.Screen.FromPoint(new System.Drawing.Point((int)pixel.X, (int)pixel.Y));
+        }
         internal static Rect WorkArea(Point pixel)
         {
-            var area = Forms.Screen.FromPoint(new System.Drawing.Point((int)pixel.X, (int)pixel.Y)).WorkingArea;
+            var area = ScreenAt(pixel).WorkingArea;
             return new Rect(area.X, area.Y, area.Width, area.Height);
+        }
+        internal static bool OnRightHalf(Point center)
+        {
+            var bounds = ScreenAt(center).Bounds;
+            return center.X > bounds.Left + bounds.Width / 2.0;
+        }
+        internal static bool OpenLeft(Point center, double leftRoom, double rightRoom, double width)
+        {
+            // A docked taskbar can make the work area asymmetric around the monitor midpoint.
+            if (Math.Min(leftRoom, rightRoom) < width && leftRoom != rightRoom) return leftRoom > rightRoom;
+            return OnRightHalf(center);
         }
         internal static void Place(Window window, double x, double y, int width = 0, int height = 0)
         {
@@ -62,31 +77,24 @@ namespace Wordsmith
         }
         internal static void PlaceAtSettingsPosition(Window window, Toolbar rail)
         {
-            if (rail.Horizontal) {
-                PlaceAtToolbarEnd(window, rail);
-                return;
-            }
-            Point origin = rail.PointToScreen(new Point());
-            Rect area = WorkArea(origin);
-            double scale = MonitorScale(origin);
-            window.MaxWidth = area.Width / scale;
-            window.MaxHeight = area.Height / scale;
-            double width = Math.Min(window.Width, window.MaxWidth);
-            double height = Math.Min(double.IsNaN(window.Height) ? window.ActualHeight : window.Height, window.MaxHeight);
-            double x = origin.X - (width + ToolbarLayout.DialogGap) * scale;
-            if (x < area.Left) x = origin.X + (rail.ActualWidth + ToolbarLayout.DialogGap) * scale;
-            Place(window, Clamp(x, area.Left, area.Right - width * scale), Clamp(origin.Y, area.Top, area.Bottom - height * scale));
+            PlaceAtToolbar(window, rail, rail.Horizontal);
         }
         internal static void PlaceAtToolbarEnd(Window window, Toolbar rail)
         {
+            PlaceAtToolbar(window, rail, true);
+        }
+        private static void PlaceAtToolbar(Window window, Toolbar rail, bool alignEnd)
+        {
             Point origin = rail.PointToScreen(new Point());
             Point corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
-            Rect area = WorkArea(origin);
-            double scale = MonitorScale(origin);
+            Point center = rail.CenterPixel;
+            Rect area = WorkArea(center);
+            double scale = MonitorScale(center);
             window.MaxWidth = area.Width / scale;
             window.MaxHeight = area.Height / scale;
-            double width = Math.Min(window.ActualWidth * scale, area.Width);
-            double height = Math.Min(window.ActualHeight * scale, area.Height);
+            // Settings and confirmations can be positioned before their first layout.
+            double width = Math.Min(window.Width * scale, area.Width);
+            double height = Math.Min((double.IsNaN(window.Height) ? window.ActualHeight : window.Height) * scale, area.Height);
             double gap = ToolbarLayout.DialogGap * scale;
             double left = origin.X - gap, right = corner.X + gap;
             if (rail.Horizontal) {
@@ -97,9 +105,8 @@ namespace Wordsmith
                     return;
                 }
             }
-            double x = left - width;
-            if (x < area.Left && area.Right - right > left - area.Left) x = right;
-            Place(window, Clamp(x, area.Left, area.Right - width), Clamp(corner.Y - height, area.Top, area.Bottom - height));
+            double x = OpenLeft(center, left - area.Left, area.Right - right, width) ? left - width : right;
+            Place(window, Clamp(x, area.Left, area.Right - width), Clamp(alignEnd ? corner.Y - height : origin.Y, area.Top, area.Bottom - height));
         }
         internal static void PlaceBesideSelection(Window window, Rect selection)
         {
