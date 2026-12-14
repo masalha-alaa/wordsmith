@@ -4330,7 +4330,12 @@ namespace Wordsmith
             Check(notice.IsVisible && !notice.IsHitTestVisible && Math.Abs(center.X - work.Left - work.Width / 2.0) <= 1 &&
                 center.Y > work.Top && center.Y < work.Bottom,
                 "Repeated copies show one click-through confirmation centered on the toolbar monitor");
-            WaitForUi(TimeSpan.FromSeconds(Timing.ScreenshotNoticeSeconds));
+            Check(notice.BorderBrush == ThemeColors.Edge && notice.BorderThickness == ControlLayout.Border &&
+                notice.Padding.Left > 10 && ((TextBlock)notice.Child).FontSize > AppFonts.MenuLabel,
+                "The copy confirmation has a themed border, larger padding and larger text");
+            WaitForUi(Timing.CopyNoticeFade);
+            Check(notice.Opacity == 1 && notice.HasAnimatedProperties, "The copy confirmation fades to full opacity");
+            WaitForUi(Timing.CopyNoticeHold + Timing.CopyNoticeFade);
             Check(!FindText(layer, "Drawing copied"), "The screenshot copy confirmation disappears automatically");
         }
         private static void VerifyScreenshotOptions(Studio studio, Drawing.Rectangle desktop, Point[] desktopSamples)

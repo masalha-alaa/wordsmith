@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Wordsmith
@@ -23,7 +24,6 @@ namespace Wordsmith
         };
         private readonly DispatcherTimer animation;
         private Border copyNotice;
-        private double copyNoticeUntil;
         private Mark preview;
         private InkColorPreview colorPreview;
         private NumberBadge numberPreview;
@@ -89,7 +89,6 @@ namespace Wordsmith
                     if (position != pointer) { pointer = position; update = true; }
                 }
                 double now = studio.Now;
-                if (copyNotice != null && now >= copyNoticeUntil) HideCopyNotice();
                 if (editingExistingText && textMark.Alpha(now) <= 0) FinishText(false);
                 if (studio.Document.Marks.Any(m => m.Alpha(now) < 1)) {
                     if (studio.Document.RemoveExpired(now)) {
@@ -127,9 +126,23 @@ namespace Wordsmith
         {
             HideCopyNotice();
             bool bottom = studio.Rail.CenterPixel.Y < workArea.Top + workArea.Height / 2;
-            copyNotice = Theme.ScreenshotHint(CaptureSettings.DrawingCopied, System.Windows.Forms.SystemInformation.VirtualScreen, workArea, bottom);
-            layer.Children.Add(copyNotice);
-            copyNoticeUntil = studio.Now + Timing.ScreenshotNoticeSeconds;
+            var notice = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, 12);
+            notice.Child = Theme.Label(CaptureSettings.DrawingCopied, AppFonts.CopyNotice, ThemeColors.Ink);
+            notice.BorderBrush = ThemeColors.Edge;
+            notice.BorderThickness = ControlLayout.Border;
+            Theme.PositionScreenshotHint(notice, System.Windows.Forms.SystemInformation.VirtualScreen, workArea, bottom);
+            copyNotice = notice;
+            layer.Children.Add(notice);
+
+            var fade = Timing.CopyNoticeFade;
+            var fadeOut = fade + Timing.CopyNoticeHold;
+            var opacity = new DoubleAnimationUsingKeyFrames();
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.Zero));
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(1, fade));
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(1, fadeOut));
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame(0, fadeOut + fade));
+            opacity.Completed += delegate { if (copyNotice == notice) HideCopyNotice(); };
+            notice.BeginAnimation(OpacityProperty, opacity);
         }
         internal void HideCopyNotice()
         {

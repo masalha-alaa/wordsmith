@@ -18,6 +18,7 @@ namespace Wordsmith
 
         // WPF font sizes are in device-independent pixels.
         internal const double MenuLabel = 15;           // Menu option text, such as "Short" or "Medium".
+        internal const double CopyNotice = 17;
         internal const double MenuHint = 13;            // Right-hand menu text, such as "5 s", "8 px", or a keyboard shortcut.
         internal const double MenuHeading = 15;         // Title at the top of a menu, such as "Fading ink".
         internal const double TooltipHeading = 15;      // Tool name on the first line of a hover tooltip.
@@ -170,7 +171,8 @@ namespace Wordsmith
         internal const double ColorPreviewInterval = 1.0 / 30;
         internal const double ColorPreviewSlowFrame = .04;
         internal const int CaptureDelayMilliseconds = 90;
-        internal const double ScreenshotNoticeSeconds = 2;
+        internal static readonly TimeSpan CopyNoticeHold = TimeSpan.FromSeconds(2.5);
+        internal static readonly TimeSpan CopyNoticeFade = TimeSpan.FromMilliseconds(200);
     }
 
     internal static class ToolbarLayout
