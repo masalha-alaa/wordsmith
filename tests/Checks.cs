@@ -474,7 +474,7 @@ namespace Wordsmith
             Check(drawingTip == "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.", "Tips explains how to export and restore an editable PNG");
             Check(((TextBlock)tips[tips.Length - 2].Children[1]).Text ==
-                "Right-click the toolbar icon and choose Horizontal toolbar or Vertical toolbar.",
+                "Right-click the toolbar icon and choose Horizontal toolbar to arrange the tools in a row, or Vertical toolbar to stack them in a column.",
                 "Tips explains how to rotate the toolbar in either direction");
             Check(((TextBlock)tips.Last().Children[1]).Text ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
@@ -3100,15 +3100,28 @@ namespace Wordsmith
             var palette = FindButton(rail, UiText.InkColors);
             var origin = rail.PointToScreen(new Point());
             var work = Desktop.WorkArea(origin);
-            Action<string> rotate = delegate(string label) {
+            Action openMenu = delegate {
                 grip.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
                     { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
                 Pump();
-                Choose(grip.ContextMenu, label);
+                // The window can include transparent space outside the visible toolbar.
+                var bounds = new Rect(panel.PointToScreen(new Point()), panel.PointToScreen(new Point(panel.ActualWidth, panel.ActualHeight)));
+                var menu = grip.ContextMenu;
+                var popup = new Rect(menu.PointToScreen(new Point()), menu.PointToScreen(new Point(menu.ActualWidth, menu.ActualHeight)));
+                double gap = rail.Horizontal ? Math.Max(popup.Top - bounds.Bottom, bounds.Top - popup.Bottom)
+                    : Math.Max(popup.Left - bounds.Right, bounds.Left - popup.Right);
+                Check(Math.Abs(gap) < 1, "The icon menu sits flush against the " + (rail.Horizontal ? "horizontal" : "vertical") +
+                    " toolbar at " + VisualTreeHelper.GetDpi(rail).DpiScaleX * 100 + "%");
             };
             Check(rail.ActualHeight > rail.ActualWidth, "The toolbar starts vertical by default");
+            foreach (var screen in Forms.Screen.AllScreens) {
+                Desktop.Place(rail, screen.WorkingArea.Left + 24, screen.WorkingArea.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                openMenu();
+                grip.ContextMenu.IsOpen = false; Pump();
+            }
             Desktop.Place(rail, work.Right - 100, work.Top + 12); Pump();
-            rotate("Horizontal toolbar");
+            openMenu();
+            Choose(grip.ContextMenu, "Horizontal toolbar");
             Check(rail.ActualWidth > rail.ActualHeight &&
                 grip.TranslatePoint(new Point(), rail).X < eye.TranslatePoint(new Point(), rail).X &&
                 eye.TranslatePoint(new Point(), rail).X < quick.TranslatePoint(new Point(), rail).X &&
@@ -3130,6 +3143,8 @@ namespace Wordsmith
             foreach (var screen in Forms.Screen.AllScreens) {
                 var area = screen.WorkingArea;
                 Desktop.Place(rail, area.Left + 24, area.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                openMenu();
+                grip.ContextMenu.IsOpen = false; Pump();
                 var corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
                 double scale = Desktop.MonitorScale(corner);
                 Click(palette);
@@ -3157,7 +3172,7 @@ namespace Wordsmith
             Check(!palette.IsVisible && eye.IsVisible && rail.ActualWidth < width, "The horizontal toolbar folds toward the icon");
             Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && Math.Abs(rail.ActualWidth - width) < 2, "The horizontal toolbar expands to its original width");
-            Click(eye); rotate("Vertical toolbar"); WaitForUi(Timing.CollapseDuration);
+            Click(eye); openMenu(); Choose(grip.ContextMenu, "Vertical toolbar"); WaitForUi(Timing.CollapseDuration);
             Check(!palette.IsVisible && eye.IsVisible && rail.ActualHeight > rail.ActualWidth, "Rotating during collapse preserves hidden ink");
             Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && rail.PointToScreen(new Point(0, rail.ActualHeight)).Y <= work.Bottom + 1,

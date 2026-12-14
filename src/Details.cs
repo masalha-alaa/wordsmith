@@ -232,7 +232,7 @@ namespace Wordsmith
             Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.");
             Tip(body, "Rotate toolbar", "Right-click the toolbar icon and choose " + UiText.HorizontalToolbar +
-                " or " + UiText.VerticalToolbar + ".");
+                " to arrange the tools in a row, or " + UiText.VerticalToolbar + " to stack them in a column.");
             Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
                 ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
             tab.Search = AddTipSearch(tab);

@@ -111,6 +111,8 @@ namespace Wordsmith
             panel.BorderThickness = ControlLayout.Border;
             panel.BorderBrush = ThemeColors.Edge;
             panel.Child = rail;
+            // Keep right-clicks on the grip, but place its menu against the visible outer border.
+            gripMenu.PlacementTarget = panel;
             view = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = panel };
             Content = view;
             flyout.Child = flyoutSurface;
