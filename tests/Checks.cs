@@ -4355,8 +4355,8 @@ namespace Wordsmith
                 var label = (TextBlock)row.Children[1];
                 Check(pill.Background == ThemeColors.Active && pill.BorderBrush == ThemeColors.Surface && pill.BorderThickness == ControlLayout.Border &&
                     check.Background == ThemeColors.Surface && check.Child is Viewbox && label.Text == "Drawing copied" &&
-                    label.Foreground == ThemeColors.Surface && label.FontWeight == AppFonts.Emphasis && label.FontSize == AppFonts.CopyNotice,
-                    "The copy confirmation uses the selected Settings tab background and keeps its dark border, check badge and emphasized text");
+                    label.Foreground == ThemeColors.Mint && label.FontWeight == AppFonts.Emphasis && label.FontSize == AppFonts.CopyNotice,
+                    "The copy confirmation uses the selected Settings tab colors and keeps its dark border, check badge and emphasized text");
                 Save(Render(pill), "copy-notice-check.png");
             });
             WaitForUi(Timing.CopyNoticeHold + Timing.CopyNoticeFade);
