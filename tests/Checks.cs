@@ -117,6 +117,7 @@ namespace Wordsmith
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyDrawingPng(studio);
             VerifyScreenshotOutputSettings(studio);
             VerifyFlyoutLayoutCache(studio.Rail);
             VerifyShapeEditorMonitors(studio);
@@ -467,8 +468,12 @@ namespace Wordsmith
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
                 "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management",
-                "Hide toolbar in the tray" }),
+                "Import and export PNG drawings", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
+            string drawingTip = ((TextBlock)tips[tips.Length - 2].Children[1]).Text;
+            Check(drawingTip.Contains("Right-click the toolbar icon") && drawingTip.Contains("Export") &&
+                drawingTip.Contains("Import") && drawingTip.Contains("screenshots cannot be restored"),
+                "Tips distinguishes editable PNG drawings from screenshots");
             Check(((TextBlock)tips.Last().Children[1]).Text ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
                 "Tips explains how to hide the toolbar and restore it from the tray");
@@ -490,6 +495,11 @@ namespace Wordsmith
             Pump();
             Check(viewer.VerticalOffset > 0 && search.PointToScreen(new Point()) == searchPosition,
                 "The wheel scrolls the tips without moving the search field");
+            search.Text = "export";
+            Pump();
+            Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 2] }),
+                "Searching for Export finds the editable PNG tip");
+            Save(Render((FrameworkElement)dialog.Content), "drawing-tip-check.png");
             search.Text = " TRAY ";
             Pump();
             Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips.Last() }) && viewer.VerticalOffset == 0 &&
@@ -540,9 +550,12 @@ namespace Wordsmith
                 { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
             Pump();
             var menu = grip.ContextMenu;
-            var hide = (MenuItem)menu.Items[0];
-            Check(menu.IsOpen && menu.Items.Count == 1 && Equals(hide.Header, "Hide toolbar"), "Right-clicking the nib opens Hide toolbar");
-            VerifyMenuHoverWithCtrl(hide, hide, Key.LeftCtrl);
+            var hide = (MenuItem)menu.Items[3];
+            Check(menu.IsOpen && menu.Items.Count == 4 && Equals(((MenuItem)menu.Items[0]).Header, "Import") &&
+                Equals(((MenuItem)menu.Items[1]).Header, "Export") && menu.Items[2] is Separator && Equals(hide.Header, "Hide toolbar"),
+                "Right-clicking the nib offers Import and Export above Hide toolbar");
+            Save(RenderPopup(menu), "toolbar-menu-check.png");
+            VerifyMenuHoverWithCtrl((MenuItem)menu.Items[0], hide, Key.LeftCtrl);
             menu.IsOpen = false;
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
             Check(!rail.IsVisible && !studio.Overlay.IsVisible && !settings.IsVisible && tray.Visible, "Hide toolbar leaves only the tray icon");
@@ -914,7 +927,7 @@ namespace Wordsmith
                 var menu = shapeRow.ContextMenu;
                 Check(menu.IsOpen, "Right-click opens the custom shape menu for deletion");
                 Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
-                    var prompt = Application.Current.Windows.OfType<DeleteShapeDialog>().Single();
+                    var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().Single();
                     Check(FindText(prompt, "Remove \"Elbow\" from Shapes?"), "Confirmation identifies the shape");
                     Click(FindButton(prompt, confirm ? "Delete" : "Cancel"));
                 }), DispatcherPriority.ApplicationIdle);
@@ -3840,7 +3853,7 @@ namespace Wordsmith
                     { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
                 Pump();
                 Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
-                    var prompt = Application.Current.Windows.OfType<DeleteShapeDialog>().Single();
+                    var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().Single();
                     try {
                         Point promptCorner = prompt.PointToScreen(new Point(prompt.ActualWidth, 0));
                         Check((promptCorner - shapeCorner).Length <= 1.5 && VisualTreeHelper.GetDpi(prompt).DpiScaleX == scale,
@@ -3922,6 +3935,159 @@ namespace Wordsmith
             Check(samples[0].Where((value, index) => index % 4 == 1).Distinct().Count() > 1 &&
                 samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
                 "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
+        }
+        private static void VerifyDrawingPng(Studio studio)
+        {
+            var doc = new InkDocument();
+            Check(DrawingPng.Export(doc, 0, 400, 250) == null, "Empty drawings do not produce blank exports");
+            var box = Draw(Tool.Rectangle, new Point(15, 15), new Point(85, 85), 4).WithFillColor(Colors.Blue);
+            doc.Add(box);
+            var arrow = Draw(Tool.Arrow, new Point(85, 50), new Point(160, 50), 3);
+            doc.Add(arrow, new ShapeAttachments.Anchor(box, arrow.Endpoint(0)));
+            doc.GroupSelected(new System.Collections.Generic.HashSet<Mark> { box, arrow });
+            var text = new Mark { Tool = Tool.Text, Caption = "First\n\u0646\u0635", Width = 5, Color = Colors.Gold };
+            text.Move(new Point(190, 25));
+            var placement = Matrix.Identity;
+            placement.RotateAt(15, 190, 25);
+            doc.Add(text.Transformed(placement));
+            var pen = Draw(Tool.Pen, new Point(15, 120), new Point(100, 120), 6);
+            pen.Move(new Point(140, 135));
+            doc.Add(pen.Without(new EllipseGeometry(new Point(55, 120), 10, 10)));
+            var shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Stamp", new StrokeCollection {
+                new Stroke(new StylusPointCollection(new[] { new Point(10, 10), new Point(60, 10),
+                    new Point(60, 60), new Point(10, 60), new Point(10, 10) }))
+            });
+            var stamp = Draw(Tool.Custom, new Point(180, 150), new Point(230, 200), 3);
+            stamp.ShapeTemplate = shape; stamp.CustomOutline = shape.Outline; stamp.UseShapeFill(true);
+            doc.Add(stamp);
+            doc.SetNextStepNumber(7);
+            var number = new Mark { Tool = Tool.NumberSteps, Width = 4, Color = Colors.Green };
+            number.Move(new Point(310, 50)); doc.Add(number);
+            var expired = Draw(Tool.Marker, new Point(20, 190), new Point(60, 190), 12);
+            expired.Lifetime = 1; doc.Add(expired);
+            InkDocument restored;
+            using (var file = new MemoryStream()) {
+                DrawingPng.Export(doc, 5, 400, 250).Save(file);
+                file.Position = 0;
+                var preview = new PngBitmapDecoder(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+                Check(Pixel(preview, 40, 40)[0] == 255 && Pixel(preview, 1, 1)[3] == 0 && Pixel(preview, 55, 120)[3] == 0,
+                    "An ordinary PNG viewer sees the drawing, erasures and transparent background");
+                file.Position = 0;
+                restored = DrawingPng.Read(file, 400, 250);
+                file.Position = 0;
+                var smaller = DrawingPng.Read(file, 200, 200);
+                Check(smaller.Marks[0].Points[1] == new Point(42.5, 42.5), "Larger canvases scale down proportionally on import");
+            }
+            var marks = restored.Marks;
+            Check(marks.Count == 6 && marks[0].Color == Colors.Red && marks[0].FillColor == Colors.Blue &&
+                marks[0].GroupId != null && marks[0].GroupId == marks[1].GroupId &&
+                marks[1].StartAttachment.Target == marks[0].AttachmentId && marks[0].AttachmentId != box.AttachmentId,
+                "Import preserves layers, fills, groups and live connectors without expired ink");
+            Check(marks[2].Caption == text.Caption && marks[2].Placement == placement &&
+                marks[3].Points.SequenceEqual(pen.Points) && !marks[3].Intersects(new EllipseGeometry(new Point(55, 120), 1, 1)) &&
+                marks[3].Intersects(new EllipseGeometry(new Point(30, 120), 1, 1)),
+                "Rotated multilingual text and partially erased strokes retain their original geometry");
+            Check(marks[4].ShapeTemplate != shape && marks[4].Intersects(new EllipseGeometry(new Point(205, 175), 1, 1)) &&
+                marks[4].AttachmentAnchors.SequenceEqual(stamp.AttachmentAnchors) && marks[5].StepNumber == 7 && restored.NextStepNumber == 8,
+                "Custom stamps, anchors and numbered steps are independent of the local library");
+            using (var plain = new MemoryStream()) {
+                var image = studio.Compose(null, new Drawing.Rectangle(0, 0, 40, 40), false);
+                DrawingPng.Encode(image).Save(plain);
+                plain.Position = 0;
+                Check(DrawingPng.Read(plain, 400, 250) == null, "Camera PNGs have no editable drawing data");
+                var bad = new BitmapMetadata("png");
+                bad.SetQuery("/tEXt/{str=Wordsmith}", "broken");
+                using (var file = new MemoryStream()) {
+                    DrawingPng.Encode(image, bad).Save(file);
+                    file.Position = 0;
+                    bool rejected = false;
+                    try { DrawingPng.Read(file, 400, 250); }
+                    catch (InvalidDataException) { rejected = true; }
+                    Check(rejected, "Damaged drawing data is rejected before replacement");
+                }
+            }
+            var canvas = studio.Document;
+            canvas.Add(pen);
+            foreach (bool replace in new[] { false, true }) {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().Single();
+                    Check(FindText(prompt, "Replace current drawing?"), "Import asks before replacing existing ink");
+                    if (!replace) Save(Render((FrameworkElement)prompt.Content), "replace-check.png");
+                    Click(FindButton(prompt, replace ? "Replace" : "Cancel"));
+                }), DispatcherPriority.ApplicationIdle);
+                studio.ImportDrawing(restored);
+                Check(replace ? canvas.Marks.SequenceEqual(marks) && canvas.NextStepNumber == 8 :
+                    canvas.Marks.Single() == pen && canvas.NextStepNumber == 1,
+                    replace ? "Replace imports the whole drawing" : "Cancel leaves the canvas and numbering intact");
+            }
+            canvas.Undo(studio.Now);
+            Check(canvas.Marks.Single() == pen && canvas.NextStepNumber == 1, "One Undo restores the previous drawing and numbering");
+            canvas.Redo(studio.Now);
+            Check(canvas.NextStepNumber == 8 && canvas.EditText(canvas.Marks[2], "Edited").Caption == "Edited",
+                "Imported text is editable after Redo");
+            canvas.Undo(studio.Now); canvas.Undo(studio.Now);
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drawing-" + Guid.NewGuid().ToString("N") + ".png");
+            try {
+                DrawingFileDialog(studio, CommandIds.Export, CaptureSettings.ExportTitle, path);
+                Check(File.Exists(path), "Export saves a PNG through the toolbar icon and Save dialog");
+                canvas.Clear();
+                studio.Run(CommandIds.Visible);
+                DrawingFileDialog(studio, CommandIds.Import, CaptureSettings.ImportTitle, path);
+                Check(studio.Visible && canvas.Marks.Single() != pen && canvas.Marks.Single().Points.SequenceEqual(pen.Points),
+                    "Import opens the saved PNG and reveals the restored drawing on an empty hidden canvas");
+                using (var file = File.Create(path)) DrawingPng.Encode(NewFrame()).Save(file);
+                var original = canvas.Marks.Single();
+                DrawingFileDialog(studio, CommandIds.Import, CaptureSettings.ImportTitle, path, CaptureSettings.NotEditable);
+                Check(canvas.Marks.Single() == original, "Opening a plain PNG preserves the current drawing");
+                canvas.Clear();
+            } finally { File.Delete(path); }
+        }
+        private static void DrawingFileDialog(Studio studio, string command, string title, string path, string expectedMessage = null)
+        {
+            var panel = (Border)((Viewbox)studio.Rail.Content).Child;
+            var grip = (Border)((Panel)panel.Child).Children[0];
+            grip.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+            Pump();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool submitted = false, sawMessage = false;
+            timer.Tick += delegate {
+                var dialog = FindWindow("#32770", title);
+                if (clock.Elapsed.TotalSeconds > 12) {
+                    if (dialog != IntPtr.Zero) PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().FirstOrDefault();
+                    if (prompt != null) prompt.Close();
+                    return;
+                }
+                if (dialog == IntPtr.Zero) return;
+                if (!submitted) { submitted = SubmitFileName(dialog, path); return; }
+                EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
+                    var text = new System.Text.StringBuilder(256);
+                    GetWindowText(child, text, 256);
+                    if (text.ToString() != expectedMessage) return true;
+                    sawMessage = true;
+                    PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    return false;
+                }, IntPtr.Zero);
+            };
+            timer.Start();
+            try { Choose(grip.ContextMenu, command); }
+            finally { timer.Stop(); }
+            Check(submitted && clock.Elapsed.TotalSeconds <= 12 && (expectedMessage == null || sawMessage),
+                expectedMessage == null ? title + " accepts a file path" : "Plain PNGs explain that only editable exports can be restored");
+        }
+        private static bool SubmitFileName(IntPtr dialog, string path)
+        {
+            bool submitted = false;
+            EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
+                var name = new System.Text.StringBuilder(32); GetClassName(child,name,32);
+                if (name.ToString() != "Edit") return true;
+                SetText(child,0x000C,IntPtr.Zero,path);
+                PostMessage(dialog,0x0111,new IntPtr(1),IntPtr.Zero);
+                submitted = true; return false;
+            },IntPtr.Zero);
+            return submitted;
         }
         private static void VerifyScreenshotOutputSettings(Studio studio)
         {
@@ -4107,15 +4273,7 @@ namespace Wordsmith
             var clock = System.Diagnostics.Stopwatch.StartNew(); bool submitted = false;
             timer.Tick += delegate {
                 IntPtr dialog = FindWindow("#32770", "Save annotated screenshot");
-                if (!submitted && dialog != IntPtr.Zero) {
-                    EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
-                        var name = new System.Text.StringBuilder(32); GetClassName(child,name,32);
-                        if (name.ToString() != "Edit") return true;
-                        SetText(child,0x000C,IntPtr.Zero,path);
-                        PostMessage(dialog,0x0111,new IntPtr(1),IntPtr.Zero);
-                        submitted = true; return false;
-                    },IntPtr.Zero);
-                }
+                if (!submitted && dialog != IntPtr.Zero) submitted = SubmitFileName(dialog, path);
                 IntPtr error = FindWindow("#32770","Wordsmith screenshot");
                 if (error != IntPtr.Zero) {
                     EnumChildWindows(error, delegate(IntPtr child, IntPtr unused) {

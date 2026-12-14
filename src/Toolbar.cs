@@ -57,6 +57,15 @@ namespace Wordsmith
             Tip(grip, AppInfo.Name, UiText.DragToolbar);
             grip.MouseLeftButtonDown += delegate { HideFlyout(); DragMove(); KeepOnScreen(); };
             var gripMenu = Theme.ContextMenu();
+            var import = new MenuItem { Header = CommandIds.Import };
+            var export = new MenuItem { Header = CommandIds.Export };
+            import.Click += delegate { studio.Run(CommandIds.Import); };
+            export.Click += delegate { studio.Run(CommandIds.Export); };
+            gripMenu.Items.Add(import);
+            gripMenu.Items.Add(export);
+            gripMenu.Items.Add(new Separator {
+                Style = (Style)gripMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
+            });
             var hide = new MenuItem { Header = UiText.HideToolbar };
             hide.Click += delegate { studio.HideToTray(); };
             gripMenu.Items.Add(hide);

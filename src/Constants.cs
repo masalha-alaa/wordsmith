@@ -314,6 +314,11 @@ namespace Wordsmith
         internal const string ClipboardBusyWithSave = "The clipboard is busy. You can still save the PNG.";
         internal const string ClipboardPngFormat = "PNG";
         internal const string SaveTitle = "Save annotated screenshot";
+        internal const string ImportTitle = "Import drawing";
+        internal const string ExportTitle = "Export drawing";
+        internal const string NotEditable = "Only editable PNGs saved with Wordsmith's Export command can be restored. Screenshots and other PNGs contain only an image.";
+        internal const string InvalidDrawing = "This file could not be read as an editable Wordsmith PNG. It may be damaged or from a newer version.";
+        internal const string EmptyDrawing = "Draw something before exporting.";
         internal const string FileFilter = "PNG image (*.png)|*.png";
         internal const string Extension = ".png";
         internal const string TimestampFormat = "yyyy-MM-dd HH-mm-ss";
@@ -325,6 +330,8 @@ namespace Wordsmith
     internal static class CommandIds
     {
         internal const string Visible = "Visible";
+        internal const string Import = "Import";
+        internal const string Export = "Export";
         internal const string Pointer = "Pointer";
         internal const string PointerMode = "PointerMode";
         internal const string Cursor = "Cursor";

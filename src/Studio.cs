@@ -36,7 +36,7 @@ namespace Wordsmith
         private readonly WheelSizer wheel = new WheelSizer();
         internal Binding[] Bindings { get; private set; }
         internal CustomShape SelectedShape { get; private set; }
-        private bool shapeDialogOpen;
+        private bool modalDialogOpen;
         private HwndSource source;
         private readonly Dictionary<int, Binding> registered = new Dictionary<int, Binding>();
         private readonly Dictionary<string, string> registrationErrors = new Dictionary<string, string>();
@@ -100,7 +100,7 @@ namespace Wordsmith
         }
         internal void HideToTray()
         {
-            if (closing || capturing || shapeDialogOpen || !Rail.IsVisible) return;
+            if (closing || capturing || modalDialogOpen || !Rail.IsVisible) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
             if (details != null) details.Close();
             Rail.HideFlyout(); Rail.Hide(); Overlay.Hide();
@@ -198,7 +198,7 @@ namespace Wordsmith
             foreach (int i in Enumerable.Range(0, Bindings.Length).OrderByDescending(index => overrides.Contains(Bindings[index].Command))) {
                 var b = Bindings[i];
                 int id = i + 1;
-                bool wanted = Rail.IsVisible && b.Key != Key.None && Prefs.Shortcuts && !editingShortcut && !shapeDialogOpen && !Prefs.DisabledShortcuts.Contains(b.Command)
+                bool wanted = Rail.IsVisible && b.Key != Key.None && Prefs.Shortcuts && !editingShortcut && !modalDialogOpen && !Prefs.DisabledShortcuts.Contains(b.Command)
                     && (Visible || b.Command == CommandIds.Visible);
                 Binding previous;
                 if (registered.TryGetValue(id, out previous)) {
@@ -241,7 +241,7 @@ namespace Wordsmith
         }
         private void CanvasShortcutKeyDown(object sender, KeyEventArgs e)
         {
-            if (closing || capturing || shapeDialogOpen || !Visible || Overlay.HasTextEditor || e.OriginalSource is TextBoxBase) return;
+            if (closing || capturing || modalDialogOpen || !Visible || Overlay.HasTextEditor || e.OriginalSource is TextBoxBase) return;
             var binding = InternalShortcuts.Find(e.Key, Keyboard.Modifiers);
             if (binding == null) return;
 
@@ -285,7 +285,7 @@ namespace Wordsmith
         }
         internal void Run(string command)
         {
-            if (closing || capturing || shapeDialogOpen) return;
+            if (closing || capturing || modalDialogOpen) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
             bool wasVisible = Visible;
             Tool tool;
@@ -325,6 +325,7 @@ namespace Wordsmith
                     }
                     Visible = true;
                     break;
+                case CommandIds.Import: case CommandIds.Export: DrawingFile(command); return;
                 case CommandIds.Camera: Capture(Prefs.LastScreenshotMode); return;
                 case CommandIds.CameraAll: Capture(ScreenshotMode.AllMonitors); return;
                 case CommandIds.CameraMonitor: Capture(ScreenshotMode.CurrentMonitor); return;
@@ -341,9 +342,9 @@ namespace Wordsmith
         }
         internal void EditShape(CustomShape shape)
         {
-            if (shapeDialogOpen || (shape == null && Prefs.CustomShapes.Count >= ShapeSettings.Capacity)) return;
+            if (modalDialogOpen || (shape == null && Prefs.CustomShapes.Count >= ShapeSettings.Capacity)) return;
             Rail.HideFlyout();
-            shapeDialogOpen = true;
+            modalDialogOpen = true;
             RegisterKeys();
             try {
                 var editor = new ShapeEditor(this, shape);
@@ -354,15 +355,16 @@ namespace Wordsmith
                     if (SelectedShape == shape && shape != null) SelectedShape = result;
                     ShapesChanged();
                 }
-            } finally { shapeDialogOpen = false; RegisterKeys(); }
+            } finally { modalDialogOpen = false; RegisterKeys(); }
         }
         internal void DeleteShape(CustomShape shape, Point topRight)
         {
             Rail.HideFlyout();
-            shapeDialogOpen = true;
+            modalDialogOpen = true;
             RegisterKeys();
             try {
-                if (new DeleteShapeDialog(Rail, shape.Name, topRight).ShowDialog() != true) return;
+                if (new ConfirmationDialog(Rail, "Delete custom shape", "Remove \"" + shape.Name + "\" from Shapes?",
+                    "Delete", topRight).ShowDialog() != true) return;
                 Prefs.CustomShapes.Remove(shape);
                 Prefs.ShortcutOverrides.RemoveAll(o => o.Command == shape.Command);
                 Prefs.DisabledShortcuts.Remove(shape.Command);
@@ -371,7 +373,7 @@ namespace Wordsmith
                     if (Tool == Tool.Custom) Tool = Defaults.ShapeTool;
                 }
                 ShapesChanged();
-            } finally { shapeDialogOpen = false; RegisterKeys(); }
+            } finally { modalDialogOpen = false; RegisterKeys(); }
         }
         private void ShapesChanged()
         {
@@ -453,17 +455,63 @@ namespace Wordsmith
         {
             get { return Visible && Board != Board.Desktop ? ToolbarScreen.Bounds : (Drawing.Rectangle?)null; }
         }
-        private static void SavePng(BitmapSource image, Stream stream)
+        private static SaveFileDialog PngSaveDialog(string title, string prefix = CaptureSettings.NamePrefix)
         {
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            encoder.Save(stream);
+            return new SaveFileDialog { Title = title, Filter = CaptureSettings.FileFilter,
+                AddExtension = true, DefaultExt = CaptureSettings.Extension,
+                FileName = prefix + DateTime.Now.ToString(CaptureSettings.TimestampFormat),
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+        }
+        private void DrawingFile(string command)
+        {
+            Rail.HideFlyout();
+            modalDialogOpen = true;
+            RegisterKeys();
+            bool importing = command == CommandIds.Import;
+            string title = importing ? CaptureSettings.ImportTitle : CaptureSettings.ExportTitle;
+            try {
+                var screen = Forms.SystemInformation.VirtualScreen;
+                if (importing) {
+                    var open = new OpenFileDialog { Title = title, Filter = CaptureSettings.FileFilter,
+                        InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+                    if (open.ShowDialog(Rail) != true) return;
+                    InkDocument drawing;
+                    using (var stream = open.OpenFile()) drawing = DrawingPng.Read(stream, screen.Width, screen.Height);
+                    if (drawing == null) {
+                        MessageBox.Show(Rail, CaptureSettings.NotEditable, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+                    ImportDrawing(drawing);
+                } else {
+                    var png = DrawingPng.Export(Document, Now, screen.Width, screen.Height);
+                    if (png == null) {
+                        MessageBox.Show(Rail, CaptureSettings.EmptyDrawing, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+                    var save = PngSaveDialog(title, CaptureSettings.NamePrefix + "drawing ");
+                    if (save.ShowDialog(Rail) == true) {
+                        using (var stream = save.OpenFile()) png.Save(stream);
+                    }
+                }
+            } catch (Exception e) {
+                MessageBox.Show(Rail, e.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            } finally { modalDialogOpen = false; RegisterKeys(); }
+        }
+        internal void ImportDrawing(InkDocument drawing)
+        {
+            if (Document.Marks.Count != 0 && new ConfirmationDialog(Rail, "Replace current drawing",
+                "Importing this PNG will replace the drawing on your canvas.", "Replace",
+                Rail.PointToScreen(new Point(Rail.ActualWidth, 0))).ShowDialog() != true) return;
+            Document.ReplaceDrawing(drawing);
+            Visible = true;
+            Rail.Refresh();
+            Overlay.RefreshMode();
         }
         private static void CopyScreenshot(BitmapSource image, bool includeBackground)
         {
             if (includeBackground) { Clipboard.SetImage(image); return; }
             using (var png = new MemoryStream()) {
-                SavePng(image, png);
+                DrawingPng.Encode(image).Save(png);
                 png.Position = 0;
                 var data = new DataObject();
                 data.SetImage(image);
@@ -519,12 +567,9 @@ namespace Wordsmith
                     }
                 }
                 if (output == ScreenshotOutput.Copy) return;
-                var save = new SaveFileDialog { Title = CaptureSettings.SaveTitle, Filter = CaptureSettings.FileFilter,
-                    AddExtension = true, DefaultExt = CaptureSettings.Extension,
-                    FileName = CaptureSettings.NamePrefix + DateTime.Now.ToString(CaptureSettings.TimestampFormat),
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+                var save = PngSaveDialog(CaptureSettings.SaveTitle);
                 if (save.ShowDialog(Rail) == true) {
-                    using (var stream = save.OpenFile()) SavePng(result, stream);
+                    using (var stream = save.OpenFile()) DrawingPng.Encode(result).Save(stream);
                 }
             } catch (Exception e) {
                 MessageBox.Show(Rail, e.Message, CaptureSettings.ErrorTitle, MessageBoxButton.OK, MessageBoxImage.Warning);

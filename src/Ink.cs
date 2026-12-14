@@ -6,11 +6,11 @@ using System.Windows.Media;
 
 namespace Wordsmith
 {
-    // Custom shape files store these values in stroke metadata. Append new tools.
+    // Custom shapes and editable PNGs store these values. Append new tools.
     internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps, Triangle }
     public enum Board { Desktop, White, Black }
 
-    internal sealed class Mark
+    internal sealed partial class Mark
     {
         public Tool Tool;
         public Color Color;
@@ -559,6 +559,13 @@ namespace Wordsmith
             if (Marks.Count == 0) return;
             Record(new List<Mark>(Marks));
             Marks.Clear();
+        }
+        internal void ReplaceDrawing(InkDocument drawing)
+        {
+            Record(new List<Mark>(Marks), stepSequence);
+            Marks.Clear();
+            Marks.AddRange(drawing.Marks);
+            nextStepNumber = drawing.NextStepNumber;
         }
         public HashSet<Mark> TransformSelected(HashSet<Mark> selected, Matrix change, Dictionary<Mark, Mark> adjustments = null,
             bool endpointEdit = false)
