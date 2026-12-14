@@ -4353,10 +4353,10 @@ namespace Wordsmith
                 var row = (StackPanel)pill.Child;
                 var check = (Border)row.Children[0];
                 var label = (TextBlock)row.Children[1];
-                Check(pill.Background == ThemeColors.Mint && pill.BorderBrush == ThemeColors.Surface && pill.BorderThickness == ControlLayout.Border &&
+                Check(pill.Background == ThemeColors.Active && pill.BorderBrush == ThemeColors.Surface && pill.BorderThickness == ControlLayout.Border &&
                     check.Background == ThemeColors.Surface && check.Child is Viewbox && label.Text == "Drawing copied" &&
                     label.Foreground == ThemeColors.Surface && label.FontWeight == AppFonts.Emphasis && label.FontSize == AppFonts.CopyNotice,
-                    "The mint copy confirmation has a dark border, check badge and emphasized text");
+                    "The copy confirmation uses the selected Settings tab background and keeps its dark border, check badge and emphasized text");
                 Save(Render(pill), "copy-notice-check.png");
             });
             WaitForUi(Timing.CopyNoticeHold + Timing.CopyNoticeFade);

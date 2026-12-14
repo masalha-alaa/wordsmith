@@ -63,7 +63,7 @@ namespace Wordsmith
             check.Margin = new Thickness(0, 0, 9, 0);
             row.Children.Add(check);
             row.Children.Add(Theme.Label(CaptureSettings.DrawingCopied, AppFonts.CopyNotice, ThemeColors.Surface, true));
-            pill = Theme.Box(ThemeColors.Mint, ToolbarLayout.FlyoutRadius, 12);
+            pill = Theme.Box(ThemeColors.Active, ToolbarLayout.FlyoutRadius, 12);
             pill.Padding = new Thickness(12, 12, 16, 12);
             pill.Child = row;
             pill.BorderBrush = ThemeColors.Surface;
