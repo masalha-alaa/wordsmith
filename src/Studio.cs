@@ -478,14 +478,14 @@ namespace Wordsmith
                     InkDocument drawing;
                     using (var stream = open.OpenFile()) drawing = DrawingPng.Read(stream, screen.Width, screen.Height);
                     if (drawing == null) {
-                        MessageBox.Show(Rail, CaptureSettings.NotEditable, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                        new ConfirmationDialog(Rail, title, CaptureSettings.NotEditable).ShowDialog();
                         return;
                     }
                     ImportDrawing(drawing);
                 } else {
                     var png = DrawingPng.Export(Document, Now, screen.Width, screen.Height);
                     if (png == null) {
-                        MessageBox.Show(Rail, CaptureSettings.EmptyDrawing, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                        new ConfirmationDialog(Rail, title, CaptureSettings.EmptyDrawing).ShowDialog();
                         return;
                     }
                     var save = PngSaveDialog(title, CaptureSettings.NamePrefix + "drawing ");
@@ -494,14 +494,13 @@ namespace Wordsmith
                     }
                 }
             } catch (Exception e) {
-                MessageBox.Show(Rail, e.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                new ConfirmationDialog(Rail, title, e.Message).ShowDialog();
             } finally { modalDialogOpen = false; RegisterKeys(); }
         }
         internal void ImportDrawing(InkDocument drawing)
         {
             if (Document.Marks.Count != 0 && new ConfirmationDialog(Rail, "Replace current drawing",
-                "Importing this PNG will replace the drawing on your canvas.", "Replace",
-                Rail.PointToScreen(new Point(Rail.ActualWidth, 0))).ShowDialog() != true) return;
+                "Importing this PNG will replace the drawing on your canvas.", "Replace").ShowDialog() != true) return;
             Document.ReplaceDrawing(drawing);
             Visible = true;
             Rail.Refresh();
@@ -563,7 +562,7 @@ namespace Wordsmith
                     try { CopyScreenshot(result, includeBackground); }
                     catch (System.Runtime.InteropServices.ExternalException) {
                         string message = output == ScreenshotOutput.Both ? CaptureSettings.ClipboardBusyWithSave : CaptureSettings.ClipboardBusy;
-                        MessageBox.Show(Rail, message, AppInfo.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                        new ConfirmationDialog(Rail, AppInfo.Name, message).ShowDialog();
                     }
                 }
                 if (output == ScreenshotOutput.Copy) return;
@@ -572,7 +571,7 @@ namespace Wordsmith
                     using (var stream = save.OpenFile()) DrawingPng.Encode(result).Save(stream);
                 }
             } catch (Exception e) {
-                MessageBox.Show(Rail, e.Message, CaptureSettings.ErrorTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+                new ConfirmationDialog(Rail, CaptureSettings.ErrorTitle, e.Message).ShowDialog();
             } finally { capturing = false; }
         }
     }

@@ -65,15 +65,13 @@ namespace Wordsmith
             Point origin = rail.PointToScreen(new Point());
             Rect area = WorkArea(origin);
             double scale = MonitorScale(origin);
-            double width = Math.Min(DetailsLayout.Width, area.Width / scale);
-            double height = Math.Min(DetailsLayout.Height, area.Height / scale);
             window.MaxWidth = area.Width / scale;
             window.MaxHeight = area.Height / scale;
+            double width = Math.Min(window.Width, window.MaxWidth);
+            double height = Math.Min(double.IsNaN(window.Height) ? window.ActualHeight : window.Height, window.MaxHeight);
             double x = origin.X - (width + ToolbarLayout.DialogGap) * scale;
             if (x < area.Left) x = origin.X + (rail.ActualWidth + ToolbarLayout.DialogGap) * scale;
-            double settingsRight = Clamp(x, area.Left, area.Right - width * scale) + width * scale;
-            double windowWidth = Math.Min(window.Width, window.MaxWidth);
-            Place(window, settingsRight - windowWidth * scale, Clamp(origin.Y, area.Top, area.Bottom - height * scale));
+            Place(window, Clamp(x, area.Left, area.Right - width * scale), Clamp(origin.Y, area.Top, area.Bottom - height * scale));
         }
         internal static void PlaceAtToolbarBottom(Window window, Window rail)
         {

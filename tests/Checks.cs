@@ -51,7 +51,6 @@ namespace Wordsmith
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr handle, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr FindWindow(string className, string title);
         [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int length);
-        [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
         private delegate bool EnumChild(IntPtr window, IntPtr parameter);
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumChild callback, IntPtr parameter);
         private static int count;
@@ -3867,6 +3866,14 @@ namespace Wordsmith
                 var dialogOrigin = dialog.PointToScreen(new Point());
                 Check(area.Contains((int)dialogOrigin.X, (int)dialogOrigin.Y) && VisualTreeHelper.GetDpi(dialog).DpiScaleX == scale,
                     "Settings opens on toolbar monitor at monitor DPI");
+                var replace = new ConfirmationDialog(rail, "Replace current drawing", "Replace the drawing?", "Replace");
+                replace.Show(); Pump();
+                var settingsEdge = dialog.PointToScreen(new Point(dialog.ActualWidth, 0));
+                var replaceEdge = replace.PointToScreen(new Point(replace.ActualWidth, 0));
+                Check((replaceEdge - settingsEdge).Length <= 1.5 && replaceEdge.X < origin.X &&
+                    VisualTreeHelper.GetDpi(replace).DpiScaleX == scale,
+                    "Replace aligns with the top and right edges of Settings at " + scale * 100 + "%");
+                replace.Close();
                 var picker = new InkColorPicker(rail, Colors.White);
                 picker.Show(); Pump();
                 var pickerCorner = picker.PointToScreen(new Point(picker.ActualWidth, picker.ActualHeight));
@@ -4012,6 +4019,11 @@ namespace Wordsmith
                 Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                     var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().Single();
                     Check(FindText(prompt, "Replace current drawing?"), "Import asks before replacing existing ink");
+                    var rail = studio.Rail;
+                    var corner = rail.PointToScreen(new Point(rail.ActualWidth, 0));
+                    var gap = ToolbarLayout.DialogGap * VisualTreeHelper.GetDpi(rail).DpiScaleX;
+                    Check((prompt.PointToScreen(new Point()) - (corner + new Vector(gap, 0))).Length <= 1.5,
+                        "Replace opens just to the right of the toolbar near the monitor's left edge");
                     if (!replace) Save(Render((FrameworkElement)prompt.Content), "replace-check.png");
                     Click(FindButton(prompt, replace ? "Replace" : "Cancel"));
                 }), DispatcherPriority.ApplicationIdle);
@@ -4037,9 +4049,14 @@ namespace Wordsmith
                     "Import opens the saved PNG and reveals the restored drawing on an empty hidden canvas");
                 using (var file = File.Create(path)) DrawingPng.Encode(NewFrame()).Save(file);
                 var original = canvas.Marks.Single();
-                DrawingFileDialog(studio, CommandIds.Import, CaptureSettings.ImportTitle, path, CaptureSettings.NotEditable);
+                DrawingFileDialog(studio, CommandIds.Import, CaptureSettings.ImportTitle, path,
+                    "Only editable PNGs saved with Wordsmith's Export command can be restored.");
                 Check(canvas.Marks.Single() == original, "Opening a plain PNG preserves the current drawing");
+                File.WriteAllText(path, "invalid drawing");
+                DrawingFileDialog(studio, CommandIds.Import, CaptureSettings.ImportTitle, path, CaptureSettings.InvalidDrawing);
+                Check(canvas.Marks.Single() == original, "Opening a damaged PNG preserves the current drawing");
                 canvas.Clear();
+                DrawingFileDialog(studio, CommandIds.Export, CaptureSettings.ExportTitle, null, CaptureSettings.EmptyDrawing);
             } finally { File.Delete(path); }
         }
         private static void DrawingFileDialog(Studio studio, string command, string title, string path, string expectedMessage = null)
@@ -4051,31 +4068,29 @@ namespace Wordsmith
             Pump();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            bool submitted = false, sawMessage = false;
+            bool submitted = path == null, sawMessage = false;
             timer.Tick += delegate {
                 var dialog = FindWindow("#32770", title);
+                var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().FirstOrDefault();
                 if (clock.Elapsed.TotalSeconds > 12) {
                     if (dialog != IntPtr.Zero) PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero);
-                    var prompt = Application.Current.Windows.OfType<ConfirmationDialog>().FirstOrDefault();
                     if (prompt != null) prompt.Close();
                     return;
                 }
-                if (dialog == IntPtr.Zero) return;
-                if (!submitted) { submitted = SubmitFileName(dialog, path); return; }
-                EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
-                    var text = new System.Text.StringBuilder(256);
-                    GetWindowText(child, text, 256);
-                    if (text.ToString() != expectedMessage) return true;
-                    sawMessage = true;
-                    PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero);
-                    return false;
-                }, IntPtr.Zero);
+                if (!submitted && dialog != IntPtr.Zero) submitted = SubmitFileName(dialog, path);
+                if (prompt == null || !prompt.IsLoaded) return;
+                timer.Stop();
+                var ok = FindButton(prompt, "OK");
+                sawMessage = expectedMessage != null && FindText(prompt, title) && FindText(prompt, expectedMessage) &&
+                    ((Border)prompt.Content).Background == ThemeColors.Surface && ok != null && ok.IsDefault && ok.IsCancel;
+                if (expectedMessage == CaptureSettings.NotEditable) Save(Render((FrameworkElement)prompt.Content), "import-message-check.png");
+                if (ok != null) Click(ok); else prompt.Close();
             };
             timer.Start();
             try { Choose(grip.ContextMenu, command); }
             finally { timer.Stop(); }
             Check(submitted && clock.Elapsed.TotalSeconds <= 12 && (expectedMessage == null || sawMessage),
-                expectedMessage == null ? title + " accepts a file path" : "Plain PNGs explain that only editable exports can be restored");
+                expectedMessage == null ? title + " accepts a file path" : "Themed " + title + " message shows " + expectedMessage);
         }
         private static bool SubmitFileName(IntPtr dialog, string path)
         {
@@ -4274,13 +4289,11 @@ namespace Wordsmith
             timer.Tick += delegate {
                 IntPtr dialog = FindWindow("#32770", "Save annotated screenshot");
                 if (!submitted && dialog != IntPtr.Zero) submitted = SubmitFileName(dialog, path);
-                IntPtr error = FindWindow("#32770","Wordsmith screenshot");
-                if (error != IntPtr.Zero) {
-                    EnumChildWindows(error, delegate(IntPtr child, IntPtr unused) {
-                        var text = new System.Text.StringBuilder(256); GetWindowText(child,text,256);
-                        if (text.Length > 0) Console.Error.WriteLine(text); return true;
-                    },IntPtr.Zero);
-                    PostMessage(error,0x0010,IntPtr.Zero,IntPtr.Zero); frame.Continue = false;
+                var error = Application.Current.Windows.OfType<ConfirmationDialog>().FirstOrDefault();
+                if (error != null && error.IsLoaded) {
+                    var body = (StackPanel)((Border)error.Content).Child;
+                    foreach (var label in body.Children.OfType<TextBlock>()) Console.Error.WriteLine(label.Text);
+                    error.Close(); frame.Continue = false;
                 }
                 if (File.Exists(path)) frame.Continue = false;
                 if (clock.Elapsed.TotalSeconds > 12) {
