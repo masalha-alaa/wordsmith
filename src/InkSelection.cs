@@ -231,8 +231,12 @@ namespace Wordsmith
             bool snap = SnapAttachments && Moving && selected.Count == 1;
             UpdateAttachments(snap, now);
             if (align && Moving && preview != null && attachmentGuideTargets.Count == 0 &&
-                !SelectedInkAdjusted && selected.All(mark => Studio.IsShapeTool(mark.Tool)))
+                !SelectedInkAdjusted && selected.All(CanAlign))
                 AlignMove(point - start, now);
+        }
+        private static bool CanAlign(Mark mark)
+        {
+            return mark.Tool == Tool.NumberSteps || Studio.IsShapeTool(mark.Tool);
         }
         private bool SelectedInkAdjusted { get { return adjustments != null && selected.Any(adjustments.ContainsKey); } }
         private void UpdateAttachments(bool snap, double now)
@@ -255,7 +259,7 @@ namespace Wordsmith
             bounds.Offset(drag);
             columnAlignment = new ShapeAlignment(); rowAlignment = new ShapeAlignment();
             foreach (var mark in document.Marks) {
-                if (selected.Contains(mark) || !Studio.IsShapeTool(mark.Tool) || mark.Alpha(now) <= 0) continue;
+                if (selected.Contains(mark) || !CanAlign(mark) || mark.Alpha(now) <= 0) continue;
                 if (adjustments != null && adjustments.ContainsKey(mark)) continue;
                 Rect target = mark.VisibleBounds;
                 if (target.IsEmpty) continue;

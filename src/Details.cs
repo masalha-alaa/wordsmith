@@ -213,7 +213,7 @@ namespace Wordsmith
             Tip(body, "Select all shapes", "With Select shapes active, press ", new KeyCap(InternalShortcuts.SelectAll.Gesture),
                 new Run(" to select all drawings on the canvas."));
             Tip(body, "Shape alignment", "Hold ", new KeyCap(ShortcutText.Alt),
-                new Run(" while dragging selected shapes to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
+                new Run(" while dragging selected shapes or Number steps badges to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
             Tip(body, "Proportional scaling", "Hold ", new KeyCap(ShortcutText.Shift),
                 new Run(" while placing a shape to apply proportional scaling and snap lines and arrows in " +
                     ShapeSettings.AngleStepDegrees + "\u00B0 steps."));

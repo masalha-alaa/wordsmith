@@ -2357,6 +2357,25 @@ namespace Wordsmith
             studio.Prefs.SnapShapeAttachments = snapAttachments;
             studio.Run(CommandIds.Select);
             doc.Clear();
+            int next = doc.NextStepNumber;
+            doc.SetNextStepNumber(1);
+            var first = new Mark { Tool = Tool.NumberSteps, Width = 4, Color = Colors.Green };
+            var second = new Mark { Tool = Tool.NumberSteps, Width = 4, Color = Colors.Green };
+            first.Move(new Point(150, 150)); doc.Add(first);
+            second.Move(new Point(320, 220)); doc.Add(second);
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 150, 150);
+                Mouse(hwnd, 0x0200, 1, 200, 217);
+                Check(guideCount() == 1, "Alt-dragging a Number steps badge shows a guide to another badge");
+                Mouse(hwnd, 0x0202, 0, 200, 217);
+            });
+            Check(doc.Marks[0].VisibleBounds.Top == second.VisibleBounds.Top &&
+                doc.Marks[0].StepNumber == 1 && doc.NextStepNumber == 3,
+                "Alt aligns badges in a row without changing their numbering");
+            studio.Run("Undo");
+            Check(doc.Marks[0] == first && doc.NextStepNumber == 3, "Undo restores the badge without restarting the sequence");
+            doc.Clear();
+            doc.SetNextStepNumber(next);
         }
         private static void VerifyAltShapeCenterAlignment(Studio studio, IntPtr hwnd)
         {
