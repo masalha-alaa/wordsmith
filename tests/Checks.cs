@@ -4350,9 +4350,14 @@ namespace Wordsmith
                 Check(window == notice.Window && window.IsVisible && (styles & WindowsApi.PassThroughStyles) == WindowsApi.PassThroughStyles &&
                     Math.Abs(center.X - work.Left - work.Width / 2.0) <= 1 && center.Y > work.Top && center.Y < work.Bottom,
                     "Repeated copies reuse a click-through confirmation centered on the toolbar monitor");
-                Check(FindText(pill, "Drawing copied") && pill.BorderBrush == ThemeColors.Edge && pill.BorderThickness == ControlLayout.Border &&
-                    pill.Padding.Left > 10 && ((TextBlock)pill.Child).FontSize > AppFonts.MenuLabel,
-                    "The copy confirmation has a themed border, larger padding and larger text");
+                var row = (StackPanel)pill.Child;
+                var check = (Border)row.Children[0];
+                var label = (TextBlock)row.Children[1];
+                Check(pill.Background == ThemeColors.Mint && pill.BorderBrush == ThemeColors.Surface && pill.BorderThickness == ControlLayout.Border &&
+                    check.Background == ThemeColors.Surface && check.Child is Viewbox && label.Text == "Drawing copied" &&
+                    label.Foreground == ThemeColors.Surface && label.FontWeight == AppFonts.Emphasis && label.FontSize == AppFonts.CopyNotice,
+                    "The mint copy confirmation has a dark border, check badge and emphasized text");
+                Save(Render(pill), "copy-notice-check.png");
             });
             WaitForUi(Timing.CopyNoticeHold + Timing.CopyNoticeFade);
             Check(!notice.Dispatcher.Invoke(() => window.IsVisible), "The screenshot copy confirmation disappears automatically");

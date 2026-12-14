@@ -56,9 +56,17 @@ namespace Wordsmith
 
         private void CreateWindow()
         {
-            pill = Theme.Box(ThemeColors.Panel, ToolbarLayout.FlyoutRadius, 12);
-            pill.Child = Theme.Label(CaptureSettings.DrawingCopied, AppFonts.CopyNotice, ThemeColors.Ink);
-            pill.BorderBrush = ThemeColors.Edge;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var check = Theme.Box(ThemeColors.Surface, 12, 0);
+            check.Width = check.Height = 24;
+            check.Child = Theme.Glyph(IconPaths.Check, ThemeColors.Mint, ToolbarLayout.IconSize);
+            check.Margin = new Thickness(0, 0, 9, 0);
+            row.Children.Add(check);
+            row.Children.Add(Theme.Label(CaptureSettings.DrawingCopied, AppFonts.CopyNotice, ThemeColors.Surface, true));
+            pill = Theme.Box(ThemeColors.Mint, ToolbarLayout.FlyoutRadius, 12);
+            pill.Padding = new Thickness(12, 12, 16, 12);
+            pill.Child = row;
+            pill.BorderBrush = ThemeColors.Surface;
             pill.BorderThickness = ControlLayout.Border;
             pill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Window = new Window {
