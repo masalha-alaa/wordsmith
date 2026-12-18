@@ -258,7 +258,7 @@ namespace Wordsmith
         internal bool Wheel(int delta)
         {
             if (!Visible || capturing || Overlay.Selecting) return false;
-            bool canResize = Tool == Tool.Pen || Tool == Tool.SmoothPen || Tool == Tool.Marker ||
+            bool canResize = Tool == Tool.Pen || Tool == Tool.Marker ||
                 Tool == Tool.NumberSteps || IsShapeTool(Tool) ||
                 (Tool == Tool.Text && !Overlay.HasTextEditor) ||
                 (Tool == Tool.Eraser && Prefs.PartialErase);

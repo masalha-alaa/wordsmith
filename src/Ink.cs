@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace Wordsmith
 {
     // Custom shapes and editable PNGs store these values. Append new tools.
-    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps, Triangle, SmoothPen }
+    internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps, Triangle }
     public enum Board { Desktop, White, Black }
 
     internal sealed partial class Mark
@@ -64,18 +64,16 @@ namespace Wordsmith
 
         public void Move(Point point)
         {
-            if (Tool == Tool.Pen || Tool == Tool.SmoothPen || Tool == Tool.Marker || points.Count < 2) points.Add(point);
+            if (Tool == Tool.Pen || Tool == Tool.Marker || points.Count < 2) points.Add(point);
             else points[1] = point;
             InvalidateOutline();
         }
 
-        internal void FinishSmoothPen(int strength)
+        internal void SmoothStroke(int strength)
         {
-            // Store the smoothed points as ordinary Pen ink for editing and export.
-            Tool = Tool.Pen;
             if (strength == 0 || points.Count < 3) return;
 
-            double fraction = (double)strength / InkSettings.MaximumSmoothPenStrength;
+            double fraction = (double)strength / InkSettings.MaximumPenSmoothness;
             Point previous = points[0];
             for (int i = 1; i < points.Count - 1; i++) {
                 Point current = points[i];
@@ -97,12 +95,12 @@ namespace Wordsmith
 
             Vector offset = previous + projection * chord - current;
             double distance = offset.Length;
-            if (distance >= InkSettings.SmoothPenCornerDistance &&
-                Math.Abs(Vector.AngleBetween(current - previous, next - current)) >= InkSettings.SmoothPenCornerAngle)
+            if (distance >= InkSettings.PenSmoothingCornerDistance &&
+                Math.Abs(Vector.AngleBetween(current - previous, next - current)) >= InkSettings.PenSmoothingCornerAngle)
                 return current;
 
-            if (distance * fraction > InkSettings.SmoothPenMaxShift)
-                fraction = InkSettings.SmoothPenMaxShift / distance;
+            if (distance * fraction > InkSettings.PenSmoothingMaxShift)
+                fraction = InkSettings.PenSmoothingMaxShift / distance;
             return current + offset * fraction;
         }
 

@@ -16,9 +16,9 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 ## Annotate
 
 - Right-click the toolbar icon and choose **Horizontal toolbar** to arrange the tools in a row or **Vertical toolbar** to stack them in a column. Wordsmith remembers your choice across restarts.
-- With **Pen**, **Smooth Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px.
-- Hover over a grouped tool to open its choices. The drawing tools include Pen, Smooth Pen, Highlighter, Text, and Number steps. Selecting Smooth Pen or Number steps from the flyout keeps it open and shows that tool's controls. The Shapes flyout lists Line, Arrow, Rectangle, Ellipse, and Triangle.
-- Choose **Smooth Pen** to reduce wobble in each new stroke when you lift the pen or release the mouse. While it is selected, adjust **Smoothness** in **Drawing tools** from 0% to 100% in 5% steps (default 50%). The result is editable ink, and undo removes the whole stroke.
+- With **Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px.
+- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. Selecting Pen or Number steps from the flyout keeps it open and shows that tool's controls. The Shapes flyout lists Line, Arrow, Rectangle, Ellipse, and Triangle.
+- With **Pen** selected, adjust **Smoothness** in **Drawing tools** from 0% to 100% in 5% steps (default 50%). Wordsmith smooths each new stroke when you lift the pen or release the mouse. Set it to 0% to keep your stroke as drawn.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. Change the default shape size of 32 px under **Settings → Ink → Click shape size**.
 - Check **Fill** in **Shapes** to fill new rectangles, ellipses, triangles, and closed parts of placed custom shapes with the current ink color.
 - To draw a triangle, press where you want its tip and drag toward a base corner. The tip stays where you pressed on the desktop and in the custom-shape editor.
@@ -74,7 +74,6 @@ While a drawing, shape, or eraser tool is active, press **Ctrl+Z** to undo and *
 | Ctrl+Shift+5             | Whole mark eraser                  |
 | Ctrl+Shift+6             | Partial erase                      |
 | Ctrl+Shift+7 / 8         | Undo / Redo                        |
-| Ctrl+Shift+9             | Smooth Pen                         |
 | Ctrl+Shift+C             | Clear screen                       |
 | Ctrl+Shift+F / X         | Fading ink / Text                  |
 | Ctrl+Shift+N             | Number steps                       |

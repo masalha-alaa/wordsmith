@@ -153,7 +153,7 @@ namespace Wordsmith
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             bool snapShapeAttachments = prefs.SnapShapeAttachments;
             prefs.SnapShapeAttachments = false;
-            VerifySmoothPen(studio, hwnd);
+            VerifyPenSmoothness(studio, hwnd);
             VerifyClickShapes(studio, hwnd);
             VerifyShapeFill(studio, hwnd);
             VerifyNumberSteps(studio, hwnd);
@@ -1824,37 +1824,38 @@ namespace Wordsmith
             studio.Prefs.CustomShapes.Remove(entry);
             studio.Run(CommandIds.Clear);
         }
-        private static void VerifySmoothPen(Studio studio, IntPtr hwnd)
+        private static void VerifyPenSmoothness(Studio studio, IntPtr hwnd)
         {
             var doc = studio.Document;
             int width = studio.Prefs.Width;
-            studio.Run(CommandIds.Pen);
-            Click(FindButton(studio.Rail, CommandIds.Pen));
-            var option = PopupButton(UiText.SmoothPen);
+            studio.Run(CommandIds.Marker);
+            Click(FindButton(studio.Rail, UiText.Highlighter));
+            var option = PopupButton(CommandIds.Pen);
             var options = (Panel)option.Parent;
-            Check(options.Children.IndexOf(option) == options.Children.IndexOf(PopupButton(CommandIds.Pen)) + 1,
-                "Smooth Pen appears directly below Pen in Drawing tools");
-            Check(FindText(option, "Ctrl+Shift+9"), "Smooth Pen shows its shortcut in Drawing tools");
-            Check(!options.Children.OfType<StackPanel>().Any(), "Pen hides the Smoothness slider");
+            Check(options.Children.OfType<Button>().Select(AutomationProperties.GetName).SequenceEqual(
+                new[] { CommandIds.Pen, UiText.Highlighter, CommandIds.Text, UiText.NumberSteps }),
+                "Drawing tools lists Pen once, followed by Highlighter, Text, and Number steps");
+            Check(FindText(option, "Ctrl+Shift+3"), "Pen shows its shortcut in Drawing tools");
+            Check(!options.Children.OfType<StackPanel>().Any(), "Highlighter hides the Smoothness slider");
             var drawFlyout = PresentationSource.FromVisual(option);
             Click(option);
-            Check(studio.Tool == Tool.SmoothPen && FindButton(studio.Rail, UiText.SmoothPen).Background == ThemeColors.Active,
-                "Selecting Smooth Pen updates the active drawing tool");
-            var selectedOption = PopupButton(UiText.SmoothPen);
+            Check(studio.Tool == Tool.Pen && FindButton(studio.Rail, CommandIds.Pen).Background == ThemeColors.Active,
+                "Selecting Pen updates the active drawing tool");
+            var selectedOption = PopupButton(CommandIds.Pen);
             Check(selectedOption != null && PresentationSource.FromVisual(selectedOption) == drawFlyout,
-                "Selecting Smooth Pen keeps the same Drawing tools flyout open");
+                "Selecting Pen keeps the same Drawing tools flyout open");
             var selectedOptions = (Panel)selectedOption.Parent;
             var controls = selectedOptions.Children.OfType<StackPanel>().Single();
             var slider = controls.Children.OfType<Slider>().Single();
             Check(slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 50 && FindText(controls, "50%"),
-                "Smooth Pen shows a 0–100% slider with a 50% default");
+                "Pen shows a 0–100% slider with a 50% default");
             VerifySmoothnessSliderDrag(slider);
             slider.Value = 100;
             Check(FindText(controls, "100%"), "The Smoothness label follows the slider");
             studio.Rail.HideFlyout();
 
             Wheel(hwnd, 120);
-            Check(studio.Prefs.Width == width + 1, "Smooth Pen uses the shared pen width");
+            Check(studio.Prefs.Width == width + 1, "Pen uses the shared pen width");
 
             var input = new[] { new Point(130, 120), new Point(142, 122), new Point(156, 120), new Point(156, 145) };
             Action draw = delegate {
@@ -1867,14 +1868,14 @@ namespace Wordsmith
             Check(stroke.Tool == Tool.Pen && stroke.Points.Count == input.Length && stroke.Points[0] == input[0] &&
                 stroke.Points[1].Y == input[0].Y &&
                 stroke.Points[2] == input[2] && stroke.Points[3] == input[3],
-                "Smooth Pen reduces wobble while keeping sharp corners and endpoints");
+                "Pen reduces wobble while keeping sharp corners and endpoints");
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
-            Check(doc.Marks.Count == 0 && studio.Tool == Tool.SmoothPen, "Ctrl+Z removes the whole smoothed stroke");
+            Check(doc.Marks.Count == 0 && studio.Tool == Tool.Pen, "Ctrl+Z removes the whole smoothed stroke");
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x59, 0x00150001));
             Check(doc.Marks.Single() == stroke, "Ctrl+Y restores the smoothed stroke");
 
             DragOnOverlay(hwnd, 180, 125, 180, 125);
-            Check(doc.Marks.Last().Points.SequenceEqual(new[] { new Point(180, 125) }), "Smooth Pen preserves pen dots");
+            Check(doc.Marks.Last().Points.SequenceEqual(new[] { new Point(180, 125) }), "Pen preserves pen dots");
             using (var stream = new MemoryStream()) {
                 DrawingPng.Export(doc, studio.Now, 240, 200).Save(stream);
                 stream.Position = 0;
@@ -1883,24 +1884,21 @@ namespace Wordsmith
                     "Editable PNGs restore smoothed strokes as ordinary pen ink");
             }
 
-            Click(FindButton(studio.Rail, UiText.SmoothPen));
-            selectedOptions = (Panel)PopupButton(UiText.SmoothPen).Parent;
+            Click(FindButton(studio.Rail, CommandIds.Pen));
+            selectedOptions = (Panel)PopupButton(CommandIds.Pen).Parent;
             slider = selectedOptions.Children.OfType<StackPanel>().Single().Children.OfType<Slider>().Single();
             Check(slider.Value == 100, "The Smoothness slider keeps its value on reopen");
             slider.Value = 0;
             using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
                 var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
-                Check(saved.SmoothPenStrength == 0, "Smoothness is saved in preferences");
+                Check(saved.PenSmoothness == 0, "Smoothness is saved in preferences");
             }
             studio.Rail.HideFlyout();
             draw();
-            Check(doc.Marks.Last().Points.SequenceEqual(input), "Smooth Pen at 0% keeps the original points");
-            studio.Prefs.SmoothPenStrength = Defaults.SmoothPenStrength;
+            Check(doc.Marks.Last().Points.SequenceEqual(input), "Pen at 0% keeps the original points");
+            studio.Prefs.PenSmoothness = Defaults.PenSmoothness;
             studio.SavePreferences();
 
-            studio.Run(CommandIds.Pen);
-            draw();
-            Check(doc.Marks.Last().Points.SequenceEqual(input), "Regular Pen keeps the original points");
             studio.Run(CommandIds.Clear);
             studio.Run(CommandIds.Size + width);
         }
@@ -1947,8 +1945,8 @@ namespace Wordsmith
             var restart = PopupButton(string.Format(UiText.RestartSteps, studio.NumberStepsRestartNumber));
             Check(restart != null && PresentationSource.FromVisual(restart) == drawFlyout,
                 "Selecting Number steps keeps the same Drawing tools flyout open and shows its controls");
-            Click(PopupButton(CommandIds.Pen));
-            Check(studio.Tool == Tool.Pen && PopupButton(CommandIds.Pen) == null, "Selecting Pen closes the Drawing tools flyout");
+            Click(PopupButton(UiText.Highlighter));
+            Check(studio.Tool == Tool.Marker && PopupButton(CommandIds.Pen) == null, "Selecting Highlighter closes the Drawing tools flyout");
             studio.Run(CommandIds.NumberSteps);
 
             // Route synthetic hover messages to the surface on the private, non-input desktop.
@@ -3648,8 +3646,6 @@ namespace Wordsmith
         {
             var numberSteps = FindButton(dialog, UiText.EditShortcutFor + UiText.NumberSteps);
             Check(numberSteps != null && FindText(numberSteps, "Ctrl+Shift+N"), "Shortcuts lists the editable Number steps shortcut");
-            var smoothPen = FindButton(dialog, UiText.EditShortcutFor + UiText.SmoothPen);
-            Check(smoothPen != null && FindText(smoothPen, "Ctrl+Shift+9"), "Shortcuts lists the editable Smooth Pen shortcut");
             Check(studio.ShortcutHint("Clear") == "Ctrl+Shift+C" && studio.ShortcutHint("Undo") == "Ctrl+Shift+7" &&
                 studio.ShortcutHint("Redo") == "Ctrl+Shift+8", "Clear, Undo and Redo show their default shortcuts");
             var search = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ShortcutSearch");

@@ -48,7 +48,7 @@ namespace Wordsmith
         private Size flyoutLimit = new Size(double.PositiveInfinity, double.PositiveInfinity);
         private CustomShape[] measuredShapes = new CustomShape[0];
         private int? measuredStepsRestart;
-        private bool measuredSmoothPen;
+        private bool measuredPenControls;
         private Tool pen = Defaults.DrawTool, shape = Defaults.ShapeTool, pointer = Defaults.PointerTool;
         private readonly Border panel;
         private readonly Viewbox view;
@@ -56,7 +56,7 @@ namespace Wordsmith
         {
             this.studio = studio;
             drawingControls = new Dictionary<string, Action<Panel>> {
-                { CommandIds.SmoothPen, AddSmoothPenControls },
+                { CommandIds.Pen, AddPenSmoothnessControls },
                 { CommandIds.NumberSteps, AddNumberStepControls }
             };
             Title = AppInfo.Name; Icon = Theme.Logo; FontFamily = AppFonts.Family;
@@ -358,7 +358,7 @@ namespace Wordsmith
             RefreshPenWidth();
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: case Tool.Select: pointer = studio.Tool; break;
-                case Tool.Pen: case Tool.SmoothPen: case Tool.Marker: case Tool.Text: case Tool.NumberSteps: pen = studio.Tool; break;
+                case Tool.Pen: case Tool.Marker: case Tool.Text: case Tool.NumberSteps: pen = studio.Tool; break;
                 default:
                     if (Studio.IsShapeTool(studio.Tool)) shape = studio.Tool;
                     break;
@@ -462,10 +462,10 @@ namespace Wordsmith
                 InvalidateFlyoutSize(CommandIds.Shape);
             }
             int? restart = studio.Tool == Tool.NumberSteps ? studio.NumberStepsRestartNumber : (int?)null;
-            bool smoothPen = studio.Tool == Tool.SmoothPen;
-            if (measuredStepsRestart != restart || measuredSmoothPen != smoothPen) {
+            bool penControls = studio.Tool == Tool.Pen;
+            if (measuredStepsRestart != restart || measuredPenControls != penControls) {
                 measuredStepsRestart = restart;
-                measuredSmoothPen = smoothPen;
+                measuredPenControls = penControls;
                 InvalidateFlyoutSize(CommandIds.Draw);
             }
         }
@@ -674,12 +674,12 @@ namespace Wordsmith
             foreach (string cmd in commands)
                 Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString());
         }
-        private void AddSmoothPenControls(Panel stack)
+        private void AddPenSmoothnessControls(Panel stack)
         {
             Divider(stack);
             var controls = new StackPanel { Margin = ToolbarLayout.OptionMargin };
             var row = new DockPanel();
-            var value = Theme.Label(studio.Prefs.SmoothPenStrength + "%", AppFonts.MenuHint, ThemeColors.Ink);
+            var value = Theme.Label(studio.Prefs.PenSmoothness + "%", AppFonts.MenuHint, ThemeColors.Ink);
             DockPanel.SetDock(value, Dock.Right);
             row.Children.Add(value);
             row.Children.Add(Theme.Label(UiText.Smoothness, AppFonts.MenuLabel, ThemeColors.Ink));
@@ -688,14 +688,14 @@ namespace Wordsmith
             var slider = (Slider)Theme.LoadMarkup("MenuSlider.xaml");
             slider.Resources["SliderTrack"] = ThemeColors.Edge;
             slider.Resources["SliderThumb"] = ThemeColors.Mint;
-            slider.Maximum = InkSettings.MaximumSmoothPenStrength;
-            slider.TickFrequency = slider.SmallChange = InkSettings.SmoothPenStrengthStep;
-            slider.Value = studio.Prefs.SmoothPenStrength;
+            slider.Maximum = InkSettings.MaximumPenSmoothness;
+            slider.TickFrequency = slider.SmallChange = InkSettings.PenSmoothnessStep;
+            slider.Value = studio.Prefs.PenSmoothness;
             System.Windows.Automation.AutomationProperties.SetName(slider, UiText.Smoothness);
             bool saveOnRelease = false;
             slider.ValueChanged += delegate {
-                studio.Prefs.SmoothPenStrength = (int)slider.Value;
-                value.Text = studio.Prefs.SmoothPenStrength + "%";
+                studio.Prefs.PenSmoothness = (int)slider.Value;
+                value.Text = studio.Prefs.PenSmoothness + "%";
                 if (slider.IsMouseCaptureWithin) saveOnRelease = true;
                 else studio.SavePreferences();
             };
@@ -736,7 +736,7 @@ namespace Wordsmith
         private static void MoveSmoothnessThumb(Slider slider, Track track, MouseEventArgs e)
         {
             double position = track.ValueFromPoint(e.GetPosition(track));
-            if (!double.IsNaN(position)) slider.Value = InkSettings.SnapSmoothPenStrength(position);
+            if (!double.IsNaN(position)) slider.Value = InkSettings.SnapPenSmoothness(position);
         }
         private void AddNumberStepControls(Panel stack)
         {

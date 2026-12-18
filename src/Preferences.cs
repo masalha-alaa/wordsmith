@@ -21,11 +21,17 @@ namespace Wordsmith
     public sealed class Preferences
     {
         public int Width = Defaults.PenWidth;
-        private int smoothPenStrength = Defaults.SmoothPenStrength;
-        public int SmoothPenStrength {
-            get { return smoothPenStrength; }
-            set { smoothPenStrength = InkSettings.SnapSmoothPenStrength(value); }
+        private int penSmoothness = Defaults.PenSmoothness;
+        public int PenSmoothness {
+            get { return penSmoothness; }
+            set { penSmoothness = InkSettings.SnapPenSmoothness(value); }
         }
+        [XmlElement("SmoothPenStrength")]
+        public int LegacyPenSmoothness {
+            get { return PenSmoothness; }
+            set { PenSmoothness = value; }
+        }
+        public bool ShouldSerializeLegacyPenSmoothness() { return false; }
         private int clickShapeSize = Defaults.ClickShapeSize;
         public int ClickShapeSize {
             get { return clickShapeSize; }
@@ -78,6 +84,9 @@ namespace Wordsmith
                     foreach (var binding in p.ShortcutOverrides)
                         if (binding != null && binding.Command == CommandIds.Eraser) binding.Command = CommandIds.EraseWhole;
                     if (p.DisabledShortcuts.Remove(CommandIds.Eraser)) p.DisabledShortcuts.Add(CommandIds.EraseWhole);
+                    const string retiredPenCommand = "SmoothPen";
+                    p.ShortcutOverrides.RemoveAll(binding => binding != null && binding.Command == retiredPenCommand);
+                    p.DisabledShortcuts.RemoveAll(command => command == retiredPenCommand);
                     var ids = new HashSet<string>();
                     // Keep shapes saved before the editor's name limit was reduced.
                     p.CustomShapes.RemoveAll(s => s == null || ids.Count >= ShapeSettings.Capacity ||
