@@ -316,11 +316,13 @@ namespace Wordsmith
                     studio.Run(CommandIds.Camera);
                     return;
                 }
-                bool close = opened == id && flyout.IsOpen;
+                string command = Command(id);
+                bool alreadyOpen = opened == id && flyout.IsOpen;
+                bool keepOpen = id == CommandIds.Draw && alreadyOpen && !Active(id) && drawingControls.ContainsKey(command);
                 if (id != CommandIds.Menu && id != CommandIds.Palette && id != CommandIds.Size)
-                    studio.Run(Command(id));
-                if (close) HideFlyout();
-                else if (Group(id)) ShowFlyout(id);
+                    studio.Run(command, keepFlyoutOpen: keepOpen);
+                if (alreadyOpen && !keepOpen) HideFlyout();
+                else if (Group(id)) ShowFlyout(id, refresh: keepOpen);
             };
         }
         private string Command(string id)

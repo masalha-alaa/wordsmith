@@ -3363,11 +3363,38 @@ namespace Wordsmith
         }
         private static void VerifyToolbarChanges(Studio studio)
         {
-            studio.Run("Pen"); Pump();
+            studio.Run(CommandIds.Pen);
+            studio.Run(CommandIds.Cursor);
+            Pump();
             var penButton = FindButton(studio.Rail, "Pen");
             penButton.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Right)
                 { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
             Check(PopupButton("Highlighter") == null, "Right-clicking a grouped tool does not open its options");
+            HoverEvent(penButton, WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
+            var option = PopupButton(CommandIds.Pen);
+            var source = PresentationSource.FromVisual(option);
+            Click(penButton);
+            option = PopupButton(CommandIds.Pen);
+            Check(studio.Tool == Tool.Pen && option != null && PresentationSource.FromVisual(option) == source &&
+                FindText((Panel)option.Parent, UiText.Smoothness),
+                "Clicking the inactive Pen button keeps the hover-opened flyout and shows Smoothness");
+            Click(penButton);
+            Check(PopupButton(CommandIds.Pen) == null, "Clicking the active Pen button closes the flyout");
+
+            studio.Run(CommandIds.NumberSteps);
+            studio.Run(CommandIds.Cursor);
+            var stepsButton = FindButton(studio.Rail, UiText.NumberSteps);
+            HoverEvent(stepsButton, WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
+            option = PopupButton(UiText.NumberSteps);
+            source = PresentationSource.FromVisual(option);
+            Click(stepsButton);
+            var restart = PopupButton(string.Format(UiText.RestartSteps, studio.NumberStepsRestartNumber));
+            Check(studio.Tool == Tool.NumberSteps && restart != null && PresentationSource.FromVisual(restart) == source,
+                "Clicking the inactive Number steps button keeps the hover-opened flyout and shows its controls");
+
+            studio.Run(CommandIds.Pen);
             Click(FindButton(studio.Rail, "Pen"));
             Check(PopupButton("Highlighter") != null, "Clicking a grouped tool opens its side window");
             Click(FindButton(studio.Rail, "Pen"));
