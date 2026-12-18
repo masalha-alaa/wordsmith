@@ -152,6 +152,7 @@ namespace Wordsmith
         internal const double MarkerWidthFactor = 3;
         internal const double MinimumMoveSquared = .20;
         internal const int MaximumSmoothPenStrength = 100;
+        internal const int SmoothPenStrengthStep = 5;
         internal const double SmoothPenMaxShift = 2;
         internal const double SmoothPenCornerDistance = 1.5;
         internal const double SmoothPenCornerAngle = 60;
@@ -163,6 +164,12 @@ namespace Wordsmith
         internal const double MinimumPointerRadius = 1;
         internal const double PointerOuterStroke = 2.5;
         internal const double PointerInnerStroke = 1;
+
+        internal static int SnapSmoothPenStrength(double value)
+        {
+            double strength = Math.Max(0, Math.Min(MaximumSmoothPenStrength, value));
+            return (int)Math.Round(strength / SmoothPenStrengthStep, MidpointRounding.AwayFromZero) * SmoothPenStrengthStep;
+        }
     }
 
     internal static class Timing

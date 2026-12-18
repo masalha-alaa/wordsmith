@@ -24,7 +24,7 @@ namespace Wordsmith
         private int smoothPenStrength = Defaults.SmoothPenStrength;
         public int SmoothPenStrength {
             get { return smoothPenStrength; }
-            set { smoothPenStrength = Math.Max(0, Math.Min(InkSettings.MaximumSmoothPenStrength, value)); }
+            set { smoothPenStrength = InkSettings.SnapSmoothPenStrength(value); }
         }
         private int clickShapeSize = Defaults.ClickShapeSize;
         public int ClickShapeSize {

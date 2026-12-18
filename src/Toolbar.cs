@@ -678,6 +678,7 @@ namespace Wordsmith
             slider.Resources["SliderTrack"] = ThemeColors.Edge;
             slider.Resources["SliderThumb"] = ThemeColors.Mint;
             slider.Maximum = InkSettings.MaximumSmoothPenStrength;
+            slider.TickFrequency = slider.SmallChange = InkSettings.SmoothPenStrengthStep;
             slider.Value = studio.Prefs.SmoothPenStrength;
             System.Windows.Automation.AutomationProperties.SetName(slider, UiText.Smoothness);
             bool saveOnRelease = false;
@@ -692,8 +693,39 @@ namespace Wordsmith
                 saveOnRelease = false;
                 studio.SavePreferences();
             };
+            EnableSmoothnessTrackDrag(slider);
             controls.Children.Add(slider);
             stack.Children.Add(controls);
+        }
+        private static void EnableSmoothnessTrackDrag(Slider slider)
+        {
+            Track dragTrack = null;
+            slider.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
+                var track = (Track)slider.Template.FindName("PART_Track", slider);
+                if (track == null || track.Thumb.IsMouseOver) return;
+
+                slider.Focus();
+                if (slider.CaptureMouse()) dragTrack = track;
+                MoveSmoothnessThumb(slider, track, e);
+                e.Handled = true;
+            };
+            slider.PreviewMouseMove += delegate(object sender, MouseEventArgs e) {
+                if (dragTrack != null) MoveSmoothnessThumb(slider, dragTrack, e);
+            };
+            slider.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                if (dragTrack == null) return;
+                MoveSmoothnessThumb(slider, dragTrack, e);
+                slider.ReleaseMouseCapture();
+                e.Handled = true;
+            };
+            slider.LostMouseCapture += delegate(object sender, MouseEventArgs e) {
+                if (e.OriginalSource == slider) dragTrack = null;
+            };
+        }
+        private static void MoveSmoothnessThumb(Slider slider, Track track, MouseEventArgs e)
+        {
+            double position = track.ValueFromPoint(e.GetPosition(track));
+            if (!double.IsNaN(position)) slider.Value = InkSettings.SnapSmoothPenStrength(position);
         }
         private void AddNumberStepControls(Panel stack)
         {

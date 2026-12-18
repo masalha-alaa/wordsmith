@@ -1845,6 +1845,7 @@ namespace Wordsmith
             var slider = controls.Children.OfType<Slider>().Single();
             Check(slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 65 && FindText(controls, "65%"),
                 "Smooth Pen shows a 0–100% slider with a 65% default");
+            VerifySmoothnessSliderDrag(slider);
             slider.Value = 100;
             Check(FindText(controls, "100%"), "The Smoothness label follows the slider");
             studio.Rail.HideFlyout();
@@ -1899,6 +1900,30 @@ namespace Wordsmith
             Check(doc.Marks.Last().Points.SequenceEqual(input), "Regular Pen keeps the original points");
             studio.Run(CommandIds.Clear);
             studio.Run(CommandIds.Size + width);
+        }
+        private static void VerifySmoothnessSliderDrag(Slider slider)
+        {
+            var track = (Track)slider.Template.FindName("PART_Track", slider);
+            var rail = (Border)slider.Template.FindName("Rail", slider);
+            var source = (HwndSource)PresentationSource.FromVisual(slider);
+            var root = (Visual)source.RootVisual;
+            Point clientOrigin = root.PointToScreen(new Point());
+            Func<double, Vector> position = fraction => {
+                double x = track.Thumb.ActualWidth / 2 + fraction * (track.ActualWidth - track.Thumb.ActualWidth);
+                return track.PointToScreen(new Point(x, track.ActualHeight / 2)) - clientOrigin;
+            };
+            Vector start = position(.21), end = position(.79);
+            Check(slider.TickFrequency == 5 && slider.SmallChange == 5 && slider.IsSnapToTickEnabled,
+                "The Smoothness slider moves in five-point steps");
+            Mouse(source.Handle, 0x0200, 0, (int)start.X, (int)start.Y);
+            Mouse(source.Handle, 0x0201, 1, (int)start.X, (int)start.Y);
+            Check(slider.Value == 20 && slider.IsMouseCaptured, "Clicking the Smoothness track jumps to the nearest step and starts a drag");
+            Check(rail.Background == ThemeColors.Edge, "Clicking or focusing the slider keeps its neutral track");
+            Mouse(source.Handle, 0x0200, 1, (int)end.X, (int)end.Y);
+            Check(slider.Value == 80, "Dragging directly from the Smoothness track follows the pointer");
+            Mouse(source.Handle, 0x0202, 0, (int)end.X, (int)end.Y);
+            Mouse(source.Handle, 0x0200, 0, (int)start.X, (int)start.Y);
+            Check(slider.Value == 80 && !slider.IsMouseCaptured, "Releasing the Smoothness track ends the drag");
         }
         private static void VerifyNumberSteps(Studio studio, IntPtr hwnd)
         {
