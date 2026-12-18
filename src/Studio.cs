@@ -340,7 +340,8 @@ namespace Wordsmith
             if (Visible != wasVisible) RegisterKeys();
             if (!keepFlyoutOpen) Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
-            if (!Overlay.Passive && (IsDrawingOrErasingTool(tool) || tool == Tool.Select))
+            // Keep input with the flyout while it is showing the newly selected tool's controls.
+            if (!keepFlyoutOpen && !Overlay.Passive && (IsDrawingOrErasingTool(tool) || tool == Tool.Select))
                 Overlay.Activate();
         }
         internal void EditShape(CustomShape shape)

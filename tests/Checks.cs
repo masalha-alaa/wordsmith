@@ -1829,16 +1829,25 @@ namespace Wordsmith
             var doc = studio.Document;
             int width = studio.Prefs.Width;
             studio.Run(CommandIds.Marker);
-            Click(FindButton(studio.Rail, UiText.Highlighter));
+            studio.Run(CommandIds.Cursor);
+            studio.Rail.Activate();
+            Pump();
+            HoverEvent(FindButton(studio.Rail, UiText.Highlighter), WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
             var option = PopupButton(CommandIds.Pen);
             var options = (Panel)option.Parent;
             Check(options.Children.OfType<Button>().Select(AutomationProperties.GetName).SequenceEqual(
                 new[] { CommandIds.Pen, UiText.Highlighter, CommandIds.Text, UiText.NumberSteps }),
                 "Drawing tools lists Pen once, followed by Highlighter, Text, and Number steps");
             Check(FindText(option, "Ctrl+Shift+3"), "Pen shows its shortcut in Drawing tools");
-            Check(!options.Children.OfType<StackPanel>().Any(), "Highlighter hides the Smoothness slider");
+            Check(!options.Children.OfType<StackPanel>().Any(), "Drawing tools hides Smoothness before Pen is selected");
             var drawFlyout = PresentationSource.FromVisual(option);
+            bool overlayActivated = false;
+            EventHandler recordActivation = delegate { overlayActivated = true; };
+            studio.Overlay.Activated += recordActivation;
             Click(option);
+            studio.Overlay.Activated -= recordActivation;
+            Check(!overlayActivated, "Selecting Pen with the flyout open leaves input off the canvas");
             Check(studio.Tool == Tool.Pen && FindButton(studio.Rail, CommandIds.Pen).Background == ThemeColors.Active,
                 "Selecting Pen updates the active drawing tool");
             var selectedOption = PopupButton(CommandIds.Pen);
@@ -1853,6 +1862,7 @@ namespace Wordsmith
             slider.Value = 100;
             Check(FindText(controls, "100%"), "The Smoothness label follows the slider");
             studio.Rail.HideFlyout();
+            studio.Overlay.Activate();
 
             Wheel(hwnd, 120);
             Check(studio.Prefs.Width == width + 1, "Pen uses the shared pen width");
