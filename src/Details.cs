@@ -228,6 +228,9 @@ namespace Wordsmith
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
             Tip(body, "Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
+            Tip(body, "Pen smoothness", "With Pen active, adjust Smoothness in Drawing tools. " +
+                "Wordsmith smooths each new stroke when you lift the pen. At 0%, it keeps the stroke as drawn. " +
+                "Higher settings make larger corrections but may make some strokes look wavier.");
             Tip(body, "Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
             Tip(body, "Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
             Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
