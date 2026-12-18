@@ -145,6 +145,7 @@ namespace Wordsmith
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             bool snapShapeAttachments = prefs.SnapShapeAttachments;
             prefs.SnapShapeAttachments = false;
+            VerifySmoothPen(studio, hwnd);
             VerifyClickShapes(studio, hwnd);
             VerifyShapeFill(studio, hwnd);
             VerifyNumberSteps(studio, hwnd);
@@ -1814,6 +1815,55 @@ namespace Wordsmith
             studio.Run(CommandIds.Line);
             studio.Prefs.CustomShapes.Remove(entry);
             studio.Run(CommandIds.Clear);
+        }
+        private static void VerifySmoothPen(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            int width = studio.Prefs.Width;
+            studio.Run(CommandIds.Pen);
+            Click(FindButton(studio.Rail, CommandIds.Pen));
+            var option = PopupButton(UiText.SmoothPen);
+            var options = (Panel)option.Parent;
+            Check(options.Children.IndexOf(option) == options.Children.IndexOf(PopupButton(CommandIds.Pen)) + 1,
+                "Smooth Pen appears directly below Pen in Drawing tools");
+            Click(option);
+            Check(studio.Tool == Tool.SmoothPen && FindButton(studio.Rail, UiText.SmoothPen).Background == ThemeColors.Active,
+                "Selecting Smooth Pen updates the active drawing tool");
+            Wheel(hwnd, 120);
+            Check(studio.Prefs.Width == width + 1, "Smooth Pen uses the shared pen width");
+
+            var input = new[] { new Point(130, 120), new Point(142, 122), new Point(156, 120), new Point(156, 145) };
+            Action draw = delegate {
+                Mouse(hwnd, 0x0200, 0, 130, 120); Mouse(hwnd, 0x0201, 1, 130, 120);
+                Mouse(hwnd, 0x0200, 1, 142, 122); Mouse(hwnd, 0x0200, 1, 156, 120);
+                Mouse(hwnd, 0x0202, 0, 156, 145);
+            };
+            draw();
+            var stroke = doc.Marks.Single();
+            Check(stroke.Tool == Tool.Pen && stroke.Points.Count == input.Length && stroke.Points[0] == input[0] &&
+                stroke.Points[1].Y > input[0].Y && stroke.Points[1].Y < input[1].Y &&
+                stroke.Points[2] == input[2] && stroke.Points[3] == input[3],
+                "Smooth Pen reduces wobble while keeping sharp corners and endpoints");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
+            Check(doc.Marks.Count == 0 && studio.Tool == Tool.SmoothPen, "Ctrl+Z removes the whole smoothed stroke");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x59, 0x00150001));
+            Check(doc.Marks.Single() == stroke, "Ctrl+Y restores the smoothed stroke");
+
+            DragOnOverlay(hwnd, 180, 125, 180, 125);
+            Check(doc.Marks.Last().Points.SequenceEqual(new[] { new Point(180, 125) }), "Smooth Pen preserves pen dots");
+            using (var stream = new MemoryStream()) {
+                DrawingPng.Export(doc, studio.Now, 240, 200).Save(stream);
+                stream.Position = 0;
+                var restored = DrawingPng.Read(stream, 240, 200).Marks[0];
+                Check(restored.Tool == Tool.Pen && restored.Points.SequenceEqual(stroke.Points),
+                    "Editable PNGs restore smoothed strokes as ordinary pen ink");
+            }
+
+            studio.Run(CommandIds.Pen);
+            draw();
+            Check(doc.Marks.Last().Points.SequenceEqual(input), "Regular Pen keeps the original points");
+            studio.Run(CommandIds.Clear);
+            studio.Run(CommandIds.Size + width);
         }
         private static void VerifyNumberSteps(Studio studio, IntPtr hwnd)
         {

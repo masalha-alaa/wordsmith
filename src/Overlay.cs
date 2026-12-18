@@ -394,7 +394,10 @@ namespace Wordsmith
             var mark = preview; preview = null;
             drawingAnchor = null;
             selection.CancelGesture();
-            if (mark != null) Commit(mark, drawingStartAnchor, drawingEndAnchor);
+            if (mark != null) {
+                if (mark.Tool == Tool.SmoothPen) mark.FinishSmoothPen();
+                Commit(mark, drawingStartAnchor, drawingEndAnchor);
+            }
             drawingStartAnchor = drawingEndAnchor = null;
             if (erasing) { studio.Document.EndErase(); erasing = false; }
             if (surface.IsMouseCaptured) surface.ReleaseMouseCapture();
@@ -487,7 +490,8 @@ namespace Wordsmith
                     numberPreview = new NumberBadge(number, width);
                 numberPreview.Draw(dc, numberPreview.Outline(pointer), pointer, studio.InkColor, .52);
             }
-            else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen || studio.Tool == Tool.Marker)) {
+            else if (pointerInside && (studio.Tool == Tool.Eraser || studio.Tool == Tool.Pen ||
+                studio.Tool == Tool.SmoothPen || studio.Tool == Tool.Marker)) {
                 double radius = studio.Tool == Tool.Eraser ? EraseRadius : Math.Max(InkSettings.MinimumPointerRadius, StrokeWidth / 2.0);
                 dc.DrawEllipse(null, new Pen(ThemeColors.PointerOutline, InkSettings.PointerOuterStroke), pointer, radius, radius);
                 dc.DrawEllipse(null, new Pen(ThemeColors.PointerInner, InkSettings.PointerInnerStroke), pointer, radius, radius);

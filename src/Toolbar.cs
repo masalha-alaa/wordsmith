@@ -341,7 +341,7 @@ namespace Wordsmith
             RefreshPenWidth();
             switch (studio.Tool) {
                 case Tool.Cursor: case Tool.Spotlight: case Tool.Select: pointer = studio.Tool; break;
-                case Tool.Pen: case Tool.Marker: case Tool.Text: case Tool.NumberSteps: pen = studio.Tool; break;
+                case Tool.Pen: case Tool.SmoothPen: case Tool.Marker: case Tool.Text: case Tool.NumberSteps: pen = studio.Tool; break;
                 default:
                     if (Studio.IsShapeTool(studio.Tool)) shape = studio.Tool;
                     break;

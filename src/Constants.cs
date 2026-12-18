@@ -106,7 +106,7 @@ namespace Wordsmith
         internal static readonly string[] DrawingRows = new[] { CommandIds.Pointer, CommandIds.Fade, CommandIds.Draw, CommandIds.Shape, CommandIds.Eraser, CommandIds.Size };
         internal static readonly string[] ActionRows = new[] { CommandIds.Undo, CommandIds.Redo, CommandIds.Clear, CommandIds.Board, CommandIds.Camera, CommandIds.Menu };
         internal static readonly string[] PointerModes = new[] { CommandIds.Cursor, CommandIds.Spotlight, CommandIds.Select };
-        internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.Marker, CommandIds.Text, CommandIds.NumberSteps };
+        internal static readonly string[] DrawingTools = new[] { CommandIds.Pen, CommandIds.SmoothPen, CommandIds.Marker, CommandIds.Text, CommandIds.NumberSteps };
         internal static readonly string[] Shapes = new[] { CommandIds.Line, CommandIds.Arrow, CommandIds.Rectangle, CommandIds.Ellipse, CommandIds.Triangle };
         internal static readonly string[] Surfaces = new[] { CommandIds.Desktop, CommandIds.White, CommandIds.Black };
         internal static readonly string[] MenuItems = new[] { CommandIds.Settings, CommandIds.Shortcuts, CommandIds.Tips, CommandIds.About, CommandIds.Close };
@@ -150,6 +150,10 @@ namespace Wordsmith
         internal const double MinimumMarkerWidth = 10;
         internal const double MarkerWidthFactor = 3;
         internal const double MinimumMoveSquared = .20;
+        internal const double SmoothPenStrength = .65;
+        internal const double SmoothPenMaxShift = 2;
+        internal const double SmoothPenCornerDistance = 1.5;
+        internal const double SmoothPenCornerAngle = 60;
         internal const double SpotlightBorder = 1.5;
         internal const double SpotlightRadius = 24;
         internal const double SelectionHitRadius = 6;
@@ -344,6 +348,7 @@ namespace Wordsmith
         internal const string SelectAll = "SelectAll";
         internal const string Draw = "Draw";
         internal const string Pen = "Pen";
+        internal const string SmoothPen = "SmoothPen";
         internal const string Marker = "Marker";
         internal const string Text = "Text";
         internal const string NumberSteps = "NumberSteps";
@@ -468,6 +473,7 @@ namespace Wordsmith
         internal const string InkVisibility = "Ink visibility";
         internal const string HighlightedCursor = "Highlighted cursor";
         internal const string DrawingTools = "Drawing tools";
+        internal const string SmoothPen = "Smooth Pen";
         internal const string NumberSteps = "Number steps";
         internal const string NextNumber = "Next number";
         internal const string RestartSteps = "Restart at {0}";
@@ -537,6 +543,7 @@ namespace Wordsmith
             { CommandIds.Select, "Select shapes" },
             { CommandIds.Draw, UiText.DrawingTools },
             { CommandIds.Shape, UiText.Shapes },
+            { CommandIds.SmoothPen, UiText.SmoothPen },
             { CommandIds.Marker, UiText.Highlighter },
             { CommandIds.NumberSteps, UiText.NumberSteps },
             { CommandIds.Fade, UiText.FadingInk },
@@ -607,6 +614,7 @@ namespace Wordsmith
             {CommandIds.Spotlight,"M3,12 A9,9 0 1 1 16,20 M8,9 L21,15 L15,16 L13,22 Z"},
             {CommandIds.Fade,"M17,4 L19,2 M9,2 L15,2 M12,4 A8.5,8.5 0 1 1 5,17 M4,14 L3.5,12 M4,9 L5,7 M8,5 L8.8,4.5 M12,8 L12,12 L15,10"},
             {CommandIds.Pen,"M4,20 L5.5,14.5 L16,4 Q17.5,2.5 19,4 L20,5 Q21.5,6.5 20,8 L9.5,18.5 Z M14,6 L18,10 M5.5,14.5 L9.5,18.5"},
+            {CommandIds.SmoothPen,"M5,15 L6.5,11 L15,2.5 Q16.5,1 18,2.5 L20,4.5 Q21.5,6 20,7.5 L11.5,16 L7.5,17 Z M6.5,11 L11.5,16 M13.5,4 L18.5,9 M3,22 C5.5,22 5.5,19 8,19 C10.5,19 11.5,22 14,22 C16.5,22 17,19 20,19"},
             {CommandIds.Marker,"M4,20 L5,15 L9,11 L8,10 L15,3 L21,9 L14,16 L13,15 L9,19 Z M9,11 L13,15 M3,22 L12,22"},
             {CommandIds.Text,"M3,6 L3,4 L21,4 L21,6 M12,4 L12,20 M8,20 L16,20"},
             {CommandIds.NumberSteps,"M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 Z M9.5,9 L12,7.5 V16.5 M9.5,16.5 H14.5"},
