@@ -1836,15 +1836,18 @@ namespace Wordsmith
                 "Smooth Pen appears directly below Pen in Drawing tools");
             Check(FindText(option, "Ctrl+Shift+9"), "Smooth Pen shows its shortcut in Drawing tools");
             Check(!options.Children.OfType<StackPanel>().Any(), "Pen hides the Smoothness slider");
+            var drawFlyout = PresentationSource.FromVisual(option);
             Click(option);
             Check(studio.Tool == Tool.SmoothPen && FindButton(studio.Rail, UiText.SmoothPen).Background == ThemeColors.Active,
                 "Selecting Smooth Pen updates the active drawing tool");
-            Click(FindButton(studio.Rail, UiText.SmoothPen));
-            var selectedOptions = (Panel)PopupButton(UiText.SmoothPen).Parent;
+            var selectedOption = PopupButton(UiText.SmoothPen);
+            Check(selectedOption != null && PresentationSource.FromVisual(selectedOption) == drawFlyout,
+                "Selecting Smooth Pen keeps the same Drawing tools flyout open");
+            var selectedOptions = (Panel)selectedOption.Parent;
             var controls = selectedOptions.Children.OfType<StackPanel>().Single();
             var slider = controls.Children.OfType<Slider>().Single();
-            Check(slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 65 && FindText(controls, "65%"),
-                "Smooth Pen shows a 0–100% slider with a 65% default");
+            Check(slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 50 && FindText(controls, "50%"),
+                "Smooth Pen shows a 0–100% slider with a 50% default");
             VerifySmoothnessSliderDrag(slider);
             slider.Value = 100;
             Check(FindText(controls, "100%"), "The Smoothness label follows the slider");
@@ -1937,9 +1940,16 @@ namespace Wordsmith
                 "Number steps appears directly below Text in Drawing tools");
             Check(FindText(PopupButton(CommandIds.Text), "Ctrl+Shift+X"), "Text shows Ctrl+Shift+X in Drawing tools");
             Check(FindText(option, "Ctrl+Shift+N"), "Number steps shows Ctrl+Shift+N in Drawing tools");
+            var drawFlyout = PresentationSource.FromVisual(option);
             Click(option);
             Check(studio.Tool == Tool.NumberSteps && FindButton(studio.Rail, UiText.NumberSteps) != null,
                 "Selecting Number steps updates the active drawing tool");
+            var restart = PopupButton(string.Format(UiText.RestartSteps, studio.NumberStepsRestartNumber));
+            Check(restart != null && PresentationSource.FromVisual(restart) == drawFlyout,
+                "Selecting Number steps keeps the same Drawing tools flyout open and shows its controls");
+            Click(PopupButton(CommandIds.Pen));
+            Check(studio.Tool == Tool.Pen && PopupButton(CommandIds.Pen) == null, "Selecting Pen closes the Drawing tools flyout");
+            studio.Run(CommandIds.NumberSteps);
 
             // Route synthetic hover messages to the surface on the private, non-input desktop.
             var surface = ((Canvas)studio.Overlay.Content).Children[0];

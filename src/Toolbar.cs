@@ -30,6 +30,7 @@ namespace Wordsmith
         internal bool Horizontal { get { return rail.Orientation == Orientation.Horizontal; } }
         internal Point CenterPixel { get { return PointToScreen(new Point(ActualWidth / 2, ActualHeight / 2)); } }
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, Action<Panel>> drawingControls;
         private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative };
         private readonly DispatcherTimer hover = new DispatcherTimer { Interval = Timing.HoverDelay };
         private readonly DispatcherTimer dismiss = new DispatcherTimer { Interval = Timing.DismissDelay };
@@ -54,6 +55,10 @@ namespace Wordsmith
         internal Toolbar(Studio studio)
         {
             this.studio = studio;
+            drawingControls = new Dictionary<string, Action<Panel>> {
+                { CommandIds.SmoothPen, AddSmoothPenControls },
+                { CommandIds.NumberSteps, AddNumberStepControls }
+            };
             Title = AppInfo.Name; Icon = Theme.Logo; FontFamily = AppFonts.Family;
             AllowsTransparency = true; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Transparent;
@@ -464,11 +469,11 @@ namespace Wordsmith
                 InvalidateFlyoutSize(CommandIds.Draw);
             }
         }
-        private void ShowFlyout(string id)
+        private void ShowFlyout(string id, bool refresh = false)
         {
             CloseHoverHint();
             hover.Stop(); dismiss.Stop(); pending = null;
-            if (opened == id && flyout.IsOpen) return;
+            if (!refresh && opened == id && flyout.IsOpen) return;
             CloseShapeMenu();
             if (opened == CommandIds.Palette) flyoutPanels.Remove(CommandIds.Palette);
             RefreshFlyoutSizes();
@@ -490,20 +495,26 @@ namespace Wordsmith
                     flyoutLimit = limit;
                     constrainedFlyoutSizes.Clear();
                 }
-                flyoutBounds = Rect.Empty;
-                foreach (var tool in groups) flyoutBounds.Union(PanelBounds(tool, FittedFlyoutSize(tool), work));
-                flyoutSurface.Width = flyoutBounds.Width;
-                flyoutSurface.Height = flyoutBounds.Height;
-                flyout.HorizontalOffset = flyoutBounds.Left;
-                flyout.VerticalOffset = flyoutBounds.Top;
+                var availableBounds = Rect.Empty;
+                foreach (var tool in groups) availableBounds.Union(PanelBounds(tool, FittedFlyoutSize(tool), work));
+                SetFlyoutBounds(availableBounds);
             }
             var bounds = PanelBounds(id, FitFlyoutPanel(id, panel), work);
+            if (refresh && !flyoutBounds.Contains(bounds)) SetFlyoutBounds(Rect.Union(flyoutBounds, bounds));
             opened = id;
             Canvas.SetLeft(panel, bounds.Left - flyoutBounds.Left);
             Canvas.SetTop(panel, bounds.Top - flyoutBounds.Top);
             flyoutSurface.Children.Clear();
             flyoutSurface.Children.Add(panel);
             flyout.IsOpen = true;
+        }
+        private void SetFlyoutBounds(Rect bounds)
+        {
+            flyoutBounds = bounds;
+            flyoutSurface.Width = bounds.Width;
+            flyoutSurface.Height = bounds.Height;
+            flyout.HorizontalOffset = bounds.Left;
+            flyout.VerticalOffset = bounds.Top;
         }
         private Rect PanelBounds(string id, Size size, Rect work)
         {
@@ -559,8 +570,8 @@ namespace Wordsmith
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
                 case CommandIds.Draw:
                     Options(stack, ToolPresets.DrawingTools);
-                    if (studio.Tool == Tool.NumberSteps) AddNumberStepControls(stack);
-                    else if (studio.Tool == Tool.SmoothPen) AddSmoothPenControls(stack);
+                    Action<Panel> addControls;
+                    if (drawingControls.TryGetValue(studio.Tool.ToString(), out addControls)) addControls(stack);
                     break;
                 case CommandIds.Shape:
                     foreach (var command in ToolPresets.Shapes)
@@ -854,7 +865,12 @@ namespace Wordsmith
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);
             button.Height = ToolbarLayout.OptionHeight;
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;
-            button.Click += delegate { HideFlyout(); studio.Run(command); };
+            button.Click += delegate {
+                bool keepOpen = flyout.IsOpen && opened == CommandIds.Draw && drawingControls.ContainsKey(command);
+                if (!keepOpen) HideFlyout();
+                studio.Run(command, keepFlyoutOpen: keepOpen);
+                if (keepOpen) ShowFlyout(CommandIds.Draw, refresh: true);
+            };
             stack.Children.Add(button);
             return button;
         }

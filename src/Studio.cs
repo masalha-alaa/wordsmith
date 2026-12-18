@@ -286,7 +286,7 @@ namespace Wordsmith
             Rail.HideFlyout();
             Overlay.Redraw();
         }
-        internal void Run(string command)
+        internal void Run(string command, bool keepFlyoutOpen = false)
         {
             if (closing || capturing || modalDialogOpen) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
@@ -338,7 +338,7 @@ namespace Wordsmith
                 case CommandIds.Close: Close(); return;
             }
             if (Visible != wasVisible) RegisterKeys();
-            Rail.HideFlyout();
+            if (!keepFlyoutOpen) Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
             if (!Overlay.Passive && (IsDrawingOrErasingTool(tool) || tool == Tool.Select))
                 Overlay.Activate();

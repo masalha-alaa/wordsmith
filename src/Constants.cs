@@ -116,7 +116,7 @@ namespace Wordsmith
     internal static class Defaults
     {
         internal const int PenWidth = 4;
-        internal const int SmoothPenStrength = 65;
+        internal const int SmoothPenStrength = 50;
         internal const int ClickShapeSize = 32;
         internal const int FadeIndex = 1;
         internal const bool FadeEnabled = false;
