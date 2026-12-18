@@ -21,6 +21,11 @@ namespace Wordsmith
     public sealed class Preferences
     {
         public int Width = Defaults.PenWidth;
+        private int smoothPenStrength = Defaults.SmoothPenStrength;
+        public int SmoothPenStrength {
+            get { return smoothPenStrength; }
+            set { smoothPenStrength = Math.Max(0, Math.Min(InkSettings.MaximumSmoothPenStrength, value)); }
+        }
         private int clickShapeSize = Defaults.ClickShapeSize;
         public int ClickShapeSize {
             get { return clickShapeSize; }

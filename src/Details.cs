@@ -103,7 +103,9 @@ namespace Wordsmith
         private void RailDpiChanged(object sender, DpiChangedEventArgs e) { ShowNearRail(); }
         private void ShowNearRail()
         {
-            Desktop.PlaceAtSettingsPosition(this, studio.Rail);
+            var rail = studio.Rail;
+            Height = rail.Horizontal ? DetailsLayout.Height : rail.MenuButtonBottom ?? Height;
+            Desktop.PlaceAtSettingsPosition(this, rail);
         }
         internal void Select(string page)
         {

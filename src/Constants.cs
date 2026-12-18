@@ -116,6 +116,7 @@ namespace Wordsmith
     internal static class Defaults
     {
         internal const int PenWidth = 4;
+        internal const int SmoothPenStrength = 65;
         internal const int ClickShapeSize = 32;
         internal const int FadeIndex = 1;
         internal const bool FadeEnabled = false;
@@ -150,7 +151,7 @@ namespace Wordsmith
         internal const double MinimumMarkerWidth = 10;
         internal const double MarkerWidthFactor = 3;
         internal const double MinimumMoveSquared = .20;
-        internal const double SmoothPenStrength = .65;
+        internal const int MaximumSmoothPenStrength = 100;
         internal const double SmoothPenMaxShift = 2;
         internal const double SmoothPenCornerDistance = 1.5;
         internal const double SmoothPenCornerAngle = 60;
@@ -393,6 +394,7 @@ namespace Wordsmith
             new Binding(CommandIds.Visible, UiText.ShowHideInk, Key.D1),
             new Binding(CommandIds.PointerMode, UiText.CursorModes, Key.D2),
             new Binding(CommandIds.Pen, CommandIds.Pen, Key.D3),
+            new Binding(CommandIds.SmoothPen, UiText.SmoothPen, Key.D9),
             new Binding(CommandIds.Marker, UiText.Highlighter, Key.D4),
             new Binding(CommandIds.EraseWhole, "Erase whole mark", Key.D5),
             new Binding(CommandIds.ErasePartial, UiText.PartialErase, Key.D6),
@@ -474,6 +476,7 @@ namespace Wordsmith
         internal const string HighlightedCursor = "Highlighted cursor";
         internal const string DrawingTools = "Drawing tools";
         internal const string SmoothPen = "Smooth Pen";
+        internal const string Smoothness = "Smoothness";
         internal const string NumberSteps = "Number steps";
         internal const string NextNumber = "Next number";
         internal const string RestartSteps = "Restart at {0}";

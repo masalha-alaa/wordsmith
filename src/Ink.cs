@@ -69,22 +69,23 @@ namespace Wordsmith
             InvalidateOutline();
         }
 
-        internal void FinishSmoothPen()
+        internal void FinishSmoothPen(int strength)
         {
             // Store the smoothed points as ordinary Pen ink for editing and export.
             Tool = Tool.Pen;
-            if (points.Count < 3) return;
+            if (strength == 0 || points.Count < 3) return;
 
+            double fraction = (double)strength / InkSettings.MaximumSmoothPenStrength;
             Point previous = points[0];
             for (int i = 1; i < points.Count - 1; i++) {
                 Point current = points[i];
-                points[i] = SmoothPoint(previous, current, points[i + 1]);
+                points[i] = SmoothPoint(previous, current, points[i + 1], fraction);
                 previous = current;
             }
             InvalidateOutline();
         }
 
-        private static Point SmoothPoint(Point previous, Point current, Point next)
+        private static Point SmoothPoint(Point previous, Point current, Point next, double fraction)
         {
             // Move toward the neighboring segment without shifting along a straight stroke.
             Vector chord = next - previous;
@@ -100,10 +101,9 @@ namespace Wordsmith
                 Math.Abs(Vector.AngleBetween(current - previous, next - current)) >= InkSettings.SmoothPenCornerAngle)
                 return current;
 
-            var shift = offset * InkSettings.SmoothPenStrength;
-            if (distance * InkSettings.SmoothPenStrength > InkSettings.SmoothPenMaxShift)
-                shift = offset * (InkSettings.SmoothPenMaxShift / distance);
-            return current + shift;
+            if (distance * fraction > InkSettings.SmoothPenMaxShift)
+                fraction = InkSettings.SmoothPenMaxShift / distance;
+            return current + offset * fraction;
         }
 
         private void InvalidateOutline()

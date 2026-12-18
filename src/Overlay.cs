@@ -395,7 +395,7 @@ namespace Wordsmith
             drawingAnchor = null;
             selection.CancelGesture();
             if (mark != null) {
-                if (mark.Tool == Tool.SmoothPen) mark.FinishSmoothPen();
+                if (mark.Tool == Tool.SmoothPen) mark.FinishSmoothPen(studio.Prefs.SmoothPenStrength);
                 Commit(mark, drawingStartAnchor, drawingEndAnchor);
             }
             drawingStartAnchor = drawingEndAnchor = null;
