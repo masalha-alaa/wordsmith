@@ -233,7 +233,8 @@ namespace Wordsmith
             selectionMenu.IsOpen = false;
             var mark = targets.FirstOrDefault(item => item.FillColor.HasValue) ?? targets.First(item => item.CanFill);
             var color = mark.FillColor ?? Color.FromRgb(mark.Color.R, mark.Color.G, mark.Color.B);
-            var picker = new InkColorPicker(studio.Rail, color, screenBounds, clearLabel: "No fill");
+            var picker = new InkColorPicker(studio.Rail, color, screenBounds, clearLabel: "No fill",
+                initiallyClear: !mark.FillColor.HasValue);
             if (ShowColorPicker(picker, targets)) selection.Fill(targets, picker.ClearRequested ? (Color?)null : picker.SelectedColor);
         }
         internal bool ShowColorPicker(InkColorPicker picker, HashSet<Mark> fillTargets = null)
