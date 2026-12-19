@@ -48,8 +48,9 @@ namespace Wordsmith
                 var clear = AddSwatch(clearLabel, null);
                 clear.Button.Visibility = Visibility.Visible;
                 var content = (Grid)clear.Button.Content;
-                content.Children.Add(new Border { Height = 2, Margin = new Thickness(5, 0, 5, 0),
-                    VerticalAlignment = VerticalAlignment.Center, Background = ThemeColors.Ink });
+                content.Children.Add(new Border { Height = 2, Margin = new Thickness(1, 0, 1, 0),
+                    VerticalAlignment = VerticalAlignment.Center, Background = ThemeColors.Ink,
+                    RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(-45) });
                 clear.Button.Click += delegate { ColorChosen(null); };
                 grid.Children.Add(clear.Button);
             }
