@@ -511,7 +511,7 @@ namespace Wordsmith
                 ((TextBlock)button.Content).Foreground = color;
                 if (hint == null) button.ToolTip = null;
                 else if (button.ToolTip == null || !Equals(((ToolTip)button.ToolTip).Content, hint))
-                    button.ToolTip = ShortcutToolTip(hint);
+                    button.ToolTip = Theme.HoverTip(hint);
             }
             if (IsActive) shortcutTimer.Start();
         }
@@ -548,16 +548,11 @@ namespace Wordsmith
                 editFeedback.BringIntoView();
             }
         }
-        private static ToolTip ShortcutToolTip(string text)
-        {
-            return new ToolTip { Content = text, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
-                Foreground = ThemeColors.Ink, FontFamily = AppFonts.Family, FontSize = AppFonts.TooltipDetail };
-        }
         private Button ShortcutIcon(string icon, string name)
         {
             var button = Theme.Button(Theme.Glyph(icon, ThemeColors.Muted, DetailsLayout.ShortcutIconSize), name, Brushes.Transparent);
             button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
-            var tip = ShortcutToolTip(name);
+            var tip = Theme.HoverTip(name);
             tip.Placement = PlacementMode.Mouse;
             tip.PlacementTarget = button;
             button.ToolTip = tip;

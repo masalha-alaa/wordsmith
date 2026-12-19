@@ -143,11 +143,14 @@ namespace Wordsmith
         {
             if (!popup.IsOpen) return false;
             popup.IsOpen = false;
+            input.Focus();
             return true;
         }
 
         internal void Close()
         {
+            layer.PreviewMouseDown -= OutsideMenu;
+            studio.Overlay.Deactivated -= HideMenu;
             popup.IsOpen = false;
             if (grip.IsMouseCaptured) grip.ReleaseMouseCapture();
             layer.Children.Remove(bar);

@@ -134,7 +134,7 @@ namespace Wordsmith
         {
             return selected.Any(mark => mark.CanFill) ? new HashSet<Mark>(selected) : null;
         }
-        internal void Fill(HashSet<Mark> targets, Color color)
+        internal void Fill(HashSet<Mark> targets, Color? color)
         {
             var updated = document.FillSelected(targets, color);
             if (!selected.Overlaps(targets)) return;

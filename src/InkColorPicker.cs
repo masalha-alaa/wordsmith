@@ -18,10 +18,11 @@ namespace Wordsmith
         private double hue, saturation, brightness;
         private byte alpha;
         private bool updating;
+        internal bool ClearRequested { get; private set; }
         internal Color SelectedColor { get; private set; }
         internal event Action<Color> ColorPicked;
 
-        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null, string title = null)
+        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null, string title = null, string clearLabel = null)
         {
             Owner = rail; Title = title ?? (selectionBounds.HasValue ? "Fill color" : "Custom color");
             WindowStartupLocation = WindowStartupLocation.Manual;
@@ -55,6 +56,14 @@ namespace Wordsmith
             hex = (TextBox)root.FindName("Hex"); red = (TextBox)root.FindName("Red");
             green = (TextBox)root.FindName("Green"); blue = (TextBox)root.FindName("Blue");
             var actions = (StackPanel)root.FindName("Actions");
+            if (clearLabel != null) {
+                var clear = ActionButton(clearLabel, false);
+                ((TextBlock)clear.Content).HorizontalAlignment = HorizontalAlignment.Center;
+                clear.Margin = new Thickness(0, 8, 0, 0);
+                clear.Background = ThemeColors.Panel;
+                clear.Click += delegate { ClearRequested = true; DialogResult = true; };
+                ((ContentPresenter)root.FindName("ClearAction")).Content = clear;
+            }
             var cancel = ActionButton("Cancel", false);
             cancel.Click += delegate { DialogResult = false; };
             cancel.IsCancel = true; actions.Children.Add(cancel);

@@ -236,7 +236,12 @@ namespace Wordsmith
             Wheel(railHandle, -120);
             Check(studio.Tool == Tool.Text && studio.Prefs.Width == 8,
                 "Wheel sizing resumes on the toolbar after closing the text box");
+            studio.Prefs.Tooltips = false;
             DragOnOverlay(hwnd, 25, 25, 25, 25);
+            Check(FindButton(studio.Overlay, "Text direction").ToolTip == null &&
+                FindButton(studio.Overlay, "Highlight each line").ToolTip == null,
+                "The inline text toolbar respects disabled tooltips");
+            studio.Prefs.Tooltips = true;
             edit = (TextBox)Keyboard.FocusedElement;
             edit.Text = "Live note";
             edit.SelectAll(); edit.SelectedText = "Temporary";
@@ -1732,6 +1737,20 @@ namespace Wordsmith
                 prefs.Color == "#FF0000", "Right-click Fill changes the interior and preserves the border and current ink color");
             var capture = studio.Compose(null, new Drawing.Rectangle(desktop.Left + x, desktop.Top + y, 70, 60), false);
             Check(Pixel(capture, 35, 30)[3] == 128, "The fill alpha reaches the canvas and screenshot");
+            menu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                var clear = FindButton(picker, "No fill");
+                if (clear == null) picker.Close();
+                else Click(clear);
+            }), DispatcherPriority.ApplicationIdle);
+            Choose(menu, fillAction);
+            var removed = studio.Document.Marks.Single();
+            Check(!removed.FillColor.HasValue && !removed.WithColor(Colors.Blue).FillColor.HasValue &&
+                !removed.Intersects(new EllipseGeometry(center, 1, 1)), "No fill removes interior ink even after recoloring");
+            studio.Run(CommandIds.Undo);
+            Check(studio.Document.Marks.Single() == recolored, "Undo restores the removed fill");
+            RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y).IsOpen = false;
             studio.SetColor("#FF0000");
             Check(studio.Document.Marks.Single().FillColor == Colors.Red, "Choosing the existing border color still recolors a different fill");
             studio.Run(CommandIds.Undo);
@@ -3355,6 +3374,8 @@ namespace Wordsmith
                         "Open Settings follows the visible edge on the " + side);
                     var colorPicker = new InkColorPicker(rail, Colors.White);
                     colorPicker.Show(); Pump();
+                    Check(FindButton(colorPicker, "No fill") == null && FindButton(colorPicker, "No background") == null,
+                        "The main ink picker has no background removal action");
                     Check(onSide(colorPicker), "The color picker opens to the " + side);
                     colorPicker.Close();
                 }
@@ -4295,6 +4316,23 @@ namespace Wordsmith
         private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
         {
             var overlay = studio.Overlay;
+            foreach (var name in new[] { "Font family", "Text styles", "Text direction" }) {
+                var button = FindButton(overlay, name);
+                string choice = name == "Text styles" ? "Plain" : name == "Font family" ? "Consolas" : "Right to Left";
+                Click(button);
+                Check(button.ToolTip is ToolTip && PopupButton(choice) != null, name + " has a hint and opens on click");
+                button.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Left)
+                    { RoutedEvent = WpfMouse.PreviewMouseDownEvent });
+                Click(button);
+                Check(PopupButton(choice) == null && edit.IsKeyboardFocused, name + " closes on a second click");
+            }
+            Click(FindButton(overlay, "Text direction"));
+            var rtl = PopupButton("Right to Left");
+            Save(RenderPopup((StackPanel)rtl.Parent), "text-directions.png");
+            Click(rtl);
+            Check(edit.FlowDirection == FlowDirection.RightToLeft, "The direction menu applies RTL");
+            Click(FindButton(overlay, "Text direction"));
+            Click(PopupButton("Auto"));
             edit.Text = "First line of text\r\nSecond";
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Highlight"));
@@ -4320,6 +4358,12 @@ namespace Wordsmith
             Click(FindButton(overlay, "Align right"));
             Check(edit.FlowDirection == FlowDirection.RightToLeft, "The inline editor detects Arabic while typing");
             Click(FindButton(overlay, "Font family"));
+            var search = Keyboard.FocusedElement as TextBox;
+            Check(search != null && search.Name == "FontSearch", "The font menu focuses its search field");
+            search.Text = "oNSOla";
+            Pump();
+            Check(PopupButton("Consolas").IsVisible && !PopupButton("Segoe UI").IsVisible,
+                "Font search filters on a case-insensitive substring");
             Click(PopupButton("Consolas"));
             Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
             Click(FindButton(overlay, "Text styles"));
@@ -4342,6 +4386,17 @@ namespace Wordsmith
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Remove custom style"));
             Check(studio.Prefs.TextPresets.Length == 0, "Custom styles can be removed");
+            bool cleared = false;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                var clear = FindButton(picker, "No background");
+                if (clear == null) picker.Close();
+                else { Click(clear); cleared = true; }
+            }), DispatcherPriority.ApplicationIdle);
+            var background = FindButton(overlay, "Background color and opacity");
+            Click(background);
+            Check(cleared && ((SolidColorBrush)background.BorderBrush).Color.A == 0,
+                "No background clears text highlighting and its background color");
             var grip = layer.Children.OfType<Border>().Single(b => b.Cursor == Cursors.SizeWE);
             int x = (int)Math.Round(Canvas.GetLeft(grip) + grip.Width / 2);
             int y = (int)Math.Round(Canvas.GetTop(grip) + grip.Height / 2);

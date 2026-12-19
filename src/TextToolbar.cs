@@ -4,24 +4,30 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Wordsmith
 {
     internal sealed partial class TextEditor
     {
-        private readonly Popup popup = new Popup { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom };
+        private readonly Popup popup = new Popup { StaysOpen = true, AllowsTransparency = true, Placement = PlacementMode.Bottom };
         private readonly List<Action> refresh = new List<Action>();
 
         private void Hint(FrameworkElement element, string text)
         {
-            if (studio.Prefs.Tooltips) element.ToolTip = text;
+            if (!studio.Prefs.Tooltips) return;
+            var tip = Theme.HoverTip(text);
+            tip.Placement = PlacementMode.Mouse;
+            element.ToolTip = tip;
+            ToolTipService.SetInitialShowDelay(element, Timing.TooltipDelayMilliseconds);
+            element.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) { e.Handled = !studio.Prefs.Tooltips; };
         }
         private void RefreshButtons()
         {
             foreach (var update in refresh) update();
         }
-        private Button ActionButton(Panel row, string title, string text, double width, Action action)
+        private Button ActionButton(Panel row, string title, string text, double width, Action action, string hint = null)
         {
             var label = Theme.Label(text, AppFonts.MenuLabel, ThemeColors.Ink);
             label.HorizontalAlignment = HorizontalAlignment.Center;
@@ -31,18 +37,18 @@ namespace Wordsmith
             button.Height = 30;
             button.Width = width;
             button.Margin = new Thickness(1);
-            Hint(button, title);
-            button.Click += delegate {
+            Hint(button, hint ?? title);
+            if (action != null) button.Click += delegate {
                 popup.IsOpen = false;
                 action();
-                if (!popup.IsOpen && input.IsLoaded) { Apply(); input.Focus(); }
+                if (input.IsLoaded) { Apply(); input.Focus(); }
             };
             row.Children.Add(button);
             return button;
         }
-        private TextBlock Toggle(Panel row, string title, string text, Action change, Func<bool> active)
+        private TextBlock Toggle(Panel row, string title, string text, Action change, Func<bool> active, string hint = null)
         {
-            var button = ActionButton(row, title, text, 30, change);
+            var button = ActionButton(row, title, text, 30, change, hint);
             var label = (TextBlock)button.Content;
             refresh.Add(delegate {
                 button.Background = active() ? ThemeColors.Active : Brushes.Transparent;
@@ -68,8 +74,9 @@ namespace Wordsmith
             bar.BorderThickness = ControlLayout.Border;
             bar.Cursor = System.Windows.Input.Cursors.Arrow;
             var first = Row(panel);
-            Button fonts = null, styles = null;
-            fonts = ActionButton(first, "Font family", "", 128, () => ShowMenu(fonts, FontMenu()));
+            layer.PreviewMouseDown += OutsideMenu;
+            studio.Overlay.Deactivated += HideMenu;
+            var fonts = MenuButton(first, "Font family", "", 128, "Search and choose a font", FontMenu);
             refresh.Add(() => ((TextBlock)fonts.Content).Text = style.Family.Source + " ▾");
             Divider(first);
             Toggle(first, "Bold (Ctrl+B)", "B", () => style.Bold = !style.Bold, () => style.Bold).FontWeight = FontWeights.Bold;
@@ -79,7 +86,7 @@ namespace Wordsmith
             Toggle(first, "Strikethrough", "S", () => style.Strike = !style.Strike,
                 () => style.Strike).TextDecorations = TextDecorations.Strikethrough;
             Divider(first);
-            styles = ActionButton(first, "Text styles", "Styles ▾", 86, () => ShowMenu(styles, StyleMenu()));
+            MenuButton(first, "Text styles", "Styles ▾", 86, "Apply or save a text style", StyleMenu);
 
             var second = Row(panel);
             foreach (var alignment in new[] { TextAlignment.Left, TextAlignment.Center, TextAlignment.Right }) {
@@ -88,30 +95,23 @@ namespace Wordsmith
                     () => style.Alignment = alignment, () => style.Alignment == alignment);
                 label.FontFamily = new FontFamily("Segoe MDL2 Assets");
             }
-            Button direction = null;
-            direction = ActionButton(second, "Text direction", "", 63, delegate {
-                var menu = new StackPanel();
-                foreach (var value in new[] { ParagraphDirection.Auto, ParagraphDirection.Ltr, ParagraphDirection.Rtl }) {
-                    string title = value == ParagraphDirection.Auto ? "Automatic" :
-                        value == ParagraphDirection.Rtl ? "Right to left" : "Left to right";
-                    ActionButton(menu, title, title, 136, () => style.Direction = value);
-                }
-                ShowMenu(direction, menu);
-            });
-            refresh.Add(() => ((TextBlock)direction.Content).Text =
-                (style.Direction == ParagraphDirection.Auto ? "Auto" : style.Direction.ToString().ToUpperInvariant()) + " ▾");
+            var direction = MenuButton(second, "Text direction", "", 48, "Choose automatic, left-to-right or right-to-left text", DirectionMenu);
+            refresh.Add(() => direction.Content = DirectionIcon(style.Direction));
             Divider(second);
-            Toggle(second, "Bulleted list", "• ☰", () => ToggleList(ParagraphList.Bullets),
-                () => style.List == ParagraphList.Bullets);
             Toggle(second, "Numbered list", "1 ☰", () => ToggleList(ParagraphList.Numbers),
-                () => style.List == ParagraphList.Numbers).FontSize = 13;
+                () => style.List == ParagraphList.Numbers, "Number each paragraph. Shift+Enter adds an item.").FontSize = 13;
+            Toggle(second, "Bulleted list", "• ☰", () => ToggleList(ParagraphList.Bullets),
+                () => style.List == ParagraphList.Bullets, "Add bullets. Shift+Enter adds an item.");
             Divider(second);
             Swatch(second, false);
             Swatch(second, true);
-            Toggle(second, "Highlight each line", "H", delegate {
+            var highlight = Toggle(second, "Highlight each line", "H", delegate {
                 style.Highlight = !style.Highlight;
                 if (style.Highlight && style.Background.A == 0) style.Background = Theme.ColorOf(InkColors.Yellow);
-            }, () => style.Highlight).TextDecorations = TextDecorations.Underline;
+            }, () => style.Highlight, "Switch between line highlights and a full background");
+            highlight.TextAlignment = TextAlignment.Center;
+            highlight.Width = 18;
+            highlight.Background = Theme.Brush("#38FFE174");
         }
         private void ToggleList(ParagraphList value)
         {
@@ -125,7 +125,8 @@ namespace Wordsmith
                 var before = fill ? style.Background : color;
                 var initial = before;
                 if (initial.A == 0) initial.A = 255;
-                var picker = new InkColorPicker(studio.Rail, initial, anchor, fill ? "Text background" : "Text color");
+                var picker = new InkColorPicker(studio.Rail, initial, anchor, fill ? "Text background" : "Text color",
+                    fill ? "No background" : null);
                 Action<Color> previewColor = value => {
                     if (fill) style.Background = value;
                     else color = value;
@@ -133,32 +134,134 @@ namespace Wordsmith
                 };
                 picker.ColorPicked += previewColor;
                 previewColor(initial);
-                previewColor(studio.ShowTextPicker(picker) ? picker.SelectedColor : before);
+                if (!studio.ShowTextPicker(picker)) previewColor(before);
+                else if (picker.ClearRequested) {
+                    style.Highlight = false;
+                    previewColor(default(Color));
+                } else previewColor(picker.SelectedColor);
             });
             button.BorderThickness = new Thickness(0, 0, 0, 4);
             refresh.Add(() => button.BorderBrush = new SolidColorBrush(fill ? style.Background : color));
         }
-        private void ShowMenu(Button button, StackPanel choices)
+        private static FrameworkElement DirectionIcon(ParagraphDirection direction)
         {
-            var frame = Theme.Box(ThemeColors.Panel, 7, 4);
-            frame.BorderBrush = ThemeColors.Edge;
-            frame.BorderThickness = ControlLayout.Border;
-            frame.Child = new ScrollViewer { Content = choices, Resources = Theme.ScrollResources(),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(workArea.Height / 2, 360) };
-            popup.PlacementTarget = button;
-            popup.Child = frame;
-            popup.IsOpen = true;
+            var panel = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var pilcrow = Theme.Label("¶", 19, ThemeColors.Ink, true);
+            var symbol = Theme.Label(direction == ParagraphDirection.Auto ? "A" :
+                direction == ParagraphDirection.Ltr ? "→" : "←",
+                direction == ParagraphDirection.Auto ? 12 : 17, ThemeColors.Ink, true);
+            symbol.Margin = new Thickness(2, 0, 2, 0);
+            if (direction != ParagraphDirection.Rtl) panel.Children.Add(symbol);
+            panel.Children.Add(pilcrow);
+            if (direction == ParagraphDirection.Rtl) panel.Children.Add(symbol);
+            return panel;
         }
-        private StackPanel FontMenu()
+
+        private FrameworkElement DirectionMenu()
         {
             var menu = new StackPanel();
+            foreach (var value in new[] { ParagraphDirection.Auto, ParagraphDirection.Ltr, ParagraphDirection.Rtl }) {
+                string title = value == ParagraphDirection.Auto ? "Auto" :
+                    value == ParagraphDirection.Rtl ? "Right to Left" : "Left to Right";
+                var button = ActionButton(menu, title, title, 164, () => style.Direction = value,
+                    value == ParagraphDirection.Auto ? "Follow the first letter in the text" : "Set direction to " + title);
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                var icon = DirectionIcon(value);
+                icon.Width = 46;
+                row.Children.Add(icon);
+                row.Children.Add(Theme.Label(title, AppFonts.MenuLabel, ThemeColors.Ink));
+                button.Content = row;
+                if (value == style.Direction) button.Background = ThemeColors.Active;
+            }
+            return ScrollMenu(menu);
+        }
+
+        // Keep the popup open through mouse-down on its own button so Click can toggle it.
+        private void OutsideMenu(object sender, MouseButtonEventArgs e)
+        {
+            if (!popup.IsOpen) return;
+            var source = e.OriginalSource as DependencyObject;
+            if (source != popup.PlacementTarget && (source == null || !popup.PlacementTarget.IsAncestorOf(source)))
+                DismissMenu();
+        }
+        private void HideMenu(object sender, EventArgs e) { popup.IsOpen = false; }
+
+        private Button MenuButton(Panel row, string title, string text, double width, string hint, Func<FrameworkElement> build)
+        {
+            var button = ActionButton(row, title, text, width, null, hint);
+            button.Click += delegate {
+                bool same = popup.PlacementTarget == button;
+                if (DismissMenu() && same) return;
+                var frame = Theme.Box(ThemeColors.Panel, 7, 4);
+                frame.BorderBrush = ThemeColors.Edge;
+                frame.BorderThickness = ControlLayout.Border;
+                frame.Child = build();
+                popup.PlacementTarget = button;
+                popup.Child = frame;
+                popup.IsOpen = true;
+            };
+            return button;
+        }
+        private ScrollViewer ScrollMenu(FrameworkElement content)
+        {
+            return new ScrollViewer { Content = content, Resources = Theme.ScrollResources(),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(workArea.Height / 2, 360) };
+        }
+        private FrameworkElement FontMenu()
+        {
+            var panel = new DockPanel { Width = 264 };
+            var search = new TextBox { Name = "FontSearch", Background = ThemeColors.Surface, Foreground = ThemeColors.Ink,
+                BorderBrush = ThemeColors.Edge, CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
+                FontFamily = AppFonts.Family, FontSize = AppFonts.MenuLabel, Padding = new Thickness(6, 4, 6, 4) };
+            System.Windows.Automation.AutomationProperties.SetName(search, "Search fonts");
+            Hint(search, "Search by font name. Enter applies the first match.");
+            var field = new Grid { Margin = new Thickness(2, 2, 2, 5) };
+            var prompt = Theme.Label("Search fonts", AppFonts.MenuLabel, ThemeColors.Muted);
+            prompt.IsHitTestVisible = false;
+            prompt.Margin = new Thickness(10, 0, 0, 0);
+            field.Children.Add(search);
+            field.Children.Add(prompt);
+            DockPanel.SetDock(field, Dock.Top);
+            panel.Children.Add(field);
+            var menu = new StackPanel();
+            var scroll = ScrollMenu(menu);
+            panel.Children.Add(scroll);
+            var empty = Theme.Label("No matching fonts", AppFonts.MenuLabel, ThemeColors.Muted);
+            empty.Margin = new Thickness(10);
+            empty.Visibility = Visibility.Collapsed;
+            menu.Children.Add(empty);
             foreach (var name in AnnotationStyle.FontsAvailable) {
                 var button = ActionButton(menu, name, name, 236, () => style.Font = name);
+                button.Tag = name;
                 if (name == style.Family.Source) button.Background = ThemeColors.Active;
             }
-            return menu;
+            search.TextChanged += delegate {
+                prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                var query = search.Text.Trim();
+                bool found = false;
+                foreach (var button in menu.Children.OfType<Button>()) {
+                    bool match = ((string)button.Tag).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    button.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                    found |= match;
+                }
+                empty.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
+                scroll.ScrollToTop();
+            };
+            search.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Escape) { DismissMenu(); e.Handled = true; }
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                var first = menu.Children.OfType<Button>().FirstOrDefault(button => button.Visibility == Visibility.Visible);
+                if (first == null) return;
+                style.Font = (string)first.Tag;
+                DismissMenu();
+                Apply();
+            };
+            search.Loaded += delegate { search.Focus(); };
+            return panel;
         }
-        private StackPanel StyleMenu()
+        private FrameworkElement StyleMenu()
         {
             var menu = new StackPanel();
             var plain = new TextPreset { Foreground = Theme.ColorOf(studio.Prefs.Color) };
@@ -193,7 +296,7 @@ namespace Wordsmith
                     presets.Add(CurrentPreset());
                     SaveStyles(presets);
                 });
-            return menu;
+            return ScrollMenu(menu);
         }
         private TextPreset CurrentPreset() { return new TextPreset { Foreground = color, Style = style }; }
         private void SaveStyles(List<TextPreset> presets)
