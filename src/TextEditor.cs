@@ -49,7 +49,7 @@ namespace Wordsmith
             grip.Width = 7;
             grip.Height = 24;
             grip.Cursor = Cursors.SizeWE;
-            Hint(grip, "Drag to wrap text. Double-click for automatic width.");
+            Hint(grip, "Drag to wrap text. Double-click for automatic width");
             grip.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
                 e.Handled = true;
                 if (e.ClickCount == 2) { wrap = 0; UpdateLayout(); }
@@ -76,6 +76,7 @@ namespace Wordsmith
                 if (Keyboard.Modifiers != ModifierKeys.Control) return;
                 if (e.Key == Key.B) style.Bold = !style.Bold;
                 else if (e.Key == Key.I) style.Italic = !style.Italic;
+                else if (e.Key == Key.S) style.Strike = !style.Strike;
                 else if (e.Key == Key.U) style.Underline = !style.Underline;
                 else return;
                 e.Handled = true;

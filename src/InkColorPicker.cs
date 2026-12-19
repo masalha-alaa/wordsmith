@@ -16,7 +16,7 @@ namespace Wordsmith
         private readonly InkPalette swatches;
         private readonly Border hueMarker, fieldMarker, alphaMarker;
         private double hue, saturation, brightness;
-        private byte alpha;
+        private byte alpha, previousAlpha;
         private bool updating;
         internal bool ClearRequested { get; private set; }
         internal Color SelectedColor { get; private set; }
@@ -40,10 +40,16 @@ namespace Wordsmith
             Content = root;
             ((TextBlock)root.FindName("PickerTitle")).Text = Title;
             if (selectionBounds.HasValue) {
-                swatches = new InkPalette(initial) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
+                swatches = new InkPalette(initial, clearLabel) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
                 swatches.ColorChosen += value => {
+                    if (value == null) {
+                        if (!ClearRequested) previousAlpha = alpha;
+                        alpha = 0;
+                        Refresh(Color.FromArgb(0, SelectedColor.R, SelectedColor.G, SelectedColor.B), null, true);
+                        return;
+                    }
                     var color = Theme.ColorOf(value);
-                    color.A = alpha;
+                    color.A = ClearRequested ? previousAlpha : alpha;
                     SetColor(color, null);
                 };
                 ((ContentPresenter)root.FindName("Swatches")).Content = swatches;
@@ -56,14 +62,6 @@ namespace Wordsmith
             hex = (TextBox)root.FindName("Hex"); red = (TextBox)root.FindName("Red");
             green = (TextBox)root.FindName("Green"); blue = (TextBox)root.FindName("Blue");
             var actions = (StackPanel)root.FindName("Actions");
-            if (clearLabel != null) {
-                var clear = ActionButton(clearLabel, false);
-                ((TextBlock)clear.Content).HorizontalAlignment = HorizontalAlignment.Center;
-                clear.Margin = new Thickness(0, 8, 0, 0);
-                clear.Background = ThemeColors.Panel;
-                clear.Click += delegate { ClearRequested = true; DialogResult = true; };
-                ((ContentPresenter)root.FindName("ClearAction")).Content = clear;
-            }
             var cancel = ActionButton("Cancel", false);
             cancel.Click += delegate { DialogResult = false; };
             cancel.IsCancel = true; actions.Children.Add(cancel);
@@ -154,8 +152,9 @@ namespace Wordsmith
             alpha = color.A;
             Refresh(color, source);
         }
-        private void Refresh(Color color, TextBox source)
+        private void Refresh(Color color, TextBox source, bool clear = false)
         {
+            ClearRequested = clear;
             updating = true;
             SelectedColor = color;
             if (hex != source) hex.Text = DisplayHex(color);
@@ -169,7 +168,7 @@ namespace Wordsmith
             var opaque = Color.FromRgb(color.R, color.G, color.B);
             alphaGradient.Background = new LinearGradientBrush(Color.FromArgb(0, color.R, color.G, color.B), opaque, 0);
             alphaValue.Text = Math.Round(alpha * (100.0 / byte.MaxValue)) + "%";
-            if (swatches != null) swatches.Highlight(opaque);
+            if (swatches != null) swatches.Highlight(clear ? Colors.Transparent : opaque);
             PositionMarkers();
             if (ColorPicked != null) ColorPicked(color);
         }

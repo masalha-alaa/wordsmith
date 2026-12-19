@@ -88,7 +88,6 @@
       <StackPanel Grid.Column="6"><TextBlock Text="B"/><TextBox x:Name="Blue" MaxLength="3" AutomationProperties.Name="Blue"/></StackPanel>
     </Grid>
     <TextBlock x:Name="Error" Visibility="Collapsed" Margin="0,5,0,0" TextWrapping="Wrap"/>
-    <ContentPresenter x:Name="ClearAction"/>
     <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0"/>
   </StackPanel>
 </Border>
