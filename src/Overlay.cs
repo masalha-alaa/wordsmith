@@ -29,6 +29,7 @@ namespace Wordsmith
         private Point pointer, drawingStart;
         private ShapeAttachments.Anchor? drawingAnchor, drawingStartAnchor, drawingEndAnchor;
         private TextBox editor;
+        private TextEditor formatting;
         private Mark textMark;
         private bool editingExistingText;
         internal Overlay(Studio studio)
@@ -63,7 +64,7 @@ namespace Wordsmith
             PreviewKeyDown += ModifierChanged; PreviewKeyUp += ModifierChanged;
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) {
-                    if (editor != null) FinishText(false);
+                    if (editor != null) { if (!formatting.DismissMenu()) FinishText(false); }
                     else if (preview != null) { preview = null; FinishGesture(); }
                     else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
@@ -423,22 +424,17 @@ namespace Wordsmith
             textMark = mark;
             editingExistingText = existing;
             Point origin = mark.TextOrigin;
-            var boxOrigin = origin - new Vector(EditorLayout.TextInset, EditorLayout.TextInset);
-            var transform = mark.Placement;
-            Vector offset = transform.Transform(boxOrigin) - boxOrigin;
-            transform.OffsetX = offset.X; transform.OffsetY = offset.Y;
-            editor = new TextBox { AcceptsReturn = true, FontFamily = AppFonts.Family, FontSize = Mark.FontSize(textMark.Width),
-                Text = mark.Caption ?? "", RenderTransform = new MatrixTransform(transform), Cursor = Cursors.IBeam,
-                MinWidth = EditorLayout.MinimumWidth, MinHeight = EditorLayout.MinimumHeight, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = ThemeColors.Mint,
-                Background = ThemeColors.Surface, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
-                Padding = new Thickness(EditorLayout.Padding), SelectionBrush = ThemeColors.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width-origin.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height-origin.Y) };
-            if (existing) editor.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-            Canvas.SetLeft(editor, boxOrigin.X); Canvas.SetTop(editor, boxOrigin.Y);
+            editor = new TextBox {
+                AcceptsReturn = true, Text = mark.Caption ?? "", FontSize = Mark.FontSize(mark.Width),
+                Cursor = Cursors.IBeam, CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
+                Background = Brushes.Transparent, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
+                MinHeight = EditorLayout.MinimumHeight, MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height - origin.Y),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
             editor.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; FinishText(true); }
             };
-            layer.Children.Add(editor);
+            formatting = new TextEditor(studio, layer, editor, mark);
             Activate(); editor.Focus(); Keyboard.Focus(editor);
             editor.CaretIndex = editor.Text.Length;
         }
@@ -448,11 +444,19 @@ namespace Wordsmith
             if (editor == null) return;
             string caption = editor.Text;
             bool restoreFocus = editor.IsKeyboardFocusWithin;
-            layer.Children.Remove(editor); editor = null;
+            formatting.Close();
+            editor = null;
             if (commit && editingExistingText) {
-                var edited = studio.Document.EditText(textMark, caption);
+                var edited = studio.Document.EditText(textMark, caption, formatting.Style, formatting.Color, formatting.WrapWidth);
                 if (Selecting) selection.SelectMark(edited);
-            } else if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
+            } else if (commit && !string.IsNullOrWhiteSpace(caption)) {
+                textMark.Caption = caption;
+                textMark.Style = formatting.Style;
+                textMark.Color = formatting.Color;
+                textMark.WrapWidth = formatting.WrapWidth;
+                Commit(textMark);
+            }
+            formatting = null;
             editingExistingText = false;
             if (restoreFocus && IsActive) Focus();
             textMark = null; Redraw();

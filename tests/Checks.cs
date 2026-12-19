@@ -133,6 +133,7 @@ namespace Wordsmith
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyTextLayout();
             VerifyDrawingPng(studio);
             VerifyScreenshotOutputSettings(studio);
             VerifyCopyNotice(studio);
@@ -230,6 +231,7 @@ namespace Wordsmith
             Wheel(hwnd, 120); Wheel(railHandle, 120);
             Check(studio.Prefs.Width == 9 && edit.FontSize == Mark.FontSize(9) && !studio.Wheel(120),
                 "Wheel input is available to the editor and leaves the shared size alone while a text box is open");
+            VerifyFormattingBar(studio, hwnd, edit);
             PressKey(hwnd, 0x1B, 0x00010001);
             Wheel(railHandle, -120);
             Check(studio.Tool == Tool.Text && studio.Prefs.Width == 8,
@@ -4290,6 +4292,113 @@ namespace Wordsmith
                 samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
                 "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
         }
+        private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
+        {
+            var overlay = studio.Overlay;
+            edit.Text = "First line of text\r\nSecond";
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Highlight"));
+            Click(FindButton(overlay, "Bold (Ctrl+B)"));
+            Click(FindButton(overlay, "Numbered list"));
+            Check(edit.FontWeight == FontWeights.Bold && edit.Padding.Left > 10 && edit.Text.StartsWith("First"),
+                "List formatting preserves the editable text and reserves space for markers");
+            var layer = (Canvas)overlay.Content;
+            var bar = layer.Children.OfType<Border>().Single(b => FindButton(b, "Text styles") != null);
+            Save(RenderPopup(bar), "text-toolbar-check.png");
+            int right = (int)Math.Round(Canvas.GetLeft(edit) + edit.ActualWidth);
+            int middle = (int)Math.Round(Canvas.GetTop(edit) + edit.ActualHeight / 2);
+            DragOnOverlay(hwnd, right, middle, 205, middle);
+            Check(edit.TextWrapping == TextWrapping.Wrap && edit.LineCount > 2 && edit.FontSize == Mark.FontSize(9),
+                "Dragging the editing grip wraps lines without changing pen size");
+            edit.Text = "UninterruptedLongWord";
+            Pump();
+            var wrapped = new TextLayout(edit.Text, new AnnotationStyle { List = ParagraphList.Numbers, Bold = true },
+                edit.FontSize, edit.ActualWidth - 2 * EditorLayout.TextInset, new Point());
+            Check(edit.LineCount > 1 && Math.Abs(edit.ActualHeight - 2 * EditorLayout.TextInset - wrapped.Frame.Height) < 2,
+                "Long words wrap to the same height in the editor and on the canvas without ellipsis");
+            edit.Text = "مرحبا بالعالم\r\nالخط الثاني";
+            Click(FindButton(overlay, "Align right"));
+            Check(edit.FlowDirection == FlowDirection.RightToLeft, "The inline editor detects Arabic while typing");
+            Click(FindButton(overlay, "Font family"));
+            Click(PopupButton("Consolas"));
+            Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Save current formatting"));
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
+            using (var stream = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = ((Preferences)serializer.Deserialize(stream)).TextPresets.Single();
+                Check(saved.Style.Bold && saved.Style.List == ParagraphList.Numbers &&
+                    saved.Style.Highlight && saved.Style.Background == Theme.ColorOf(InkColors.Yellow),
+                    "Saved custom text styles preserve formatting and colors in preferences");
+            }
+            Click(FindButton(overlay, "Italic (Ctrl+I)"));
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Replace with current formatting"));
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Plain"));
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Custom 1"));
+            Check(edit.FontStyle == FontStyles.Italic && edit.FontWeight == FontWeights.Bold, "Custom styles are editable and reusable");
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Remove custom style"));
+            Check(studio.Prefs.TextPresets.Length == 0, "Custom styles can be removed");
+            var grip = layer.Children.OfType<Border>().Single(b => b.Cursor == Cursors.SizeWE);
+            int x = (int)Math.Round(Canvas.GetLeft(grip) + grip.Width / 2);
+            int y = (int)Math.Round(Canvas.GetTop(grip) + grip.Height / 2);
+            DragOnOverlay(hwnd, x, y, x, y);
+            Mouse(hwnd, 0x0203, 1, x, y);
+            Mouse(hwnd, 0x0202, 0, x, y);
+            Check(edit.TextWrapping == TextWrapping.NoWrap, "Double-clicking the grip restores automatic width");
+        }
+
+        private static void VerifyTextLayout()
+        {
+            // Version 1 had neither a text attachment ID nor a style record.
+            using (var data = new MemoryStream()) {
+                var writer = new BinaryWriter(data);
+                writer.Write((byte)Tool.Text); writer.Write(4.0); writer.Write(0x000000ff); writer.Write(false);
+                writer.Write(1); writer.Write(10.0); writer.Write(20.0);
+                foreach (var value in new double[] { 1, 0, 0, 1, 0, 0 }) writer.Write(value);
+                writer.Write(""); writer.Write(0); writer.Write("Old note");
+                data.Position = 0;
+                var old = Mark.ReadDrawing(new BinaryReader(data), null, id => null, 1);
+                Check(old.Caption == "Old note" && old.Style.Direction == ParagraphDirection.Ltr &&
+                    old.AttachmentAnchors.Length == 8 && old.WrapWidth == 0, "Legacy PNG text loads with its original defaults");
+            }
+            var style = new AnnotationStyle { Background = Colors.Yellow, Highlight = true };
+            var layout = new TextLayout("Long line\nHi", style, 24, 200, new Point());
+            Check(layout.Background.FillContains(new Point(3, 40)) && !layout.Background.FillContains(new Point(90, 40)),
+                "Highlight follows each line instead of filling the frame");
+            style.Highlight = false;
+            var box = new TextLayout("Long line\nHi", style, 24, 200, new Point());
+            Check(box.Background.FillContains(new Point(190, 40)), "Box background covers the full wrap width");
+            Check(style.Flow("123 العربية") == FlowDirection.RightToLeft && style.Flow("Word") == FlowDirection.LeftToRight,
+                "Automatic direction follows the first letter");
+            style.Alignment = TextAlignment.Right;
+            style.List = ParagraphList.Numbers;
+            var rtl = new TextLayout("أهلا\nنص", style, 24, 200, new Point());
+            Check(rtl.Markers.Children.Count == 2 && rtl.Markers.Bounds.Left > 166 && rtl.Letters.Bounds.Left > 60,
+                "Right-aligned Arabic numbers sit in a separate right gutter");
+            var doc = new InkDocument();
+            var note = new Mark { Tool = Tool.Text, Width = 4, Caption = "Hello", Color = Colors.Gold };
+            note.Move(new Point(80, 80));
+            var rotation = Matrix.Identity; rotation.RotateAt(30, 80, 80);
+            note = note.Transformed(rotation);
+            doc.Add(note);
+            var side = note.Placement.Transform(note.AttachmentAnchors[2]);
+            var target = ShapeAttachments.FindAnchor(doc.Marks, side, 0);
+            Check(note.AttachmentAnchors.Length == 8 && target.HasValue && target.Value.Mark == note,
+                "Unfilled text boxes expose the eight rectangle anchors");
+            var line = Draw(Tool.Arrow, side, new Point(350, 50), 3);
+            doc.Add(line, target);
+            var edited = doc.EditText(note, note.Caption, style, Colors.Red, 170);
+            Check(edited != note && edited.TextFrame.Width == 170 &&
+                doc.Marks[1].Endpoint(0) == edited.Placement.Transform(edited.AttachmentAnchors[2]) &&
+                doc.Marks[1].Endpoint(1) == line.Endpoint(1), "Style-only edits move the attached end with the rotated side");
+            doc.Undo(0);
+            Check(doc.Marks[0] == note && doc.Marks[1] == line, "Undo restores text and attached endpoints together");
+        }
+
         private static void VerifyDrawingPng(Studio studio)
         {
             var doc = new InkDocument();
@@ -4300,6 +4409,10 @@ namespace Wordsmith
             doc.Add(arrow, new ShapeAttachments.Anchor(box, arrow.Endpoint(0)));
             doc.GroupSelected(new System.Collections.Generic.HashSet<Mark> { box, arrow });
             var text = new Mark { Tool = Tool.Text, Caption = "First\n\u0646\u0635", Width = 5, Color = Colors.Gold };
+            text.Style = new AnnotationStyle { Font = "Consolas", Bold = true, Italic = true, Strike = true,
+                Underline = true, Background = Color.FromArgb(124, 30, 60, 90), Highlight = true,
+                Alignment = TextAlignment.Center, List = ParagraphList.Bullets, Direction = ParagraphDirection.Ltr };
+            text.WrapWidth = 160;
             text.Move(new Point(190, 25));
             var placement = Matrix.Identity;
             placement.RotateAt(15, 190, 25);
@@ -4337,6 +4450,8 @@ namespace Wordsmith
                 marks[0].GroupId != null && marks[0].GroupId == marks[1].GroupId &&
                 marks[1].StartAttachment.Target == marks[0].AttachmentId && marks[0].AttachmentId != box.AttachmentId,
                 "Import preserves layers, fills, groups and live connectors without expired ink");
+            Check(marks[2].Style.Equals(text.Style) && marks[2].WrapWidth == text.WrapWidth,
+                "Editable PNG preserves formatting, list style, highlight opacity and wrap width");
             Check(marks[2].Caption == text.Caption && marks[2].Placement == placement &&
                 marks[3].Points.SequenceEqual(pen.Points) && !marks[3].Intersects(new EllipseGeometry(new Point(55, 120), 1, 1)) &&
                 marks[3].Intersects(new EllipseGeometry(new Point(30, 120), 1, 1)),

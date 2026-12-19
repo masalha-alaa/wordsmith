@@ -12,7 +12,6 @@ namespace Wordsmith
         internal static readonly FontFamily Family = new FontFamily(FamilyName);
         internal static readonly FontWeight Regular = FontWeights.Normal;
         internal static readonly FontWeight Emphasis = FontWeights.SemiBold;
-        internal static readonly Typeface AnnotationFace = new Typeface(Family, FontStyles.Normal, Regular, FontStretches.Normal);
         internal const ClearTypeHint Smoothing = ClearTypeHint.Enabled;
         internal const TextFormattingMode MenuLabelFormatting = TextFormattingMode.Display;
 

@@ -395,6 +395,13 @@ namespace Wordsmith
             details.Closed += delegate { details = null; SavePreferences(); };
             details.Show();
         }
+        internal bool ShowTextPicker(InkColorPicker picker)
+        {
+            modalDialogOpen = true;
+            RegisterKeys();
+            try { return picker.ShowDialog() == true; }
+            finally { modalDialogOpen = false; RegisterKeys(); }
+        }
         internal void SavePreferences()
         {
             try { Prefs.Save(); }
