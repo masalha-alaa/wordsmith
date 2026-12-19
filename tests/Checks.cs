@@ -42,6 +42,7 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hwnd);
         [StructLayout(LayoutKind.Sequential)] private struct WindowRect { internal int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WindowRect rect);
         [DllImport("user32.dll")] private static extern bool GetKeyboardState([Out] byte[] state);
@@ -486,7 +487,7 @@ namespace Wordsmith
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
-                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management",
+                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness", "Number-step restart", "Custom-shape management",
                 "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
             string drawingTip = ((TextBlock)tips[tips.Length - 3].Children[1]).Text;
@@ -1665,15 +1666,19 @@ namespace Wordsmith
             Click(FindButton(studio.Rail, CommandIds.Rectangle));
             toggle = (CheckBox)LogicalTreeHelper.FindLogicalNode(PopupButton(CommandIds.Triangle).Parent, "FillShapes");
             Check(toggle.IsEnabled && toggle.IsChecked == true, "Fill stays on when switching from Line to Rectangle");
-            var center = new Point(185, 120);
+            // The virtual desktop's top-left corner can be outside every monitor.
+            var area = Forms.Screen.PrimaryScreen.WorkingArea;
+            var desktop = Forms.SystemInformation.VirtualScreen;
+            int x = area.Left - desktop.Left + 150, y = area.Top - desktop.Top + 90;
+            var center = new Point(x + 35, y + 30);
             var probe = new EllipseGeometry(center, 1, 1);
-            Mouse(hwnd, 0x0201, 1, 150, 90); Mouse(hwnd, 0x0200, 1, 220, 150);
+            Mouse(hwnd, 0x0201, 1, x, y); Mouse(hwnd, 0x0200, 1, x + 70, y + 60);
             var surface = (FrameworkElement)((Canvas)studio.Overlay.Content).Children[0];
             var preview = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
                 .Single(drawing => drawing.Brush is SolidColorBrush && ((SolidColorBrush)drawing.Brush).Color == Colors.Red);
             Check(preview.Brush.Opacity == 1 && preview.Geometry.FillContains(center),
                 "Fill previews the current ink color at full opacity by default");
-            Mouse(hwnd, 0x0202, 0, 220, 150);
+            Mouse(hwnd, 0x0202, 0, x + 70, y + 60);
             var filled = studio.Document.Marks.Single();
             Check(filled.FillColor == Colors.Red && filled.Intersects(probe), "Filled ink includes the shape interior");
             studio.Document.Erase(center, center, 4, true); studio.Document.EndErase();
@@ -1688,7 +1693,7 @@ namespace Wordsmith
             prefs.Save();
             Check(!File.ReadAllText(prefs.StoragePath).Contains("<FillShapes>"), "Preferences omit the session-only Fill option");
             toggle.IsChecked = false;
-            DragOnOverlay(hwnd, 150, 90, 220, 150);
+            DragOnOverlay(hwnd, x, y, x + 70, y + 60);
             var outline = studio.Document.Marks.Single();
             Check(!outline.FillColor.HasValue && !outline.Intersects(probe), "Turning off Fill places an outline");
             studio.Run(CommandIds.Select);
@@ -1723,9 +1728,8 @@ namespace Wordsmith
             var recolored = studio.Document.Marks.Single();
             Check(recolored.Color == Colors.Red && recolored.FillColor == Theme.ColorOf("#8029BF69") &&
                 prefs.Color == "#FF0000", "Right-click Fill changes the interior and preserves the border and current ink color");
-            var screen = Forms.SystemInformation.VirtualScreen;
-            var capture = studio.Compose(null, new Drawing.Rectangle(screen.Left, screen.Top, 250, 160), false);
-            Check(Pixel(capture, (int)center.X, (int)center.Y)[3] == 128, "The fill alpha reaches the canvas and screenshot");
+            var capture = studio.Compose(null, new Drawing.Rectangle(desktop.Left + x, desktop.Top + y, 70, 60), false);
+            Check(Pixel(capture, 35, 30)[3] == 128, "The fill alpha reaches the canvas and screenshot");
             studio.SetColor("#FF0000");
             Check(studio.Document.Marks.Single().FillColor == Colors.Red, "Choosing the existing border color still recolors a different fill");
             studio.Run(CommandIds.Undo);
@@ -1932,7 +1936,12 @@ namespace Wordsmith
             Vector start = position(.21), end = position(.79);
             Check(slider.TickFrequency == 5 && slider.SmallChange == 5 && slider.IsSnapToTickEnabled,
                 "The Smoothness slider moves in five-point steps");
+            // Let the layered popup paint its new controls, then route synthetic input to its
+            // window on the private desktop. The slider must still capture the mouse on click.
+            WaitForUi(TimeSpan.Zero);
+            SetCapture(source.Handle);
             Mouse(source.Handle, 0x0200, 0, (int)start.X, (int)start.Y);
+            Check(slider.IsMouseOver && !slider.IsMouseCaptured, "The pointer reaches Smoothness before the drag starts");
             Mouse(source.Handle, 0x0201, 1, (int)start.X, (int)start.Y);
             Check(slider.Value == 20 && slider.IsMouseCaptured, "Clicking the Smoothness track jumps to the nearest step and starts a drag");
             Check(rail.Background == ThemeColors.Edge, "Clicking or focusing the slider keeps its neutral track");
