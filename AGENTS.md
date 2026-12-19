@@ -1,4 +1,4 @@
-- When starting a new task, work on a new branch from `develop` (unless `devcelop` is behind `master`, in which case pause and notify), and commit your changes at the end of the task with a meaningful commit message.
+- When starting a new task, work on a new branch from `develop` (unless `devcelop` is behind `master`, in which case pause and notify), and commit and push your changes at the end of the task with a meaningful commit message or a bullet points list if completed more than one item.
 
 - Add appropriate prefixes to branches such as `fix/` `feature/` etc. 
 
