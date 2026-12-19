@@ -21,9 +21,9 @@ namespace Wordsmith
         internal Color SelectedColor { get; private set; }
         internal event Action<Color> ColorPicked;
 
-        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null)
+        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null, string title = null)
         {
-            Owner = rail; Title = selectionBounds.HasValue ? "Fill color" : "Custom color";
+            Owner = rail; Title = title ?? (selectionBounds.HasValue ? "Fill color" : "Custom color");
             WindowStartupLocation = WindowStartupLocation.Manual;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true; Background = Brushes.Transparent;
