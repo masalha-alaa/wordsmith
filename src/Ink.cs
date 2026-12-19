@@ -408,13 +408,16 @@ namespace Wordsmith
             if (copy.FillColor.HasValue) copy.FillColor = color;
             return copy;
         }
-        internal Mark WithFillColor(Color color)
+        internal Mark WithFillColor(Color? color)
         {
             if (FillColor == color || !CanFill) return this;
             var copy = (Mark)MemberwiseClone();
             copy.FillColor = color;
-            if (!FillColor.HasValue) {
-                if (Tool == Tool.Custom) copy.customFill = ShapeTemplate.FillRegion(true);
+            if (!FillColor.HasValue || !color.HasValue) {
+                if (Tool == Tool.Custom) {
+                    copy.customFill = color.HasValue ? ShapeTemplate.FillRegion(true) : null;
+                    copy.placedFill = null;
+                }
                 copy.inkArea = null;
                 copy.visibleBounds = null;
             }
@@ -659,7 +662,7 @@ namespace Wordsmith
         {
             return ReplaceSelected(selected, mark => mark.WithColor(color));
         }
-        internal HashSet<Mark> FillSelected(HashSet<Mark> selected, Color color)
+        internal HashSet<Mark> FillSelected(HashSet<Mark> selected, Color? color)
         {
             return ReplaceSelected(selected, mark => mark.WithFillColor(color));
         }

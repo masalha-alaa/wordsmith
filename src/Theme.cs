@@ -43,6 +43,11 @@ namespace Wordsmith
                 return frame;
             }
         }
+        internal static ToolTip HoverTip(string text)
+        {
+            return new ToolTip { Content = text, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
+                Foreground = ThemeColors.Ink, FontFamily = AppFonts.Family, FontSize = AppFonts.TooltipDetail };
+        }
         public static TextBlock Label(string value, double size, Brush color, bool bold = false)
         {
             var label = new TextBlock { Text = value, FontFamily = AppFonts.Family, FontSize = size, Foreground = color,
