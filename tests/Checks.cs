@@ -1815,6 +1815,12 @@ namespace Wordsmith
             var last = new EllipseGeometry(new Point(300, 70), 1, 1);
             Check(mark.FillColor == studio.InkColor && mark.Intersects(first) && !mark.Intersects(last),
                 "Stamping a custom shape uses the saved fill regions at the same scale as its outline");
+            var layers = new InkDocument();
+            var line = Draw(Tool.Line, first.Center, last.Center, 2);
+            layers.Add(line); layers.Add(mark);
+            var selection = new InkSelection(layers);
+            Check(selection.HitAt(first.Center) == mark && selection.HitAt(last.Center) == line,
+                "Only the filled parts of a custom shape block selection of the line behind it");
             studio.FillShapes = true;
             DragOnOverlay(hwnd, 20, 180, 340, 300);
             Check(studio.Document.Marks.Last().Intersects(new EllipseGeometry(new Point(300, 220), 1, 1)),
@@ -2351,13 +2357,14 @@ namespace Wordsmith
             VerifySelectAllShortcut(studio, hwnd);
             VerifySelectionMenuDpi(studio, hwnd);
             VerifySelectionTolerance(studio, hwnd);
+            VerifyTransparentSelection();
             var rect = Draw(Tool.Rectangle, new Point(20,20), new Point(50,60), 2);
             var ellipse = Draw(Tool.Ellipse, new Point(30,30), new Point(70,65), 2);
             var crossing = Draw(Tool.Line, new Point(75,45), new Point(110,45), 2);
             doc.Add(rect); doc.Add(ellipse); doc.Add(crossing);
             DragOnOverlay(hwnd, 40,45, 50,55);
             Check(doc.Marks[0] == rect && doc.Marks[1].Points[0] == new Point(40,40) && doc.Marks[2] == crossing,
-                "Clicking inside overlapping shapes moves the frontmost shape");
+                "Overlapping empty interiors still select the frontmost shape when there is no ink behind them");
             studio.Run("Undo");
             DragOnOverlay(hwnd, 85,80, 10,10);
             DragOnOverlay(hwnd, 67,23, 79,43);
@@ -2747,6 +2754,36 @@ namespace Wordsmith
                 studio.Run("Clear");
             }
         }
+        private static void VerifyTransparentSelection()
+        {
+            var doc = new InkDocument();
+            var selection = new InkSelection(doc);
+            var center = new Point(100, 100);
+            var circle = Draw(Tool.Ellipse, new Point(75, 75), new Point(125, 125), 4).WithFillColor(Colors.Blue);
+            var box = Draw(Tool.Rectangle, new Point(20, 20), new Point(180, 180), 4);
+            doc.Add(circle); doc.Add(box);
+            Check(selection.HitAt(center) == circle && selection.HitAt(new Point(40, 40)) == box,
+                "An unfilled rectangle lets clicks reach the circle but stays selectable in empty space");
+
+            var outer = Draw(Tool.Rectangle, new Point(10, 10), new Point(190, 190), 4).WithFillColor(Colors.Transparent);
+            doc.Add(outer);
+            Check(selection.HitAt(center) == circle && selection.HitAt(new Point(40, 40)) == outer,
+                "Clicks pass through multiple empty and zero-alpha fills to the first ink");
+            Check(selection.HitAt(new Point(10, 100)) == outer && selection.HitAt(new Point(20, 100)) == box,
+                "Each outline remains selectable through transparent interiors");
+            selection.SelectMark(outer);
+            selection.Fill(selection.FillTargets(), Color.FromArgb(1, 0, 0, 255));
+            Check(selection.HitAt(center) == doc.Marks.Last(), "Even the smallest nonzero fill alpha blocks clicks");
+            selection.Fill(selection.FillTargets(), Colors.Transparent);
+            selection.Begin(center);
+            selection.Complete(new Point(110, 100), false, false, 0);
+            Check(doc.Marks.Last().Points[0] == new Point(20, 10) && doc.Marks[0] == circle,
+                "Dragging over the circle moves the selected transparent rectangle");
+            selection.Begin(center);
+            selection.Complete(center, false, false, 0);
+            Check(selection.LayerLabel == "Layer 1 of 3" && doc.Marks[0] == circle,
+                "A click switches to the circle without reordering the layers");
+        }
         private static void VerifySelectionTolerance(Studio studio, IntPtr hwnd)
         {
             foreach (var kind in new[] { Tool.Line, Tool.Arrow, Tool.Custom }) {
@@ -2824,7 +2861,8 @@ namespace Wordsmith
             Check((rotated[0].Points[0] - new Point(280, 160)).Length < .01 && (rotated[1].Points[0] - new Point(260, 240)).Length < .01 &&
                 rotated[1].Intersects(ink) && !rotated[1].Intersects(gap), "Rotating a group about its center carries the partial erasure with the ink");
             var interior = new Point(258, 175);
-            Check(rotated[0].HitTest(interior, new EllipseGeometry(interior, 2, 2)), "The interior of a rotated rectangle stays selectable");
+            Check(rotated[0].HitTest(interior, new EllipseGeometry(interior, 2, 2)) != SelectionHit.None,
+                "The interior of a rotated rectangle stays selectable");
             DragOnOverlay(hwnd, 260, 289, 260, 320);
             bounds = Rect.Union(doc.Marks[0].VisibleBounds, doc.Marks[1].VisibleBounds);
             Check(Math.Abs(bounds.Width - 44) < .01 && Math.Abs(bounds.Height - 155) < .01,

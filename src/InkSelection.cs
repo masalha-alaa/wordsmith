@@ -103,7 +103,14 @@ namespace Wordsmith
         internal Mark HitAt(Point point)
         {
             var probe = new EllipseGeometry(point, InkSettings.SelectionHitRadius, InkSettings.SelectionHitRadius);
-            return document.Marks.FindLast(mark => mark.HitTest(point, probe));
+            Mark fallback = null;
+            for (int i = document.Marks.Count - 1; i >= 0; i--) {
+                var mark = document.Marks[i];
+                var hit = mark.HitTest(point, probe);
+                if (hit == SelectionHit.Ink) return mark;
+                if (hit == SelectionHit.EmptyInterior && fallback == null) fallback = mark;
+            }
+            return fallback;
         }
         internal bool CanPaste { get { return copied.Length != 0; } }
         internal bool CanUngroup

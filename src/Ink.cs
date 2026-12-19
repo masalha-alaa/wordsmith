@@ -9,6 +9,7 @@ namespace Wordsmith
     // Custom shapes and editable PNGs store these values. Append new tools.
     internal enum Tool { Cursor, Spotlight, Pen, Marker, Text, Line, Ellipse, Rectangle, Arrow, Eraser, Custom, Select, NumberSteps, Triangle }
     public enum Board { Desktop, White, Black }
+    internal enum SelectionHit { None, EmptyInterior, Ink }
 
     internal sealed partial class Mark
     {
@@ -316,9 +317,13 @@ namespace Wordsmith
         }
         public bool Intersects(Geometry sweep)
         {
-            if (!VisibleBounds.IntersectsWith(sweep.Bounds)) return false;
+            return VisibleBounds.IntersectsWith(sweep.Bounds) && IntersectsInk(sweep, false);
+        }
+        private bool IntersectsInk(Geometry sweep, bool strokeOnly)
+        {
             sweep = ToLocal(sweep);
             if (eraseClip != null) sweep = Geometry.Combine(sweep, eraseClip, GeometryCombineMode.Intersect, null);
+            if (strokeOnly) return Outline().StrokeContainsWithDetail(Stroke(Brushes.Black), sweep) != IntersectionDetail.Empty;
             return InkArea().FillContainsWithDetail(sweep) != IntersectionDetail.Empty;
         }
         public Rect VisibleBounds
@@ -347,17 +352,20 @@ namespace Wordsmith
             inverse.Invert();
             return Map(geometry, inverse);
         }
-        public bool HitTest(Point point, Geometry probe)
+        internal SelectionHit HitTest(Point point, Geometry probe)
         {
-            if (!VisibleBounds.IntersectsWith(probe.Bounds)) return false;
+            if (!VisibleBounds.IntersectsWith(probe.Bounds)) return SelectionHit.None;
+            // InkArea includes even a transparent fill so that erasures survive later recoloring.
+            bool transparentFill = FillColor.HasValue && FillColor.Value.A == 0;
+            if (IntersectsInk(probe, transparentFill)) return SelectionHit.Ink;
             if (CanFill) {
                 var local = placement.Inverse.Transform(point);
                 if (eraseClip == null || eraseClip.FillContains(local)) {
                     var region = Tool == Tool.Custom ? PlaceFill(ShapeTemplate.FillRegion(true)) : Outline();
-                    if (region.FillContains(local)) return true;
+                    if (region.FillContains(local)) return SelectionHit.EmptyInterior;
                 }
             }
-            return Intersects(probe);
+            return SelectionHit.None;
         }
         public Mark Transformed(Matrix change)
         {
