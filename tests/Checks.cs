@@ -1721,7 +1721,14 @@ namespace Wordsmith
                     Click(green);
                     Check(hex.Text == "#29BF69FF", "A fill swatch updates the picker color and shows opaque alpha");
                     CheckPickerControls(root);
+                    var clear = FindButton(picker, "No fill");
+                    var palette = (UniformGrid)green.Parent;
+                    Check(palette.Children.Count == 16 && palette.Children[0] == clear && palette.Children[1] == green &&
+                        FindButton(picker, "#39F334") == null, "The clear swatch replaces the second green and keeps the first green beside it");
                     hex.Text = "#29BF6980";
+                    Click(clear);
+                    Check(picker.ClearRequested && picker.IsVisible && picker.SelectedColor.A == 0,
+                        "The clear swatch previews removal while the fill picker stays open");
                     Click(FindButton(picker, "#0CBBE4"));
                     Click(green);
                     Check(hex.Text == "#29BF6980" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
@@ -1742,7 +1749,7 @@ namespace Wordsmith
                 var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
                 var clear = FindButton(picker, "No fill");
                 if (clear == null) picker.Close();
-                else Click(clear);
+                else { Click(clear); Click(FindButton(picker, "Apply")); }
             }), DispatcherPriority.ApplicationIdle);
             Choose(menu, fillAction);
             var removed = studio.Document.Marks.Single();
@@ -4320,7 +4327,14 @@ namespace Wordsmith
                 var button = FindButton(overlay, name);
                 string choice = name == "Text styles" ? "Plain" : name == "Font family" ? "Consolas" : "Right to Left";
                 Click(button);
-                Check(button.ToolTip is ToolTip && PopupButton(choice) != null, name + " has a hint and opens on click");
+                var tip = button.ToolTip as ToolTip;
+                Check(tip != null && ToolTipService.GetBetweenShowDelay(button) == 0 &&
+                    ToolTipService.GetInitialShowDelay(button) == Timing.TooltipDelayMilliseconds &&
+                    PopupButton(choice) != null, name + " has an independent hover delay and opens on click");
+                if (name == "Font family") Check((string)tip.Content == "Font", "Font uses the short tooltip");
+                if (name == "Text direction") Check((string)tip.Content == "Text direction" && FindText(button, " ▾"),
+                    "The direction control includes a dropdown arrow and a short tooltip");
+                if (name == "Text styles") Check(PopupButton(choice).ToolTip == null, "Built-in styles have no tooltip");
                 button.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Left)
                     { RoutedEvent = WpfMouse.PreviewMouseDownEvent });
                 Click(button);
@@ -4336,6 +4350,10 @@ namespace Wordsmith
             edit.Text = "First line of text\r\nSecond";
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Highlight"));
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
+            Check(edit.TextDecorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S strikes through the current annotation");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
+            Check(!edit.TextDecorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S toggles strikethrough off");
             Click(FindButton(overlay, "Bold (Ctrl+B)"));
             Click(FindButton(overlay, "Numbered list"));
             Check(edit.FontWeight == FontWeights.Bold && edit.Padding.Left > 10 && edit.Text.StartsWith("First"),
@@ -4384,14 +4402,22 @@ namespace Wordsmith
             Click(PopupButton("Custom 1"));
             Check(edit.FontStyle == FontStyles.Italic && edit.FontWeight == FontWeights.Bold, "Custom styles are editable and reusable");
             Click(FindButton(overlay, "Text styles"));
+            Check(PopupButton("Custom 1").ToolTip == null, "Saved style names have no tooltip");
             Click(PopupButton("Remove custom style"));
-            Check(studio.Prefs.TextPresets.Length == 0, "Custom styles can be removed");
+            Check(studio.Prefs.TextPresets.Length == 0 && PopupButton("Custom 1") == null &&
+                PopupButton("Save current formatting") != null, "Deleting a custom style refreshes the open styles menu");
+            Click(FindButton(overlay, "Text styles"));
             bool cleared = false;
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                 var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
                 var clear = FindButton(picker, "No background");
                 if (clear == null) picker.Close();
-                else { Click(clear); cleared = true; }
+                else {
+                    Click(clear);
+                    cleared = picker.ClearRequested && picker.IsVisible;
+                    Save(Render((Border)picker.Content), "text-background-check.png");
+                    Click(FindButton(picker, "Apply"));
+                }
             }), DispatcherPriority.ApplicationIdle);
             var background = FindButton(overlay, "Background color and opacity");
             Click(background);

@@ -16,11 +16,13 @@ namespace Wordsmith
 
         private void Hint(FrameworkElement element, string text)
         {
-            if (!studio.Prefs.Tooltips) return;
+            if (!studio.Prefs.Tooltips || string.IsNullOrEmpty(text)) return;
             var tip = Theme.HoverTip(text);
             tip.Placement = PlacementMode.Mouse;
             element.ToolTip = tip;
             ToolTipService.SetInitialShowDelay(element, Timing.TooltipDelayMilliseconds);
+            // Disable WPF's immediate follow-up tips when moving between controls.
+            ToolTipService.SetBetweenShowDelay(element, 0);
             element.ToolTipOpening += delegate(object sender, ToolTipEventArgs e) { e.Handled = !studio.Prefs.Tooltips; };
         }
         private void RefreshButtons()
@@ -76,7 +78,7 @@ namespace Wordsmith
             var first = Row(panel);
             layer.PreviewMouseDown += OutsideMenu;
             studio.Overlay.Deactivated += HideMenu;
-            var fonts = MenuButton(first, "Font family", "", 128, "Search and choose a font", FontMenu);
+            var fonts = MenuButton(first, "Font family", "", 128, "Font", FontMenu);
             refresh.Add(() => ((TextBlock)fonts.Content).Text = style.Family.Source + " ▾");
             Divider(first);
             Toggle(first, "Bold (Ctrl+B)", "B", () => style.Bold = !style.Bold, () => style.Bold).FontWeight = FontWeights.Bold;
@@ -84,7 +86,7 @@ namespace Wordsmith
             Toggle(first, "Underline (Ctrl+U)", "U", () => style.Underline = !style.Underline,
                 () => style.Underline).TextDecorations = TextDecorations.Underline;
             Toggle(first, "Strikethrough", "S", () => style.Strike = !style.Strike,
-                () => style.Strike).TextDecorations = TextDecorations.Strikethrough;
+                () => style.Strike, "Strikethrough (Ctrl+S)").TextDecorations = TextDecorations.Strikethrough;
             Divider(first);
             MenuButton(first, "Text styles", "Styles ▾", 86, "Apply or save a text style", StyleMenu);
 
@@ -95,13 +97,13 @@ namespace Wordsmith
                     () => style.Alignment = alignment, () => style.Alignment == alignment);
                 label.FontFamily = new FontFamily("Segoe MDL2 Assets");
             }
-            var direction = MenuButton(second, "Text direction", "", 48, "Choose automatic, left-to-right or right-to-left text", DirectionMenu);
-            refresh.Add(() => direction.Content = DirectionIcon(style.Direction));
+            var direction = MenuButton(second, "Text direction", "", 48, "Text direction", DirectionMenu);
+            refresh.Add(() => direction.Content = DirectionIcon(style.Direction, true));
             Divider(second);
             Toggle(second, "Numbered list", "1 ☰", () => ToggleList(ParagraphList.Numbers),
-                () => style.List == ParagraphList.Numbers, "Number each paragraph. Shift+Enter adds an item.").FontSize = 13;
+                () => style.List == ParagraphList.Numbers, "Numbered list. Shift+Enter adds an item").FontSize = 13;
             Toggle(second, "Bulleted list", "• ☰", () => ToggleList(ParagraphList.Bullets),
-                () => style.List == ParagraphList.Bullets, "Add bullets. Shift+Enter adds an item.");
+                () => style.List == ParagraphList.Bullets, "Bullets list. Shift+Enter adds an item");
             Divider(second);
             Swatch(second, false);
             Swatch(second, true);
@@ -143,7 +145,7 @@ namespace Wordsmith
             button.BorderThickness = new Thickness(0, 0, 0, 4);
             refresh.Add(() => button.BorderBrush = new SolidColorBrush(fill ? style.Background : color));
         }
-        private static FrameworkElement DirectionIcon(ParagraphDirection direction)
+        private static FrameworkElement DirectionIcon(ParagraphDirection direction, bool dropdown = false)
         {
             var panel = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -155,6 +157,7 @@ namespace Wordsmith
             if (direction != ParagraphDirection.Rtl) panel.Children.Add(symbol);
             panel.Children.Add(pilcrow);
             if (direction == ParagraphDirection.Rtl) panel.Children.Add(symbol);
+            if (dropdown) panel.Children.Add(Theme.Label(" ▾", AppFonts.MenuLabel, ThemeColors.Ink));
             return panel;
         }
 
@@ -215,7 +218,7 @@ namespace Wordsmith
                 BorderBrush = ThemeColors.Edge, CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
                 FontFamily = AppFonts.Family, FontSize = AppFonts.MenuLabel, Padding = new Thickness(6, 4, 6, 4) };
             System.Windows.Automation.AutomationProperties.SetName(search, "Search fonts");
-            Hint(search, "Search by font name. Enter applies the first match.");
+            Hint(search, "Search by font name. Enter applies the first match");
             var field = new Grid { Margin = new Thickness(2, 2, 2, 5) };
             var prompt = Theme.Label("Search fonts", AppFonts.MenuLabel, ThemeColors.Muted);
             prompt.IsHitTestVisible = false;
@@ -264,6 +267,12 @@ namespace Wordsmith
         private FrameworkElement StyleMenu()
         {
             var menu = new StackPanel();
+            PopulateStyles(menu);
+            return ScrollMenu(menu);
+        }
+        private void PopulateStyles(StackPanel menu)
+        {
+            menu.Children.Clear();
             var plain = new TextPreset { Foreground = Theme.ColorOf(studio.Prefs.Color) };
             AddPreset(menu, "Plain", plain);
             AddPreset(menu, "Label", new TextPreset { Foreground = Colors.White,
@@ -286,17 +295,18 @@ namespace Wordsmith
                     presets[index] = CurrentPreset();
                     SaveStyles(presets);
                 });
-                ActionButton(row, "Remove custom style", "×", 30, () => {
+                var remove = ActionButton(row, "Remove custom style", "×", 30, null);
+                remove.Click += delegate {
                     presets.RemoveAt(index);
                     SaveStyles(presets);
-                });
+                    PopulateStyles(menu);
+                };
             }
             if (presets.Count < 5)
                 ActionButton(menu, "Save current formatting", "+ Save custom style", 202, () => {
                     presets.Add(CurrentPreset());
                     SaveStyles(presets);
                 });
-            return ScrollMenu(menu);
         }
         private TextPreset CurrentPreset() { return new TextPreset { Foreground = color, Style = style }; }
         private void SaveStyles(List<TextPreset> presets)
@@ -306,7 +316,7 @@ namespace Wordsmith
         }
         private void AddPreset(Panel panel, string name, TextPreset preset, double width = 202)
         {
-            ActionButton(panel, name, name, width, () => { style = preset.Style; color = preset.Foreground; });
+            ActionButton(panel, name, name, width, () => { style = preset.Style; color = preset.Foreground; }, hint: "");
         }
     }
 }
