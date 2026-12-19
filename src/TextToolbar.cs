@@ -125,17 +125,14 @@ namespace Wordsmith
             var button = ActionButton(row, title, fill ? "▧" : "A", 36, delegate {
                 var anchor = new Rect(bar.PointToScreen(new Point()), bar.PointToScreen(new Point(bar.ActualWidth, bar.ActualHeight)));
                 var before = fill ? style.Background : color;
-                var initial = before;
-                if (initial.A == 0) initial.A = 255;
-                var picker = new InkColorPicker(studio.Rail, initial, anchor, fill ? "Text background" : "Text color",
-                    fill ? "No background" : null);
+                var picker = new InkColorPicker(studio.Rail, before, anchor, fill ? "Text background" : "Text color",
+                    fill ? "No background" : null, initiallyClear: fill && before.A == 0);
                 Action<Color> previewColor = value => {
                     if (fill) style.Background = value;
                     else color = value;
                     Apply();
                 };
                 picker.ColorPicked += previewColor;
-                previewColor(initial);
                 if (!studio.ShowTextPicker(picker)) previewColor(before);
                 else if (picker.ClearRequested) {
                     style.Highlight = false;

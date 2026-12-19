@@ -1718,6 +1718,8 @@ namespace Wordsmith
                         "The fill picker aligns with the top of the selection frame");
                     var root = (Border)picker.Content;
                     var hex = (TextBox)root.FindName("Hex");
+                    Check(picker.ClearRequested && FindButton(picker, "No fill").Background == ThemeColors.Active &&
+                        picker.SelectedColor.A == 0, "An outline opens with No fill selected instead of its stroke color");
                     Click(green);
                     Check(hex.Text == "#29BF69FF", "A fill swatch updates the picker color and shows opaque alpha");
                     CheckPickerControls(root);
@@ -1745,13 +1747,17 @@ namespace Wordsmith
             var capture = studio.Compose(null, new Drawing.Rectangle(desktop.Left + x, desktop.Top + y, 70, 60), false);
             Check(Pixel(capture, 35, 30)[3] == 128, "The fill alpha reaches the canvas and screenshot");
             menu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            bool selectedFill = false;
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                 var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                selectedFill = !picker.ClearRequested && picker.SelectedColor == recolored.FillColor &&
+                    FindButton(picker, "#29BF69").Background == ThemeColors.Active;
                 var clear = FindButton(picker, "No fill");
                 if (clear == null) picker.Close();
                 else { Click(clear); Click(FindButton(picker, "Apply")); }
             }), DispatcherPriority.ApplicationIdle);
             Choose(menu, fillAction);
+            Check(selectedFill, "Reopening Fill selects the applied swatch and restores its opacity");
             var removed = studio.Document.Marks.Single();
             Check(!removed.FillColor.HasValue && !removed.WithColor(Colors.Blue).FillColor.HasValue &&
                 !removed.Intersects(new EllipseGeometry(center, 1, 1)), "No fill removes interior ink even after recoloring");
@@ -4407,9 +4413,10 @@ namespace Wordsmith
             Check(studio.Prefs.TextPresets.Length == 0 && PopupButton("Custom 1") == null &&
                 PopupButton("Save current formatting") != null, "Deleting a custom style refreshes the open styles menu");
             Click(FindButton(overlay, "Text styles"));
-            bool cleared = false;
+            bool cleared = false, selectedBackground = false;
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
                 var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                selectedBackground = FindButton(picker, InkColors.Yellow).Background == ThemeColors.Active;
                 var clear = FindButton(picker, "No background");
                 if (clear == null) picker.Close();
                 else {
@@ -4421,8 +4428,17 @@ namespace Wordsmith
             }), DispatcherPriority.ApplicationIdle);
             var background = FindButton(overlay, "Background color and opacity");
             Click(background);
+            Check(selectedBackground, "The background picker opens with the applied highlight selected");
             Check(cleared && ((SolidColorBrush)background.BorderBrush).Color.A == 0,
                 "No background clears text highlighting and its background color");
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                selectedBackground = picker.ClearRequested && FindButton(picker, "No background").Background == ThemeColors.Active &&
+                    ((SolidColorBrush)background.BorderBrush).Color.A == 0;
+                Click(FindButton(picker, "Cancel"));
+            }), DispatcherPriority.ApplicationIdle);
+            Click(background);
+            Check(selectedBackground, "Cleared text reopens with No background selected and no opaque preview");
             var grip = layer.Children.OfType<Border>().Single(b => b.Cursor == Cursors.SizeWE);
             int x = (int)Math.Round(Canvas.GetLeft(grip) + grip.Width / 2);
             int y = (int)Math.Round(Canvas.GetTop(grip) + grip.Height / 2);
