@@ -226,6 +226,8 @@ namespace Wordsmith
             panel.Children.Add(field);
             var menu = new StackPanel();
             var scroll = ScrollMenu(menu);
+            // Reserve the scrollbar width as in Settings, even when filtering hides the track.
+            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
             panel.Children.Add(scroll);
             var empty = Theme.Label("No matching fonts", AppFonts.MenuLabel, ThemeColors.Muted);
             empty.Margin = new Thickness(10);

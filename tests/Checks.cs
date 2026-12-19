@@ -4384,11 +4384,24 @@ namespace Wordsmith
             Click(FindButton(overlay, "Font family"));
             var search = Keyboard.FocusedElement as TextBox;
             Check(search != null && search.Name == "FontSearch", "The font menu focuses its search field");
+            var results = ((DockPanel)((Grid)search.Parent).Parent).Children.OfType<ScrollViewer>().Single();
+            var fontRow = PopupButton("Consolas");
+            double rowX = fontRow.PointToScreen(new Point()).X;
+            double searchX = search.PointToScreen(new Point()).X;
+            Check(results.ScrollableHeight > 0, "The unfiltered font menu scrolls");
             search.Text = "oNSOla";
             Pump();
             Check(PopupButton("Consolas").IsVisible && !PopupButton("Segoe UI").IsVisible,
                 "Font search filters on a case-insensitive substring");
-            Click(PopupButton("Consolas"));
+            Check(results.ScrollableHeight == 0 && fontRow.PointToScreen(new Point()).X == rowX &&
+                search.PointToScreen(new Point()).X == searchX, "Filtering to one font keeps the search field and font row aligned");
+            search.Clear();
+            Pump();
+            Check(results.ScrollableHeight > 0 && fontRow.PointToScreen(new Point()).X == rowX,
+                "Restoring the full font list keeps the row in place");
+            search.Text = "oNSOla";
+            Pump();
+            Click(fontRow);
             Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Save current formatting"));
