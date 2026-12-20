@@ -3445,13 +3445,17 @@ namespace Wordsmith
             var colors = (Panel)palette.Parent;
             var folding = (Border)((Panel)colors.Parent).Parent;
             double fullHeight = studio.Rail.ActualHeight;
-            Click(eye);
-            Check(folding.HasAnimatedProperties, "Collapsing animates the controls below the eye");
+            // Click() pumps to ApplicationIdle, which can outlast the entire animation.
+            // Check that the click attached the animation before yielding to WPF.
+            Action<string> checkSlide = direction => {
+                eye.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(folding.HasAnimatedProperties, direction + " animates the controls below the eye");
+            };
+            checkSlide("Collapsing");
             WaitForUi(Timing.CollapseDuration);
             Check(!palette.IsVisible && !FindButton(studio.Rail, "Quick color 1").IsVisible &&
                 eye.IsVisible && studio.Rail.ActualHeight < fullHeight, "Collapsed toolbar hides the palette and quick colors");
-            Click(eye);
-            Check(folding.HasAnimatedProperties, "Expanding animates the controls below the eye");
+            checkSlide("Expanding");
             Click(eye); Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && Math.Abs(studio.Rail.ActualHeight-fullHeight) < 2, "Rapid toggles finish fully expanded");
             VerifyCustomColor(studio, false);
