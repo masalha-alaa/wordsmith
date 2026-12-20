@@ -13,6 +13,7 @@ namespace Wordsmith
         private readonly Studio studio;
         private readonly Canvas layer;
         private readonly TextBox input;
+        private readonly string literalCaption;
         private readonly Border bar = Theme.Box(ThemeColors.Panel, 7, 5);
         private readonly Border grip = Theme.Box(ThemeColors.Mint, 3, 0);
         private readonly Canvas preview = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
@@ -33,6 +34,7 @@ namespace Wordsmith
             this.studio = studio;
             this.layer = layer;
             this.input = input;
+            literalCaption = mark.LiteralDollars ? mark.Caption : null;
             style = mark.Style;
             color = mark.Color;
             wrap = mark.WrapWidth;

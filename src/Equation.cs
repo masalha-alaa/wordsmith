@@ -52,6 +52,14 @@ namespace Wordsmith
         internal static Rect Layout(string source, AnnotationStyle style, double size, Point origin,
             GeometryGroup letters, GeometryGroup highlights)
         {
+            double baseline;
+            return Layout(source, style, size, origin, letters, highlights, out baseline);
+        }
+
+        internal static Rect Layout(string source, AnnotationStyle style, double size, Point origin,
+            GeometryGroup letters, GeometryGroup highlights, out double baseline)
+        {
+            baseline = 0;
             if (source.Length > 4096) throw new FormatException("Equation is too long");
             var lines = new List<Box>();
             foreach (var line in source.Replace("\r\n", "\n").Replace('\r', '\n').Replace(@"\\", "\n").Split('\n')) {
@@ -75,6 +83,7 @@ namespace Wordsmith
                 if (style.Underline) box.Rule(0, box.Bottom + size * .07, box.Width, size * .045);
                 if (style.Strike) box.Rule(0, -size * .28, box.Width, size * .045);
                 double top = Math.Min(-size * .78, box.Top) - size * .12;
+                if (y == origin.Y) baseline = -top;
                 double height = Math.Max(size * .22, box.Bottom) + size * .12 - top;
                 box.Ink.Transform = new TranslateTransform(x, y - top);
                 letters.Children.Add(box.Ink);

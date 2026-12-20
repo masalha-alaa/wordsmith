@@ -14,7 +14,7 @@ namespace Wordsmith
     {
         // A standard PNG text entry keeps the preview readable in ordinary image viewers.
         private const string Query = "/tEXt/{str=Wordsmith}";
-        private const int MaxReadableVersion = 4;
+        private const int MaxReadableVersion = 5;
         private const int MaxBytes = 32 * 1024 * 1024;
         private const int MaxMarks = 50000;
 
@@ -41,7 +41,9 @@ namespace Wordsmith
             using (var data = new MemoryStream()) {
                 using (var writer = new BinaryWriter(data, System.Text.Encoding.UTF8, true)) {
                     // Keep drawings without text readable in earlier builds.
-                    int version = marks.Any(m => m.Tool == Tool.Text && m.Style.Equation) ? 4 :
+                    int version = marks.Any(m => m.Tool == Tool.Text && !m.Style.Equation && !m.LiteralDollars &&
+                        InlineMath.HasMarkup(m.Caption)) ? 5 :
+                        marks.Any(m => m.Tool == Tool.Text && m.Style.Equation) ? 4 :
                         marks.Any(m => m.Tool == Tool.Text) ? 2 : 1;
                     writer.Write(version);
                     writer.Write(document.NextStepNumber);
@@ -183,6 +185,7 @@ namespace Wordsmith
                 WriteColor(writer, Style.Background, Alpha(now));
                 writer.Write(Coordinate(WrapWidth));
                 if (version >= 4) writer.Write(Style.Equation);
+                if (version >= 5) writer.Write(LiteralDollars);
             }
             if (Tool == Tool.NumberSteps) writer.Write(StepNumber);
             if (Tool == Tool.Custom) {
@@ -253,6 +256,9 @@ namespace Wordsmith
                         mark.Style.Direction > ParagraphDirection.Rtl || mark.Style.List > ParagraphList.Numbers)
                         throw new InvalidDataException();
                 } else mark.Style.Direction = ParagraphDirection.Ltr;
+                // Earlier builds displayed dollar signs verbatim, even around valid TeX.
+                mark.LiteralDollars = version >= 5 ? reader.ReadBoolean() :
+                    !mark.Style.Equation && InlineMath.HasMarkup(mark.Caption);
             }
             if (mark.Tool == Tool.NumberSteps) {
                 mark.StepNumber = reader.ReadInt32();
