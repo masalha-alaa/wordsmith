@@ -223,7 +223,7 @@ namespace Wordsmith
             Tip(body, "Selection context menu", "Right-click inside a selection for more editing tools.");
             Tip(body, "Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
                 new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
-                new KeyCap("Esc"), new Run(" to cancel."));
+                new KeyCap("Esc"), new Run(" to cancel. Drag the mint handle to wrap text or double-click it to restore automatic width."));
             Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
@@ -511,7 +511,7 @@ namespace Wordsmith
                 ((TextBlock)button.Content).Foreground = color;
                 if (hint == null) button.ToolTip = null;
                 else if (button.ToolTip == null || !Equals(((ToolTip)button.ToolTip).Content, hint))
-                    button.ToolTip = ShortcutToolTip(hint);
+                    button.ToolTip = Theme.HoverTip(hint);
             }
             if (IsActive) shortcutTimer.Start();
         }
@@ -548,16 +548,11 @@ namespace Wordsmith
                 editFeedback.BringIntoView();
             }
         }
-        private static ToolTip ShortcutToolTip(string text)
-        {
-            return new ToolTip { Content = text, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
-                Foreground = ThemeColors.Ink, FontFamily = AppFonts.Family, FontSize = AppFonts.TooltipDetail };
-        }
         private Button ShortcutIcon(string icon, string name)
         {
             var button = Theme.Button(Theme.Glyph(icon, ThemeColors.Muted, DetailsLayout.ShortcutIconSize), name, Brushes.Transparent);
             button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
-            var tip = ShortcutToolTip(name);
+            var tip = Theme.HoverTip(name);
             tip.Placement = PlacementMode.Mouse;
             tip.PlacementTarget = button;
             button.ToolTip = tip;
