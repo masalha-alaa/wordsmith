@@ -11,6 +11,7 @@
 - Check that an animation starts before waiting for the UI to become idle. Under load the toolbar could finish folding before the check ran. Verify the final layout separately.
 - Check fields at the widest valid value and at different display scales. Both color pickers must show all of `#RRGGBBAA`, including the opaque `FF`.
 - Align repeated icons to device pixels so identical glyphs stay equally sharp across rows at fractional scaling.
+- All context menus must use Wordsmith’s shared context menu styling, including backgrounds, borders, spacing, typography and hover states.
 
 ## Window placement and displays
 
