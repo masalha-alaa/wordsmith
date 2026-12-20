@@ -504,7 +504,8 @@ namespace Wordsmith
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
-                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness", "Number-step restart", "Custom-shape management",
+                "Edit text in place", "Automatic replacement", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness",
+                "Number-step restart", "Custom-shape management",
                 "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
             string drawingTip = ((TextBlock)tips[tips.Length - 3].Children[1]).Text;
@@ -519,7 +520,7 @@ namespace Wordsmith
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
-                "Esc", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+                "Esc", "Space", "Ctrl+Z", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
             Check(AutomationProperties.GetName(tips[1].Children[1]) ==
                 "With Select shapes active, press Ctrl+A to select all drawings on the canvas.",
                 "The select-all tip exposes its keycap text to assistive technology");
@@ -534,6 +535,12 @@ namespace Wordsmith
             Pump();
             Check(viewer.VerticalOffset > 0 && search.PointToScreen(new Point()) == searchPosition,
                 "The wheel scrolls the tips without moving the search field");
+            search.Text = "replacement";
+            Pump();
+            var replacement = tips.Single(row => row.IsVisible);
+            Check(AutomationProperties.GetName(replacement.Children[1]).Contains(@"\alpha or >= and press Space to get α or ≥"),
+                "Searching for replacement finds the symbol shortcuts and their Space trigger");
+            Save(Render((FrameworkElement)dialog.Content), "replacement-tip-check.png");
             search.Text = "export";
             Pump();
             Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 3] }),
