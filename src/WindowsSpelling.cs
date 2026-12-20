@@ -80,9 +80,24 @@ namespace Wordsmith
         private static readonly object checkGate = new object();
         private static readonly Regex words = new Regex(@"(?<![\p{L}\p{M}\p{N}_])\p{L}[\p{L}\p{M}]*(?:['’]\p{L}[\p{L}\p{M}]*)*(?![\p{L}\p{M}\p{N}_])");
 
-        internal static IEnumerable<Match> Words(string text)
+        // Include every character that can join or suppress a match, including
+        // combining marks, apostrophes, and digits in identifiers.
+        private static bool WordPart(char c)
         {
-            return words.Matches(text).Cast<Match>().Where(m => m.Length <= 128);
+            return c == '_' || c == '\'' || c == '’' ||
+                char.GetUnicodeCategory(c) <= System.Globalization.UnicodeCategory.OtherNumber;
+        }
+
+        internal static void ExpandRange(string text, ref int start, ref int end)
+        {
+            while (start > 0 && WordPart(text[start - 1])) start--;
+            while (end < text.Length && WordPart(text[end])) end++;
+        }
+
+        internal static IEnumerable<Match> Words(string text, int start, int end)
+        {
+            for (var match = words.Match(text, start, end - start); match.Success; match = match.NextMatch())
+                if (match.Length <= 128) yield return match;
         }
 
         internal static string Language(char letter, string keyboard)

@@ -39,6 +39,7 @@
 - A slider track press should jump to the nearest step and start dragging in one gesture. End the drag on release or lost capture.
 - Changing text formatting must preserve validation marks. Underlining a word used to hide its spelling error until focus returned.
 - Wait until the caret leaves a new word before flagging it. Recheck a marked word as it is corrected, keeping unrelated errors visible. Repeated occurrences in the same language should reuse suggestions.
+- Keep validation local to the edited text. Typing used to rescan the entire draft. Shift later marks with their words and discard pending results for deleted occurrences.
 - Let the focused editor handle the wheel. Scrolling inside a text box must leave the drawing width unchanged.
 - Update cursors and drag previews on modifier press and release, even when the pointer stays still.
 - Keep the pressed corner fixed during proportional scaling. Changing the dominant drag axis must not shift the shape away from the starting point.

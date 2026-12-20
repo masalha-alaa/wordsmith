@@ -18,6 +18,7 @@ namespace Wordsmith
         private SpellingMarks spelling;
         private readonly Dictionary<string, SpellingIssue> checkedWords = new Dictionary<string, SpellingIssue>();
         private readonly HashSet<string> checking = new HashSet<string>();
+        private readonly List<SpellingIssue> pending = new List<SpellingIssue>();
         private CancellationTokenSource session;
         private string draft;
         private Match deferred;
@@ -65,7 +66,7 @@ namespace Wordsmith
         {
             session = new CancellationTokenSource();
             draft = input.Text;
-            RefreshSpelling();
+            RefreshSpelling(0, draft.Length);
         }
 
         private void StopChecks()
@@ -74,6 +75,7 @@ namespace Wordsmith
             session.Cancel();
             session.Dispose();
             checking.Clear();
+            pending.Clear();
             checkedWords.Clear();
             deferred = null;
         }
@@ -109,65 +111,108 @@ namespace Wordsmith
         private void FinishWord()
         {
             if (deferred == null) return;
+            var word = deferred;
             deferred = null;
-            RefreshSpelling();
+            RefreshSpelling(word.Index, word.Index + word.Length);
         }
 
         private void SpellingTextChanged(object sender, TextChangedEventArgs e)
         {
-            if (draft == input.Text) return;
+            string text = input.Text;
+            if (draft == text) return;
             menuRequest++;
-            draft = input.Text;
+            int start = 0, end = text.Length, delta = text.Length - draft.Length;
+            TextChange typing = null;
+            if (e.Changes.Count == 1) {
+                var edit = e.Changes.First();
+                if (edit.AddedLength - edit.RemovedLength == delta && edit.Offset + edit.AddedLength <= text.Length) {
+                    start = edit.Offset;
+                    end = start + edit.AddedLength;
+                    WindowsSpelling.ExpandRange(text, ref start, ref end);
+                    if (edit.AddedLength <= 1 && e.UndoAction != UndoAction.Undo && e.UndoAction != UndoAction.Redo)
+                        typing = edit;
+                }
+            }
+
+            // An edit elsewhere can arrive before the caret-change event.
+            if (deferred != null && (deferred.Index < start || deferred.Index >= end - delta)) FinishWord();
             deferred = null;
+            draft = text;
             foreach (var change in e.Changes) {
                 // Ignore once follows this occurrence through edits elsewhere in the draft.
                 skipped.RemoveAll(issue => change.Offset < issue.End && change.Offset + change.RemovedLength > issue.Start);
                 foreach (var issue in skipped)
                     if (change.Offset + change.RemovedLength <= issue.Start) issue.Start += change.AddedLength - change.RemovedLength;
             }
-
-            // Bulk insertions, undo and redo supply complete text. For typing, only
-            // defer the word being built. A marked word stays live until corrected.
-            Match correcting = null;
-            if (e.Changes.Count == 1 && e.UndoAction != UndoAction.Undo && e.UndoAction != UndoAction.Redo) {
-                var edit = e.Changes.First();
-                if (edit.AddedLength <= 1) {
-                    var word = WindowsSpelling.Words(draft).FirstOrDefault(m => m.Index <= edit.Offset &&
-                        edit.Offset + edit.AddedLength <= m.Index + m.Length);
-                    if (word != null) {
-                        if (spelling.Issues.Any(i => edit.Offset <= i.End && edit.Offset + edit.RemovedLength >= i.Start))
-                            correcting = word;
-                        else deferred = word;
-                    }
-                }
-            }
-            RefreshSpelling(correcting);
+            RefreshSpelling(start, end, delta, typing);
         }
 
-        private void RefreshSpelling(Match correcting = null)
+        // Both lists are ordered by UTF-16 offset. Correct words need no position.
+        private static int FirstAt(List<SpellingIssue> items, int offset)
         {
-            var issues = new List<SpellingIssue>();
+            int low = 0, high = items.Count;
+            while (low < high) {
+                int mid = low + (high - low) / 2;
+                if (items[mid].Start < offset) low = mid + 1;
+                else high = mid;
+            }
+            return low;
+        }
+
+        private static int ClearRange(List<SpellingIssue> items, int start, int end, int delta)
+        {
+            int first = FirstAt(items, start);
+            int after = FirstAt(items, end - delta);
+            items.RemoveRange(first, after - first);
+            if (delta != 0)
+                for (int i = first; i < items.Count; i++) items[i].Start += delta;
+            return first;
+        }
+
+        private bool Excluded(int start, string word)
+        {
+            return ignored.Contains(word) || studio.Prefs.SpellingWords.Contains(word, StringComparer.OrdinalIgnoreCase) ||
+                skipped.Any(s => s.Start == start && s.Word == word);
+        }
+
+        private void RefreshSpelling(int start, int end, int delta = 0, TextChange typing = null)
+        {
+            var issues = spelling.Issues;
+            SpellingIssue correcting = null;
+            if (typing != null) {
+                int index = FirstAt(issues, typing.Offset);
+                if (index > 0 && issues[index - 1].End >= typing.Offset) correcting = issues[index - 1];
+                else if (index < issues.Count && issues[index].Start <= typing.Offset + typing.RemovedLength)
+                    correcting = issues[index];
+            }
+            int visibleIndex = ClearRange(issues, start, end, delta);
+            int pendingIndex = ClearRange(pending, start, end, delta);
             var uncheckedWords = new List<string>();
             var keyboard = InputLanguageManager.Current.CurrentInputLanguage.Name;
-            foreach (var match in WindowsSpelling.Words(draft)) {
-                if (deferred != null && match.Index == deferred.Index) continue;
+            foreach (var match in WindowsSpelling.Words(draft, start, end)) {
+                bool edited = typing != null && match.Index <= typing.Offset &&
+                    typing.Offset + typing.AddedLength <= match.Index + match.Length;
+                if (edited && correcting == null) {
+                    deferred = match;
+                    continue;
+                }
                 string word = match.Value;
-                if (ignored.Contains(word) || studio.Prefs.SpellingWords.Contains(word, StringComparer.OrdinalIgnoreCase) ||
-                    skipped.Any(s => s.Start == match.Index && s.Word == word)) continue;
+                if (Excluded(match.Index, word)) continue;
 
                 SpellingIssue result;
                 if (!checkedWords.TryGetValue(word, out result)) {
                     if (checking.Add(word)) uncheckedWords.Add(word);
+                    pending.Insert(pendingIndex++, new SpellingIssue { Start = match.Index, Word = word });
                     // Keep the wave visible while Windows checks an edited error.
-                    if ((correcting == null || correcting.Index != match.Index) &&
-                        !spelling.Issues.Any(i => i.Start == match.Index && i.Word == word)) continue;
+                    if (!edited && (correcting == null || correcting.Word != word ||
+                        (correcting.Start != match.Index && correcting.Start + delta != match.Index))) continue;
                     result = new SpellingIssue { Language = WindowsSpelling.Language(word[0], keyboard) };
                 }
                 if (result != null)
-                    issues.Add(new SpellingIssue { Start = match.Index, Word = word, Language = result.Language,
-                        Suggestions = result.Suggestions });
+                    issues.Insert(visibleIndex++, new SpellingIssue { Start = match.Index, Word = word,
+                        Language = result.Language, Suggestions = result.Suggestions });
             }
-            spelling.Show(issues);
+            spelling.InvalidateVisual();
             if (uncheckedWords.Count != 0) CheckWords(uncheckedWords, keyboard, session.Token);
         }
 
@@ -182,7 +227,21 @@ namespace Wordsmith
                     checkedWords[word] = null;
                 }
                 foreach (var error in errors) checkedWords[error.Word] = error;
-                RefreshSpelling();
+                // Only surviving occurrences receive results, at their current offsets.
+                pending.RemoveAll(item => {
+                    SpellingIssue result;
+                    if (!checkedWords.TryGetValue(item.Word, out result)) return false;
+                    int index = FirstAt(spelling.Issues, item.Start);
+                    if (index < spelling.Issues.Count && spelling.Issues[index].Start == item.Start)
+                        spelling.Issues.RemoveAt(index);
+                    if (result != null && !Excluded(item.Start, item.Word)) {
+                        item.Language = result.Language;
+                        item.Suggestions = result.Suggestions;
+                        spelling.Issues.Insert(index, item);
+                    }
+                    return true;
+                });
+                spelling.InvalidateVisual();
             });
         }
 
@@ -274,19 +333,13 @@ namespace Wordsmith
     {
         private readonly TextBox input;
         private static readonly Pen underline = new Pen(Theme.Brush("#FF5555"), 1.4);
-        internal List<SpellingIssue> Issues = new List<SpellingIssue>();
+        internal readonly List<SpellingIssue> Issues = new List<SpellingIssue>();
 
         internal SpellingMarks(TextBox input) : base(input)
         {
             this.input = input;
             IsHitTestVisible = false;
             ClipToBounds = true;
-        }
-
-        internal void Show(List<SpellingIssue> issues)
-        {
-            Issues = issues;
-            InvalidateVisual();
         }
 
         protected override void OnRender(DrawingContext dc)

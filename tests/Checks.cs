@@ -4356,6 +4356,55 @@ namespace Wordsmith
                 marks.Issues[0].Word == "mispelled", "Windows finds both misspellings");
             Check(VisualTreeHelper.GetDrawing(marks) != null && !studio.Prefs.SpellCheck, "The temporary check draws marks without changing Settings");
 
+            var prefix = new string(' ', 5000);
+            string sample = prefix + "left,can’t.tail";
+            int start = prefix.Length + 8, end = start + 1;
+            WindowsSpelling.ExpandRange(sample, ref start, ref end);
+            Check(start == prefix.Length + 5 && end == sample.IndexOf('.') &&
+                WindowsSpelling.Words(sample, start, end).Single().Value == "can’t",
+                "A local spelling scan includes apostrophes without reading adjacent words");
+
+            sample = "left,word_2.tail";
+            start = end = 7;
+            WindowsSpelling.ExpandRange(sample, ref start, ref end);
+            Check(start == 5 && end == 11 && !WindowsSpelling.Words(sample, start, end).Any(),
+                "Editing an identifier keeps digits and underscores in the local scan");
+
+            var before = marks.Issues[0];
+            var after = marks.Issues[1];
+            edit.Select(12, 0);
+            edit.SelectedText = "x";
+            Check(marks.Issues.Count == 2 && marks.Issues[0] == before && before.Start == 0 &&
+                marks.Issues[1] == after && after.Start == 16,
+                "Typing inside a middle word preserves earlier marks and shifts later ones in place");
+            edit.Select(12, 1);
+            edit.SelectedText = "";
+            Check(marks.Issues.Count == 2 && marks.Issues[0] == before && marks.Issues[1] == after && after.Start == 15,
+                "Deleting a character shifts later spelling marks back without rebuilding them");
+
+            edit.Text = "mispelledmispelled";
+            edit.Select(9, 0);
+            edit.SelectedText = " ";
+            Check(marks.Issues.Count == 2 && marks.Issues[0].Start == 0 && marks.Issues[1].Start == 10,
+                "Splitting a word restores both cached errors");
+            edit.Select(9, 1);
+            edit.SelectedText = "";
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == edit.Text,
+                "Joining two errors replaces both marks with the merged word");
+            edit.Select(edit.Text.Length, 0);
+            edit.SelectedText = " ";
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == "mispelledmispelled",
+                "A space preserves a visible wave while the correction is pending");
+            edit.Text = "test speling  speling";
+            edit.Select(0, 0);
+            edit.SelectedText = "a ";
+            edit.Select(7, 8);
+            edit.SelectedText = "";
+            WaitForSpelling(marks);
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == "speling" && marks.Issues[0].Start == 8,
+                "A pending spelling result follows the surviving occurrence through insertion and deletion");
+            edit.Text = "mispelled test mispelled";
+            Pump();
             var underlineButton = FindButton(overlay, "Underline (Ctrl+U)");
             Click(underlineButton);
             Check(edit.TextDecorations.Contains(TextDecorations.Underline[0]) &&
