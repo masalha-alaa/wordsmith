@@ -20,6 +20,7 @@ namespace Wordsmith
         private readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         private readonly Dictionary<string, TabContent> tabContents = new Dictionary<string, TabContent>();
         private string selectedPage;
+        private Action returnToTips;
         private Button recording;
         private string editingCommand;
         private TextBlock editFeedback;
@@ -109,6 +110,7 @@ namespace Wordsmith
         }
         internal void Select(string page)
         {
+            returnToTips = null;
             CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
@@ -228,10 +230,16 @@ namespace Wordsmith
             Tip(body, "Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
                 new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
                 new KeyCap("Esc"), new Run(" to cancel. Drag the mint handle to wrap text or double-click it to restore automatic width."));
-            Tip(body, "Automatic replacement", "In regular text, type ", InlineCode(@"\alpha"), new Run(" or "),
+            var replacement = Tip(body, "Automatic replacement", "In regular text, type ", InlineCode(@"\alpha"), new Run(" or "),
                 InlineCode(">="), new Run(" and press "), new KeyCap("Space"), new Run(" to get "),
                 InlineCode("α"), new Run(" or "), InlineCode("≥"),
-                new Run(". In Math mode, symbols appear as you type and the source stays unchanged."));
+                new Run(". In Math mode, symbols appear as you type and the source stays unchanged. " +
+                    "You can discover named shortcuts by hovering over symbols in the Ω menu with Tooltips enabled."));
+            var seeAll = TipButton("See all");
+            seeAll.HorizontalAlignment = HorizontalAlignment.Left;
+            seeAll.Margin = new Thickness(0, 6, 0, 0);
+            seeAll.Click += delegate { ShowReplacements(tab, seeAll); };
+            replacement.Children.Add(seeAll);
             Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
@@ -248,6 +256,61 @@ namespace Wordsmith
             Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
                 ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
             tab.Search = AddTipSearch(tab);
+        }
+        private static Button TipButton(string text)
+        {
+            var button = Theme.Button(Theme.Label(text, AppFonts.Shortcut, ThemeColors.Mint, true), text, ThemeColors.Active);
+            button.Padding = DetailsLayout.TabPadding;
+            return button;
+        }
+        private void ShowReplacements(TabContent tips, Button seeAll)
+        {
+            double offset = scroll.VerticalOffset;
+            var list = new TabContent(true);
+            var back = TipButton("Back");
+            returnToTips = delegate {
+                returnToTips = null;
+                pinnedHeader.Child = tips.Header;
+                scroll.Content = tips.Body;
+                seeAll.Focus();
+                scroll.ScrollToVerticalOffset(offset);
+            };
+            back.Click += delegate { returnToTips(); };
+            list.Header.Children.Add(Heading("Automatic replacement", back));
+            var groups = MathSymbols.ReplacementGroups().ToArray();
+            Action<string> filter = query => {
+                list.Body.Children.Clear();
+                foreach (var group in groups) {
+                    bool category = group.Title.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var grid = new UniformGrid { Columns = 2, Margin = DetailsLayout.ParagraphMargin };
+                    foreach (var entry in group.Items) {
+                        if (!category && entry.Key.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+                            !entry.Value.Contains(query)) continue;
+                        var cell = new DockPanel { Margin = new Thickness(0, 2, 6, 2), Background = ThemeColors.Panel };
+                        var result = Theme.Label(entry.Value, 18, ThemeColors.Ink);
+                        result.FontFamily = new FontFamily("Cambria Math");
+                        result.TextAlignment = TextAlignment.Center;
+                        result.Width = 34;
+                        result.Margin = new Thickness(0, 3, 0, 3);
+                        DockPanel.SetDock(result, Dock.Right);
+                        cell.Children.Add(result);
+                        var code = Theme.Label(entry.Key, AppFonts.Shortcut, ThemeColors.Mint);
+                        code.FontFamily = new FontFamily("Consolas");
+                        code.Margin = new Thickness(8, 0, 0, 0);
+                        cell.Children.Add(code);
+                        grid.Children.Add(cell);
+                    }
+                    if (grid.Children.Count == 0) continue;
+                    list.Body.Children.Add(Heading(group.Title));
+                    list.Body.Children.Add(grid);
+                }
+                if (list.Body.Children.Count == 0) Paragraph(list.Body, "No matching replacements.");
+                scroll.ScrollToTop();
+            };
+            list.Search = AddSearch(list.Header, "ReplacementSearch", "Search replacements", "Clear replacement search", filter);
+            pinnedHeader.Child = list.Header;
+            scroll.Content = list.Body;
+            filter("");
         }
         private void BuildAbout(StackPanel body)
         {
@@ -539,7 +602,11 @@ namespace Wordsmith
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (recording == null) {
-                if (key == Key.Escape) { e.Handled = true; Close(); }
+                if (key == Key.Escape) {
+                    e.Handled = true;
+                    if (returnToTips != null) returnToTips();
+                    else Close();
+                }
                 return;
             }
             e.Handled = true;
@@ -614,7 +681,7 @@ namespace Wordsmith
             var p = Theme.Label(text, AppFonts.Body, ThemeColors.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = AppFonts.BodyLineHeight;
             p.Margin = DetailsLayout.ParagraphMargin; body.Children.Add(p);
         }
-        private static void Tip(StackPanel body, string name, string description, params Inline[] continuation)
+        private static StackPanel Tip(StackPanel body, string name, string description, params Inline[] continuation)
         {
             var labels = LabeledDescription(name, description);
             if (continuation.Length != 0) {
@@ -625,6 +692,7 @@ namespace Wordsmith
             }
             labels.Margin = DetailsLayout.ToggleRowMargin;
             body.Children.Add(labels);
+            return labels;
         }
         private static Run InlineCode(string text)
         {

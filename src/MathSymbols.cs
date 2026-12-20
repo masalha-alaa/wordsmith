@@ -11,9 +11,9 @@ namespace Wordsmith
         {
             internal readonly string Title;
             internal readonly Dictionary<string, string> Items = new Dictionary<string, string>();
-            internal Section(string title, string entries)
+            internal Section(string title) { Title = title; }
+            internal Section(string title, string entries) : this(title)
             {
-                Title = title;
                 foreach (var entry in entries.Split(' ')) Items.Add(entry.Substring(1), entry.Substring(0, 1));
             }
         }
@@ -49,6 +49,37 @@ namespace Wordsmith
         {
             string value;
             return commands.TryGetValue(name, out value) ? value : null;
+        }
+
+        internal static IEnumerable<Section> ReplacementGroups()
+        {
+            var shorthand = new Section("Shorthand operators");
+            foreach (var pair in shortcuts) shorthand.Items.Add(pair.Key, pair.Value);
+            yield return shorthand;
+
+            // Include aliases without duplicating buttons in the symbol picker.
+            var names = commands.ToLookup(pair => pair.Value, pair => pair.Key);
+            foreach (var group in Sections.GroupBy(s => ReplacementTitle(s.Title))) {
+                var section = new Section(group.Key);
+                // Keep lowercase and uppercase Greek commands next to each other.
+                var symbols = group.SelectMany(s => s.Items)
+                    .GroupBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                    .SelectMany(pair => pair.Select(item => item.Value));
+                foreach (var symbol in symbols)
+                    foreach (var name in names[symbol])
+                        section.Items.Add(@"\" + name, symbol);
+                yield return section;
+            }
+        }
+
+        private static string ReplacementTitle(string title)
+        {
+            switch (title) {
+                case "Operators": return "Mathematical operators";
+                case "Relations": return "Relations and geometry";
+                case "Greek": case "Greek capitals": return "Greek letters";
+                default: return title;
+            }
         }
 
         internal static string ReadOperator(string source, ref int position)

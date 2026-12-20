@@ -544,6 +544,22 @@ namespace Wordsmith
                 .Select(run => run.Text).SequenceEqual(new[] { @"\alpha", ">=", "α", "≥" }),
                 "The replacement tip formats both shortcuts and both symbols as inline code");
             Save(Render((FrameworkElement)dialog.Content), "replacement-tip-check.png");
+            Click(FindButton(dialog, "See all"));
+            var list = (StackPanel)viewer.Content;
+            var cells = list.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children.OfType<DockPanel>()).ToArray();
+            Check(list.Children.OfType<UniformGrid>().Count() == 6 && cells.Length == 136 && cells.All(cell => {
+                int start;
+                string code = ((TextBlock)cell.Children[1]).Text;
+                return MathSymbols.Replacement(code, code.Length, out start) == ((TextBlock)cell.Children[0]).Text && start == 0;
+            }), "See all lists every shortcut and alias with its actual replacement in six categories");
+            Save(Render((FrameworkElement)dialog.Content), "replacements-check.png");
+            var lookup = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ReplacementSearch");
+            lookup.Text = "≥"; Pump();
+            Check(FindText(list, ">=") && FindText(list, @"\ge") && FindText(list, @"\geq") && !FindText(list, @"\alpha"),
+                "Symbol search finds shorthand, commands and aliases across categories");
+            Click(FindButton(dialog, "Back"));
+            Check(search.Text == "replacement" && replacement.IsVisible && FindButton(dialog, "See all") != null,
+                "Back restores the filtered Tips list");
             search.Text = "export";
             Pump();
             Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 3] }),
