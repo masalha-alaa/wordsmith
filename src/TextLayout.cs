@@ -14,6 +14,7 @@ namespace Wordsmith
     // Value types keep saved styles, open drafts and document snapshots independent.
     public struct AnnotationStyle
     {
+        internal bool Equation;
         public string Font;
         public bool Bold, Italic, Underline, Strike, Highlight;
         public TextAlignment Alignment;
@@ -105,6 +106,7 @@ namespace Wordsmith
         internal readonly Geometry Background;
         internal readonly Rect Frame;
         internal readonly double Gutter;
+        internal readonly string EquationError;
         private readonly Typeface face;
         private readonly FlowDirection flow;
         private readonly double size;
@@ -118,6 +120,25 @@ namespace Wordsmith
         internal TextLayout(string caption, AnnotationStyle style, double fontSize, double wrapWidth,
             Point origin, bool editing = false)
         {
+            var highlights = new GeometryGroup { FillRule = FillRule.Nonzero };
+            if (style.Equation) {
+                if (!editing) {
+                    try {
+                        Frame = Equation.Layout(caption, style, fontSize, origin, Letters, highlights);
+                        if (style.Background.A != 0)
+                            Background = style.Highlight ? (Geometry)highlights : new RectangleGeometry(Frame);
+                        if (Background != null) Background.Freeze();
+                        Letters.Freeze();
+                        return;
+                    } catch (FormatException ex) {
+                        // Incomplete or unsupported source stays visible and editable.
+                        EquationError = ex.Message;
+                    }
+                }
+                style.Direction = ParagraphDirection.Ltr;
+                style.List = ParagraphList.None;
+                wrapWidth = 0;
+            }
             flow = style.Flow(caption);
             face = new Typeface(style.Family, style.Slant, style.Weight, FontStretches.Normal);
             size = fontSize;
@@ -130,7 +151,6 @@ namespace Wordsmith
             double width = wrapWidth > 0 ? Math.Max(size, wrapWidth - Gutter) :
                 Math.Max(1, Math.Ceiling(lines.Max(t => t.WidthIncludingTrailingWhitespace)));
             double y = origin.Y;
-            var highlights = new GeometryGroup { FillRule = FillRule.Nonzero };
             var decorations = style.Decorations;
             for (int i = 0; i < lines.Length; i++) {
                 var line = lines[i];

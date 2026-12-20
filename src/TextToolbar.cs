@@ -78,8 +78,8 @@ namespace Wordsmith
             var first = Row(panel);
             layer.PreviewMouseDown += OutsideMenu;
             studio.Overlay.Deactivated += HideMenu;
-            var fonts = MenuButton(first, "Font family", "", 128, "Font", FontMenu);
-            refresh.Add(() => ((TextBlock)fonts.Content).Text = style.Family.Source + " ▾");
+            var fonts = MenuButton(first, "Font family", "", 116, "Font", FontMenu);
+            refresh.Add(() => ((TextBlock)fonts.Content).Text = style.Equation ? "Cambria Math" : style.Family.Source + " ▾");
             Divider(first);
             Toggle(first, "Bold (Ctrl+B)", "B", () => style.Bold = !style.Bold, () => style.Bold).FontWeight = FontWeights.Bold;
             Toggle(first, "Italic (Ctrl+I)", "I", () => style.Italic = !style.Italic, () => style.Italic).FontStyle = FontStyles.Italic;
@@ -88,9 +88,19 @@ namespace Wordsmith
             Toggle(first, "Strikethrough", "S", () => style.Strike = !style.Strike,
                 () => style.Strike, "Strikethrough (Ctrl+S)").TextDecorations = TextDecorations.Strikethrough;
             Divider(first);
-            MenuButton(first, "Text styles", "Styles ▾", 111, "Apply or save a text style", StyleMenu);
+            MenuButton(first, "Text styles", "Styles ▾", 82, "Apply or save a text style", StyleMenu);
+
+            Divider(first);
+            MenuButton(first, "Symbols", "Ω ▾", 44, "Insert a symbol", SymbolMenu);
+            var math = ActionButton(first, "Equation mode", "∑ Math", 70, ToggleEquation,
+                "Edit a standalone equation with live preview");
+            refresh.Add(() => {
+                math.Background = style.Equation ? ThemeColors.Active : Brushes.Transparent;
+                ((TextBlock)math.Content).Foreground = style.Equation ? ThemeColors.Mint : ThemeColors.Ink;
+            });
 
             var second = Row(panel);
+            second.HorizontalAlignment = HorizontalAlignment.Center;
             foreach (var alignment in new[] { TextAlignment.Left, TextAlignment.Center, TextAlignment.Right }) {
                 string title = "Align " + alignment.ToString().ToLowerInvariant();
                 var label = Toggle(second, title,
@@ -99,13 +109,26 @@ namespace Wordsmith
                     alignment == TextAlignment.Center ? title : title + " (" + alignment + " Ctrl+Shift)");
                 label.FontFamily = new FontFamily("Segoe MDL2 Assets");
             }
-            var direction = MenuButton(second, "Text direction", "", 48, "Text direction", DirectionMenu);
+            var ordinary = Row(second);
+            var direction = MenuButton(ordinary, "Text direction", "", 48, "Text direction", DirectionMenu);
             refresh.Add(() => direction.Content = DirectionIcon(style.Direction, true));
-            Divider(second);
-            Toggle(second, "Numbered list", "1 ☰", () => ToggleList(ParagraphList.Numbers),
+            Divider(ordinary);
+            Toggle(ordinary, "Numbered list", "1 ☰", () => ToggleList(ParagraphList.Numbers),
                 () => style.List == ParagraphList.Numbers, "Numbered list. Shift+Enter adds an item").FontSize = 13;
-            Toggle(second, "Bulleted list", "• ☰", () => ToggleList(ParagraphList.Bullets),
+            Toggle(ordinary, "Bulleted list", "• ☰", () => ToggleList(ParagraphList.Bullets),
                 () => style.List == ParagraphList.Bullets, "Bullets list. Shift+Enter adds an item");
+            var templates = Row(second);
+            Divider(templates);
+            EquationTemplates(templates);
+            refresh.Add(delegate {
+                ordinary.Visibility = style.Equation ? Visibility.Collapsed : Visibility.Visible;
+                templates.Visibility = style.Equation ? Visibility.Visible : Visibility.Collapsed;
+                fonts.IsEnabled = !style.Equation;
+                fonts.Opacity = style.Equation ? .5 : 1;
+            });
+            Divider(second);
+            Toggle(second, "Superscript", "x²", () => SetScript(ScriptMode.Superscript), () => script == ScriptMode.Superscript);
+            Toggle(second, "Subscript", "x₂", () => SetScript(ScriptMode.Subscript), () => script == ScriptMode.Subscript);
             Divider(second);
             Swatch(second, false);
             Swatch(second, true);
@@ -118,6 +141,12 @@ namespace Wordsmith
             check.TextAlignment = TextAlignment.Center;
             check.Text = "ABC\n✓";
             check.LineHeight = 12;
+            refresh.Add(delegate {
+                var button = (Button)check.Parent;
+                button.IsEnabled = !style.Equation;
+                button.Opacity = style.Equation ? .5 : 1;
+            });
+            BuildEquationPreview(panel);
         }
         private void ToggleList(ParagraphList value)
         {
@@ -345,7 +374,12 @@ namespace Wordsmith
         }
         private void AddPreset(Panel panel, string name, TextPreset preset, double width = 202)
         {
-            ActionButton(panel, name, name, width, () => { style = preset.Style; color = preset.Foreground; }, hint: "");
+            ActionButton(panel, name, name, width, () => {
+                bool equation = style.Equation;
+                style = preset.Style;
+                style.Equation = equation;
+                color = preset.Foreground;
+            }, hint: "");
         }
     }
 }

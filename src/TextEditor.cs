@@ -65,6 +65,7 @@ namespace Wordsmith
             grip.MouseLeftButtonUp += delegate { grip.ReleaseMouseCapture(); input.Focus(); };
             layer.Children.Add(grip);
             BuildToolbar();
+            input.PreviewTextInput += MathInput;
             SetSpellCheck(studio.Prefs.SpellCheck);
             layer.Children.Add(bar);
             input.SizeChanged += delegate { PositionControls(); };
@@ -132,19 +133,22 @@ namespace Wordsmith
 
         private void UpdateLayout()
         {
-            var flow = style.Flow(input.Text);
+            double width = style.Equation ? 0 : wrap;
+            grip.Visibility = style.Equation ? Visibility.Collapsed : Visibility.Visible;
+            var flow = style.Equation ? FlowDirection.LeftToRight : style.Flow(input.Text);
             input.FlowDirection = flow;
             input.TextAlignment = style.LogicalAlignment(flow);
             var layout = new TextLayout(input.Text, style, input.FontSize, wrap, new Point(), true);
             // WPF TextBoxView already reserves two pixels on each horizontal edge.
             input.Padding = new Thickness(layout.Gutter, EditorLayout.Padding, 0, EditorLayout.Padding);
-            input.TextWrapping = wrap > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            input.MinWidth = wrap == 0 && (input.Text.Length == 0 || style.Alignment == TextAlignment.Left)
+            input.TextWrapping = width > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            input.MinWidth = width == 0 && (input.Text.Length == 0 || style.Alignment == TextAlignment.Left)
                 ? EditorLayout.MinimumWidth : 0;
-            input.MaxWidth = wrap > 0 ? double.PositiveInfinity : Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width - origin.X);
-            input.Width = wrap > 0 ? layout.Frame.Width + 2 * Inset : double.NaN;
+            input.MaxWidth = width > 0 ? double.PositiveInfinity : Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width - origin.X);
+            input.Width = width > 0 ? layout.Frame.Width + 2 * Inset : double.NaN;
             background.Data = layout.Background;
             markers.Data = layout.Markers;
+            UpdateEquationPreview();
             // Text decorations invalidate TextBoxView. Redraw after line metrics
             // become available again, without waiting for a change of focus.
             if (spelling != null) input.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,

@@ -220,6 +220,7 @@ namespace Wordsmith
             studio.ResetShortcuts();
             studio.Run("Undo");
             studio.Run("Undo");
+            VerifyEquations(studio, hwnd);
             studio.Run("Size8"); studio.Run("Text");
             var railHandle = new WindowInteropHelper(studio.Rail).Handle;
             Wheel(hwnd, 120);
@@ -4738,6 +4739,105 @@ namespace Wordsmith
             Check(edit.TextWrapping == TextWrapping.NoWrap, "Double-clicking the grip restores automatic width");
         }
 
+        private static void VerifyEquations(Studio studio, IntPtr hwnd)
+        {
+            var style = new AnnotationStyle { Equation = true };
+            const string quadratic = @"x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}";
+            var page = new StackPanel { Background = ThemeColors.Panel, Width = 520 };
+            foreach (var source in new[] { "x^2 + y^2 = r^2", @"\frac{a}{b}", @"\sqrt{x^2+1}",
+                @"\sum_{i=1}^{n} i", @"\int_0^1 x^2\, dx", quadratic, @"\theta \leq \pi \quad \sqrt[3]{\frac{1}{x_i}}",
+                @"\lim_{x\to 0}\frac{\sin x}{x}=1" }) {
+                var rendered = new TextLayout(source, style, 32, 0, new Point());
+                Check(rendered.EquationError == null && rendered.Letters.IsFrozen && !rendered.Letters.Bounds.IsEmpty &&
+                    rendered.Frame.Contains(rendered.Letters.Bounds), "Equation geometry fits the frame for " + source);
+                page.Children.Add(new System.Windows.Shapes.Path { Data = rendered.Letters, Fill = ThemeColors.Mint,
+                    Margin = new Thickness(18, 7, 18, 7), Height = rendered.Frame.Height });
+            }
+            page.Measure(new Size(520, double.PositiveInfinity));
+            page.Arrange(new Rect(page.DesiredSize));
+            Save(Render(page), "equation-examples.png");
+            foreach (var bad in new[] { @"\frac{a}", @"\unknown", "x^", new string('{', 50) + "x", new string('x', 4097) }) {
+                var fallback = new TextLayout(bad, style, 22, 0, new Point());
+                Check(fallback.EquationError != null && !fallback.Letters.Bounds.IsEmpty, "Malformed equation remains editable as source");
+            }
+
+            studio.Run("Text"); Pump();
+            DragOnOverlay(hwnd, 100, 150, 100, 150);
+            var edit = (TextBox)Keyboard.FocusedElement;
+            var overlay = studio.Overlay;
+            Action<string> type = text => {
+                foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            type(@"\alpha \theta \infty \sqrt -> >= != +- \sum \int ");
+            Check(edit.Text == "αθ∞√→≥≠±∑∫", "Space replaces named symbols and operator shortcuts at the caret");
+            edit.Undo(); Pump();
+            Check(edit.Text == @"αθ∞√→≥≠±∑\int", "Undo restores the original shortcut");
+            edit.Text = "H2O";
+            edit.Select(1, 1);
+            Click(FindButton(overlay, "Subscript"));
+            Check(edit.Text == "H₂O", "Subscript converts selected characters");
+            edit.CaretIndex = edit.Text.Length;
+            Click(FindButton(overlay, "Superscript"));
+            type("23 ");
+            Check(edit.Text == "H₂O²³ ", "Superscript typing stops at a space");
+            edit.SelectAll();
+            Click(FindButton(overlay, "Symbols"));
+            var menu = (FrameworkElement)((FrameworkElement)PopupButton("π").Parent).Parent;
+            Save(RenderPopup((Border)((ScrollViewer)menu.Parent).Parent), "symbol-picker.png");
+            Click(PopupButton("π"));
+            Check(edit.Text == "π" && edit.IsKeyboardFocused, "A symbol replaces the selection and returns typing focus");
+            Click(FindButton(overlay, UiText.SpellCheck));
+            var math = FindButton(overlay, "Equation mode");
+            Click(math);
+            Check(math.Background == ThemeColors.Active && edit.ContextMenu == null, "Equation source suspends spelling");
+            Click(math);
+            Check(edit.ContextMenu != null && edit.Text == "π", "Returning to ordinary text restores spelling without losing source");
+            Click(math);
+            edit.SelectAll();
+            type(@"\alpha ");
+            Check(edit.Text == @"\alpha ", "Equation mode preserves typed LaTeX commands and spaces");
+            edit.Text = "π"; edit.SelectAll();
+            Click(FindButton(overlay, "Fraction"));
+            Check(edit.Text == @"\frac{π}{b}" && edit.SelectedText == "b", "Fraction wraps the selection and selects the denominator");
+            edit.Text = @"\frac{a}"; Pump();
+            var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
+            Check(FindText(bar, "Expected a value or group   ·   Shows as source until corrected"), "Incomplete syntax reports a live error");
+            edit.Text = quadratic; Pump();
+            Save(RenderPopup(bar), "equation-toolbar.png");
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            var mark = studio.Document.Marks.Last();
+            Check(mark.Style.Equation && mark.Caption == quadratic && mark.TextFrame.Height > Mark.FontSize(mark.Width),
+                "Enter commits the original equation source with the rendered frame");
+            var move = Matrix.Identity;
+            move.Scale(1.2, .85); move.Rotate(12);
+            var transformed = mark.Transformed(move);
+            var doc = new InkDocument();
+            doc.Add(transformed);
+            var plain = new Mark { Tool = Tool.Text, Caption = "x^2", Color = Colors.White, Width = 3 };
+            plain.Move(new Point(45, 30)); doc.Add(plain);
+            using (var stream = new MemoryStream()) {
+                DrawingPng.Export(doc, studio.Now, 850, 600).Save(stream);
+                stream.Position = 0;
+                var saved = DrawingPng.Read(stream, 850, 600).Marks;
+                Check(saved[0].Style.Equation && saved[0].Caption == quadratic && saved[0].Placement == transformed.Placement &&
+                    !saved[1].Style.Equation && saved[1].Caption == "x^2", "Editable PNG preserves transformed equations alongside literal text");
+            }
+            studio.Run(CommandIds.Select); Pump();
+            Point ink = PointOnText(mark);
+            DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
+            edit = Keyboard.FocusedElement as TextBox;
+            Check(edit != null && edit.Text == quadratic && FindButton(overlay, "Equation mode").Background == ThemeColors.Active,
+                "Double-click reopens an equation in source mode");
+            edit.Text = @"\sqrt{2}";
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            studio.Run("Undo");
+            Check(studio.Document.Marks.Last() == mark, "Equation edits undo as a single annotation");
+            studio.Run("Undo");
+        }
+
         private static void VerifyTextLayout()
         {
             // Version 1 had neither a text attachment ID nor a style record.
@@ -4769,7 +4869,7 @@ namespace Wordsmith
             }
             using (var data = new MemoryStream()) {
                 var writer = new BinaryWriter(data);
-                highlighted.WriteDrawing(writer, null, id => 1, 0);
+                highlighted.WriteDrawing(writer, null, id => 1, 0, 2);
                 writer.Write(new byte[] { 128, 18, 52, 86 }); // Version 3 also stored the previous fill.
                 data.Position = 0;
                 var restored = Mark.ReadDrawing(new BinaryReader(data), null, id => new object(), 3);
