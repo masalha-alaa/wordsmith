@@ -92,9 +92,11 @@ namespace Wordsmith
 
             var second = Row(panel);
             foreach (var alignment in new[] { TextAlignment.Left, TextAlignment.Center, TextAlignment.Right }) {
-                var label = Toggle(second, "Align " + alignment.ToString().ToLowerInvariant(),
+                string title = "Align " + alignment.ToString().ToLowerInvariant();
+                var label = Toggle(second, title,
                     alignment == TextAlignment.Left ? "\uE8E4" : alignment == TextAlignment.Center ? "\uE8E3" : "\uE8E2",
-                    () => style.Alignment = alignment, () => style.Alignment == alignment);
+                    () => style.Alignment = alignment, () => style.Alignment == alignment,
+                    alignment == TextAlignment.Center ? title : title + " (" + alignment + " Ctrl+Shift)");
                 label.FontFamily = new FontFamily("Segoe MDL2 Assets");
             }
             var direction = MenuButton(second, "Text direction", "", 48, "Text direction", DirectionMenu);
@@ -135,17 +137,16 @@ namespace Wordsmith
                 var before = fill ? style.Background : color;
                 var picker = new InkColorPicker(studio.Rail, before, anchor, fill ? "Text background" : "Text color",
                     fill ? "No background" : null, initiallyClear: fill && before.A == 0);
-                Action<Color> previewColor = value => {
+                Action<Color> setColor = value => {
                     if (fill) style.Background = value;
                     else color = value;
-                    Apply();
                 };
-                picker.ColorPicked += previewColor;
-                if (!studio.ShowTextPicker(picker)) previewColor(before);
+                picker.ColorPicked += value => { setColor(value); ApplyColors(); };
+                if (!studio.ShowTextPicker(picker)) setColor(before);
                 else if (picker.ClearRequested) {
                     style.Highlight = false;
-                    previewColor(default(Color));
-                } else previewColor(picker.SelectedColor);
+                    setColor(default(Color));
+                } else setColor(picker.SelectedColor);
             });
             button.BorderThickness = new Thickness(0, 0, 0, 4);
             refresh.Add(() => button.BorderBrush = new SolidColorBrush(fill ? style.Background : color));

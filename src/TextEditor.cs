@@ -119,10 +119,15 @@ namespace Wordsmith
             input.FontWeight = style.Weight;
             input.FontStyle = style.Slant;
             input.TextDecorations = style.Decorations;
+            ApplyColors();
+            RefreshButtons();
+        }
+
+        private void ApplyColors()
+        {
             input.Foreground = markers.Fill = new SolidColorBrush(color);
             background.Fill = new SolidColorBrush(style.Background);
             UpdateLayout();
-            RefreshButtons();
         }
 
         private void UpdateLayout()

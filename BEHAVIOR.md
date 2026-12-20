@@ -46,6 +46,7 @@
 - Update cursors and drag previews on modifier press and release, even when the pointer stays still.
 - Keep the pressed corner fixed during proportional scaling. Changing the dominant drag axis must not shift the shape away from the starting point.
 - Distinguish a click from a drag inside a selection. A click can pick underlying ink, while dragging anywhere inside the box moves the selection.
+- Keep toolbar swatches on the applied color while the canvas previews a pending choice. The text toolbar used to show unconfirmed colors before Apply.
 - Open color pickers on the applied color and opacity. An empty background once previewed as opaque black and an unfilled shape showed its outline color. Select the clear swatch for absent fills.
 - Keep clearing a fill distinct from setting its opacity to zero. Recoloring the outline must not bring back a removed fill.
 - Click through unfilled or fully transparent interiors to reach ink behind them. Outlines and any visible fill intercept clicks. If nothing is behind the click, select the frontmost empty shape.

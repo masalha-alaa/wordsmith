@@ -4574,6 +4574,11 @@ namespace Wordsmith
             Check(edit.LineCount > 1 && Math.Abs(edit.ActualHeight - 2 * EditorLayout.TextInset - wrapped.Frame.Height) < 2,
                 "Long words wrap to the same height in the editor and on the canvas without ellipsis");
             edit.Text = "مرحبا بالعالم\r\nالخط الثاني";
+            foreach (string side in new[] { "Left", "Right" }) {
+                string title = "Align " + side.ToLowerInvariant();
+                var tip = (ToolTip)FindButton(overlay, title).ToolTip;
+                Check((string)tip.Content == title + " (" + side + " Ctrl+Shift)", title + " shows its keyboard hint");
+            }
             Click(FindButton(overlay, "Align right"));
             Check(edit.FlowDirection == FlowDirection.RightToLeft, "The inline editor detects Arabic while typing");
             Click(FindButton(overlay, "Font family"));
@@ -4610,6 +4615,28 @@ namespace Wordsmith
             Click(FindButton(overlay, "Italic (Ctrl+I)"));
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Replace with current formatting"));
+            var foreground = FindButton(overlay, "Text color and opacity");
+            var background = FindButton(overlay, "Background color and opacity");
+            var fillPath = layer.Children.OfType<Canvas>().SelectMany(c => c.Children.OfType<System.Windows.Shapes.Path>())
+                .First(p => BrushColor(p.Fill) == Theme.ColorOf(InkColors.Yellow));
+            foreach (var swatch in new[] { foreground, background }) {
+                bool fill = swatch == background;
+                Func<Color?> preview = () => BrushColor(fill ? fillPath.Fill : edit.Foreground);
+                var original = preview();
+                foreach (string action in new[] { "Cancel", "Apply" }) {
+                    bool live = false;
+                    Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                        var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                        Click(FindButton(picker, "#E28223"));
+                        live = preview() == picker.SelectedColor && preview() != original &&
+                            BrushColor(swatch.BorderBrush) == original;
+                        Click(FindButton(picker, action));
+                    }), DispatcherPriority.ApplicationIdle);
+                    Click(swatch);
+                    Check(live && BrushColor(swatch.BorderBrush) == preview() && (preview() == original) == (action == "Cancel"),
+                        (fill ? "Background" : "Text") + " previews only on the canvas until " + action);
+                }
+            }
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Plain"));
             Click(FindButton(overlay, "Text styles"));
@@ -4634,7 +4661,6 @@ namespace Wordsmith
                     Click(FindButton(picker, "Apply"));
                 }
             }), DispatcherPriority.ApplicationIdle);
-            var background = FindButton(overlay, "Background color and opacity");
             Click(background);
             Check(selectedBackground, "The background picker opens with the applied highlight selected");
             Check(cleared && ((SolidColorBrush)background.BorderBrush).Color.A == 0,
