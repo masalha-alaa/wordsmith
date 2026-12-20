@@ -8,6 +8,7 @@
 - Keep the edited row under the pointer. A longer instruction that wraps during shortcut recording can push the whole list down.
 - Keep search and list actions visible while results scroll. The wheel over a pinned header should still scroll the list.
 - Reserve room for changing status text so a count update cannot move the Apply button or resize its popup.
+- Check that an animation starts before waiting for the UI to become idle. Under load the toolbar could finish folding before the check ran. Verify the final layout separately.
 - Check fields at the widest valid value and at different display scales. Both color pickers must show all of `#RRGGBBAA`, including the opaque `FF`.
 - Align repeated icons to device pixels so identical glyphs stay equally sharp across rows at fractional scaling.
 
