@@ -526,7 +526,7 @@ namespace Wordsmith
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
                 "Esc", "Space", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
             var menuNames = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<Run>())
-                .Where(run => run.FontWeight == FontWeights.Bold).Select(run => run.Text);
+                .Where(run => run.FontWeight == FontWeights.Bold && run.Foreground == ThemeColors.Muted).Select(run => run.Text);
             Check(menuNames.SequenceEqual(new[] { "Select shapes", "Number steps", "Select shapes", "Math", "Ω", "Tooltips",
                 "Partial Erase", "Pen", "Smoothness", "Drawing tools", "Number steps", "Shapes", "Export", "Import",
                 "Horizontal toolbar", "Vertical toolbar", "Hide toolbar" }), "Tips shows menu and control names in bold");

@@ -703,7 +703,7 @@ namespace Wordsmith
         }
         private static Run MenuName(string text)
         {
-            return new Run(text) { FontWeight = FontWeights.Bold, Foreground = ThemeColors.Ink };
+            return new Run(text) { FontWeight = FontWeights.Bold };
         }
         private static Run InlineCode(string text)
         {
