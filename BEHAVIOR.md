@@ -47,6 +47,7 @@
 - Keep validation local to the edited text. Typing used to rescan the entire draft. Shift later marks with their words and discard pending results for deleted occurrences.
 - Let the focused editor handle the wheel. Scrolling inside a text box must leave the drawing width unchanged.
 - Update cursors and drag previews on modifier press and release, even when the pointer stays still.
+- Check Alt-drag alignment in both directions. Text boxes used to miss rectangle guides as both moving objects and targets. Include the full selection bounds even when the background is clear.
 - Keep the pressed corner fixed during proportional scaling. Changing the dominant drag axis must not shift the shape away from the starting point.
 - Distinguish a click from a drag inside a selection. A click can pick underlying ink, while dragging anywhere inside the box moves the selection.
 - Keep toolbar swatches on the applied color while the canvas previews a pending choice. The text toolbar used to show unconfirmed colors before Apply.

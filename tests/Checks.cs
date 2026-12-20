@@ -2576,6 +2576,27 @@ namespace Wordsmith
             Check(doc.Marks[0] == first && doc.NextStepNumber == 3, "Undo restores the badge without restarting the sequence");
             doc.Clear();
             doc.SetNextStepNumber(next);
+
+            var note = new Mark { Tool = Tool.Text, Caption = "Hi", Width = 4, WrapWidth = 100, Color = Colors.Gold };
+            note.Move(new Point(100, 150));
+            doc.Add(note); doc.Add(target);
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 175, 162);
+                Mouse(hwnd, 0x0200, 1, 211, 218);
+                Check(guideCount() == 2, "Alt-dragging the empty part of a text box shows both rectangle guides");
+                Mouse(hwnd, 0x0202, 0, 211, 218);
+            });
+            var alignedNote = doc.Marks[0];
+            Check(alignedNote.VisibleBounds.Right == target.VisibleBounds.Left &&
+                alignedNote.VisibleBounds.Top == target.VisibleBounds.Top && alignedNote.Placement == new Matrix(1, 0, 0, 1, 39, 59) &&
+                guideCount() == 0, "The full unfilled text box snaps to rectangle edges and keeps its size");
+            doc.Clear();
+            doc.Add(moving); doc.Add(alignedNote);
+            WithModifier(0x12, 0xA5, () => DragOnOverlay(hwnd, 165, 165, 181, 165));
+            Rect box = doc.Marks[0].VisibleBounds;
+            Check(box.Left + box.Width / 2 == alignedNote.VisibleBounds.Left + note.WrapWidth / 2 &&
+                box.Top == moving.VisibleBounds.Top, "A rectangle snaps to the center of the moved text box");
+            doc.Clear();
         }
         private static void VerifyAltShapeCenterAlignment(Studio studio, IntPtr hwnd)
         {

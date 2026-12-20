@@ -243,7 +243,7 @@ namespace Wordsmith
         }
         private static bool CanAlign(Mark mark)
         {
-            return mark.Tool == Tool.NumberSteps || Studio.IsShapeTool(mark.Tool);
+            return mark.Tool == Tool.Text || mark.Tool == Tool.NumberSteps || Studio.IsShapeTool(mark.Tool);
         }
         private bool SelectedInkAdjusted { get { return adjustments != null && selected.Any(adjustments.ContainsKey); } }
         private void UpdateAttachments(bool snap, double now)
