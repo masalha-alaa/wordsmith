@@ -1,6 +1,6 @@
 - Before starting any task, read [BEHAVIOR.md](BEHAVIOR.md) and check which past fixes and behavior decisions apply to the work.
 
-- When a task resolves a bug or a general behavior change request, update [BEHAVIOR.md](BEHAVIOR.md) before finishing. Keep entries brief, describe the expected behavior and revise existing entries to avoid duplicates or outdated guidance.
+- When a task resolves a bug or a general behavior change request that may apply to other modules or components, update [BEHAVIOR.md](BEHAVIOR.md) before finishing. Keep entries brief, describe the expected behavior and revise existing entries to avoid duplicates or outdated guidance.
 
 - When starting a new task, work on a new branch from `develop` (unless `devcelop` is behind `master`, in which case pause and notify), and commit and push your changes at the end of the task with a meaningful commit message or a bullet points list if completed more than one item.
 
