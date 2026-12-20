@@ -218,23 +218,26 @@ namespace Wordsmith
             Tip(body, "Temporary selection", "Hold ", new KeyCap(ShortcutText.Control),
                 new Run(" while using a drawing tool or a shape tool to select ink temporarily. Release "), new KeyCap(ShortcutText.Control),
                 new Run(" to resume drawing."));
-            Tip(body, "Select all shapes", "With Select shapes active, press ", new KeyCap(InternalShortcuts.SelectAll.Gesture),
-                new Run(" to select all drawings on the canvas."));
+            Tip(body, "Select all shapes", "With ", MenuName(Studio.TitleOf(CommandIds.Select)), new Run(" active, press "),
+                new KeyCap(InternalShortcuts.SelectAll.Gesture), new Run(" to select all drawings on the canvas."));
             Tip(body, "Shape alignment", "Hold ", new KeyCap(ShortcutText.Alt),
-                new Run(" while dragging selected shapes, text boxes, or Number steps badges to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
+                new Run(" while dragging selected shapes, text boxes, or "), MenuName(UiText.NumberSteps),
+                new Run(" badges to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
             Tip(body, "Proportional scaling", "Hold ", new KeyCap(ShortcutText.Shift),
                 new Run(" while placing a shape to apply proportional scaling and snap lines and arrows in " +
                     ShapeSettings.AngleStepDegrees + "\u00B0 steps."));
             Tip(body, "Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
             Tip(body, "Selection context menu", "Right-click inside a selection for more editing tools.");
-            Tip(body, "Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
+            Tip(body, "Edit text in place", "With ", MenuName(Studio.TitleOf(CommandIds.Select)),
+                new Run(" active, double-click a text annotation to edit it. Press "),
                 new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
                 new KeyCap("Esc"), new Run(" to cancel. Drag the mint handle to wrap text or double-click it to restore automatic width."));
             var replacement = Tip(body, "Automatic replacement", "In regular text, type ", InlineCode(@"\alpha"), new Run(" or "),
                 InlineCode(">="), new Run(" and press "), new KeyCap("Space"), new Run(" to get "),
-                InlineCode("α"), new Run(" or "), InlineCode("≥"),
-                new Run(". In Math mode, symbols appear as you type and the source stays unchanged. " +
-                    "You can discover named shortcuts by hovering over symbols in the Ω menu with Tooltips enabled."));
+                InlineCode("α"), new Run(" or "), InlineCode("≥"), new Run(". In "), MenuName("Math"),
+                new Run(" mode, symbols appear as you type and the source stays unchanged. " +
+                    "You can discover more shortcuts by hovering over symbols in the "), MenuName("Ω"),
+                new Run(" menu with the "), MenuName(UiText.Tooltips), new Run(" setting enabled."));
             var seeAll = TipButton("See all");
             seeAll.HorizontalAlignment = HorizontalAlignment.Left;
             seeAll.Margin = new Thickness(0, 6, 0, 0);
@@ -243,18 +246,22 @@ namespace Wordsmith
             Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
-            Tip(body, "Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
-            Tip(body, "Pen smoothness", "With Pen active, adjust Smoothness in Drawing tools. " +
-                "Wordsmith smooths each new stroke when you lift the pen. At 0%, it keeps the stroke as drawn. " +
-                "Higher settings make larger corrections but may make some strokes look wavier.");
-            Tip(body, "Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
-            Tip(body, "Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
-            Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
-                "Choose Import to restore it.");
-            Tip(body, "Rotate toolbar", "Right-click the toolbar icon and choose " + UiText.HorizontalToolbar +
-                " to arrange the tools in a row, or " + UiText.VerticalToolbar + " to stack them in a column.");
-            Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
-                ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
+            Tip(body, "Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or ",
+                MenuName("Partial Erase"), new Run(" is active."));
+            Tip(body, "Pen smoothness", "With ", MenuName(CommandIds.Pen), new Run(" active, adjust "),
+                MenuName(UiText.Smoothness), new Run(" in "), MenuName(UiText.DrawingTools),
+                new Run(". Wordsmith smooths each new stroke when you lift the pen. At 0%, it keeps the stroke as drawn. " +
+                    "Higher settings make larger corrections but may make some strokes look wavier."));
+            Tip(body, "Number-step restart", "Right-click the canvas while ", MenuName(UiText.NumberSteps),
+                new Run(" is active to restart numbering."));
+            Tip(body, "Custom-shape management", "Right-click a saved shape in ", MenuName(UiText.Shapes),
+                new Run(" to edit or delete it."));
+            Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose ", MenuName(CommandIds.Export),
+                new Run(" to save an editable PNG without the background. Choose "), MenuName(CommandIds.Import), new Run(" to restore it."));
+            Tip(body, "Rotate toolbar", "Right-click the toolbar icon and choose ", MenuName(UiText.HorizontalToolbar),
+                new Run(" to arrange the tools in a row, or "), MenuName(UiText.VerticalToolbar), new Run(" to stack them in a column."));
+            Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose ", MenuName(UiText.HideToolbar),
+                new Run(". Click the Wordsmith icon in the system tray to bring the toolbar back."));
             tab.Search = AddTipSearch(tab);
         }
         private static Button TipButton(string text)
@@ -693,6 +700,10 @@ namespace Wordsmith
             labels.Margin = DetailsLayout.ToggleRowMargin;
             body.Children.Add(labels);
             return labels;
+        }
+        private static Run MenuName(string text)
+        {
+            return new Run(text) { FontWeight = FontWeights.Bold, Foreground = ThemeColors.Ink };
         }
         private static Run InlineCode(string text)
         {

@@ -508,19 +508,28 @@ namespace Wordsmith
                 "Number-step restart", "Custom-shape management",
                 "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
-            string drawingTip = ((TextBlock)tips[tips.Length - 3].Children[1]).Text;
+            Func<StackPanel, string> tipText = row => {
+                var description = (TextBlock)row.Children[1];
+                return new TextRange(description.ContentStart, description.ContentEnd).Text;
+            };
+            string drawingTip = tipText(tips[tips.Length - 3]);
             Check(drawingTip == "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.", "Tips explains how to export and restore an editable PNG");
-            Check(((TextBlock)tips[tips.Length - 2].Children[1]).Text ==
+            Check(tipText(tips[tips.Length - 2]) ==
                 "Right-click the toolbar icon and choose Horizontal toolbar to arrange the tools in a row, or Vertical toolbar to stack them in a column.",
                 "Tips explains how to rotate the toolbar in either direction");
-            Check(((TextBlock)tips.Last().Children[1]).Text ==
+            Check(tipText(tips.Last()) ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
                 "Tips explains how to hide the toolbar and restore it from the tray");
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
                 "Esc", "Space", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+            var menuNames = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<Run>())
+                .Where(run => run.FontWeight == FontWeights.Bold).Select(run => run.Text);
+            Check(menuNames.SequenceEqual(new[] { "Select shapes", "Number steps", "Select shapes", "Math", "Ω", "Tooltips",
+                "Partial Erase", "Pen", "Smoothness", "Drawing tools", "Number steps", "Shapes", "Export", "Import",
+                "Horizontal toolbar", "Vertical toolbar", "Hide toolbar" }), "Tips shows menu and control names in bold");
             Check(AutomationProperties.GetName(tips[1].Children[1]) ==
                 "With Select shapes active, press Ctrl+A to select all drawings on the canvas.",
                 "The select-all tip exposes its keycap text to assistive technology");
@@ -588,7 +597,8 @@ namespace Wordsmith
             Check(!FindText(dialog, "Pen width and ink color are remembered when you close the toolbar.") &&
                 !FindText(dialog, "Mouse-wheel sizing"), "Settings omits the ink preference note and leaves wheel sizing to Tips");
             Click(FindButton(dialog, CommandIds.Tips));
-            Check(FindText(dialog, "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active."),
+            Check(tips.Any(row => row.IsVisible && tipText(row) ==
+                "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active."),
                 "The Tips tab shows wheel sizing help");
             dialog.Close();
         }
