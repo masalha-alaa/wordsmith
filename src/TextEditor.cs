@@ -76,6 +76,11 @@ namespace Wordsmith
                     new TranslateTransform(-input.HorizontalOffset, -input.VerticalOffset);
             }));
             input.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                // WPF can insert a space as an editing command without raising TextInput.
+                if (e.Key == Key.Space && (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0) {
+                    e.Handled = MathSpace();
+                    return;
+                }
                 if (Keyboard.Modifiers != ModifierKeys.Control) return;
                 if (e.Key == Key.B) style.Bold = !style.Bold;
                 else if (e.Key == Key.I) style.Italic = !style.Italic;

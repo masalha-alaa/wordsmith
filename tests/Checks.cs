@@ -4769,6 +4769,27 @@ namespace Wordsmith
                 foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
                 Pump();
             };
+            Action space = delegate {
+                // Use the actual key route. WM_CHAR alone skips WPF's Space command.
+                PostMessage(hwnd, 0x0100, new IntPtr(0x20), new IntPtr(0x00390001));
+                PostMessage(hwnd, 0x0101, new IntPtr(0x20), new IntPtr(unchecked((int)0xC0390001)));
+                Pump();
+            };
+            type(@"\alpha"); space();
+            Check(edit.Text == "α", "Keyboard Space expands a named math shortcut exactly once");
+            type(">="); space();
+            Check(edit.Text == "α≥", "Keyboard Space expands an operator beside another symbol");
+            type(@"\beta"); space(); space();
+            Check(edit.Text == "α≥β ", "A second Space inserts ordinary whitespace");
+            type(@"\unknown"); space();
+            Check(edit.Text == @"α≥β \unknown ", "Unknown shortcuts keep their text and space");
+            edit.Text = @"\theta tail";
+            edit.CaretIndex = 6;
+            space();
+            Check(edit.Text == "θ tail" && edit.CaretIndex == 1, "Keyboard replacement preserves the suffix and caret");
+            edit.Undo(); Pump();
+            Check(edit.Text == @"\theta tail", "One undo restores the keyboard shortcut");
+            edit.Text = "";
             type(@"\alpha \theta \infty \sqrt -> >= != +- \sum \int ");
             Check(edit.Text == "αθ∞√→≥≠±∑∫", "Space replaces named symbols and operator shortcuts at the caret");
             edit.Undo(); Pump();
@@ -4779,8 +4800,8 @@ namespace Wordsmith
             Check(edit.Text == "H₂O", "Subscript converts selected characters");
             edit.CaretIndex = edit.Text.Length;
             Click(FindButton(overlay, "Superscript"));
-            type("23 ");
-            Check(edit.Text == "H₂O²³ ", "Superscript typing stops at a space");
+            type("23"); space(); type("4");
+            Check(edit.Text == "H₂O²³ 4", "Superscript typing stops at a space");
             edit.SelectAll();
             Click(FindButton(overlay, "Symbols"));
             var menu = (FrameworkElement)((FrameworkElement)PopupButton("π").Parent).Parent;
@@ -4795,7 +4816,7 @@ namespace Wordsmith
             Check(edit.ContextMenu != null && edit.Text == "π", "Returning to ordinary text restores spelling without losing source");
             Click(math);
             edit.SelectAll();
-            type(@"\alpha ");
+            type(@"\alpha"); space();
             Check(edit.Text == @"\alpha ", "Equation mode preserves typed LaTeX commands and spaces");
             edit.Text = "π"; edit.SelectAll();
             Click(FindButton(overlay, "Fraction"));
@@ -4803,6 +4824,23 @@ namespace Wordsmith
             edit.Text = @"\frac{a}"; Pump();
             var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
             Check(FindText(bar, "Expected a value or group   ·   Shows as source until corrected"), "Incomplete syntax reports a live error");
+            var panel = ((StackPanel)bar.Child).Children.OfType<Border>().Single();
+            Action<string> setInk = hex => {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    ((TextBox)((Border)picker.Content).FindName("Hex")).Text = hex;
+                    Click(FindButton(picker, "Apply"));
+                }), DispatcherPriority.ApplicationIdle);
+                Click(FindButton(overlay, "Text color and opacity"));
+            };
+            edit.Text = @"\alpha \geq \beta"; Pump();
+            setInk(InkColors.Magenta);
+            Check(panel.Background == ThemeColors.Surface, "Magenta equations use the dark preview");
+            Save(RenderPopup(bar), "equation-magenta.png");
+            setInk(InkColors.Black);
+            Check(panel.Background == ThemeColors.Whiteboard, "Black equations keep a legible light preview");
+            setInk(InkColors.Cyan);
+            Check(panel.Background == ThemeColors.Surface, "Cyan equations return to the dark preview");
             edit.Text = quadratic; Pump();
             Save(RenderPopup(bar), "equation-toolbar.png");
             PressKey(hwnd, 0x0D, 0x001C0001);

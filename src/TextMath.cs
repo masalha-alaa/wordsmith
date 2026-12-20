@@ -42,18 +42,28 @@ namespace Wordsmith
             } else script = script == value ? ScriptMode.Normal : value;
         }
 
+        private bool MathSpace()
+        {
+            if (style.Equation) return false;
+            if (script != ScriptMode.Normal) {
+                script = ScriptMode.Normal;
+                RefreshButtons();
+            }
+            if (input.SelectionLength != 0) return false;
+            int end = input.CaretIndex, start;
+            string replacement = MathSymbols.Replacement(input.Text, end, out start);
+            if (replacement == null) return false;
+            input.Select(start, end - start);
+            InsertText(replacement, replacement.Length);
+            return true;
+        }
+
         private void MathInput(object sender, TextCompositionEventArgs e)
         {
             if (style.Equation || e.Text.Length != 1) return;
-            if (e.Text == " " && input.SelectionLength == 0) {
-                int end = input.CaretIndex, start;
-                string replacement = MathSymbols.Replacement(input.Text, end, out start);
-                if (replacement != null) {
-                    input.Select(start, end - start);
-                    InsertText(replacement, replacement.Length);
-                    e.Handled = true;
-                    return;
-                }
+            if (e.Text == " ") {
+                e.Handled = MathSpace();
+                return;
             }
             if (script == ScriptMode.Normal) return;
             string text = MathSymbols.Script(e.Text, script == ScriptMode.Superscript);
@@ -126,6 +136,22 @@ namespace Wordsmith
             bar.SizeChanged += delegate { PositionControls(); };
         }
 
+        private static Color Over(Color top, Color bottom)
+        {
+            double alpha = top.A / 255.0;
+            return Color.FromRgb((byte)Math.Round(top.R * alpha + bottom.R * (1 - alpha)),
+                (byte)Math.Round(top.G * alpha + bottom.G * (1 - alpha)),
+                (byte)Math.Round(top.B * alpha + bottom.B * (1 - alpha)));
+        }
+
+        private static double PreviewContrast(Color ink, Color fill, Brush panel)
+        {
+            var paper = Over(fill, ((SolidColorBrush)panel).Color);
+            var text = Over(ink, paper);
+            double a = Theme.Luminance(paper) + .05, b = Theme.Luminance(text) + .05;
+            return Math.Max(a, b) / Math.Min(a, b);
+        }
+
         private void UpdateEquationPreview()
         {
             equationPanel.Visibility = style.Equation ? Visibility.Visible : Visibility.Collapsed;
@@ -141,7 +167,9 @@ namespace Wordsmith
                     layout.EquationError + "   ·   Shows as source until corrected";
                 return;
             }
-            equationPanel.Background = color.R * .299 + color.G * .587 + color.B * .114 < 105
+            // Prefer the toolbar surface at 3:1 contrast or better, including translucent ink.
+            double contrast = PreviewContrast(color, style.Background, ThemeColors.Surface);
+            equationPanel.Background = contrast < 3 && PreviewContrast(color, style.Background, ThemeColors.Whiteboard) > contrast
                 ? ThemeColors.Whiteboard : ThemeColors.Surface;
             equationCanvas.Width = layout.Frame.Width;
             equationCanvas.Height = layout.Frame.Height;

@@ -22,6 +22,11 @@ namespace Wordsmith
             color = Color.FromArgb(alpha, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
             return true;
         }
+        internal static double Luminance(Color color)
+        {
+            // ScRGB channels are already linear.
+            return .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
+        }
         internal static string HexColor(Color color)
         {
             string rgb = string.Format(CultureInfo.InvariantCulture, "{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B);

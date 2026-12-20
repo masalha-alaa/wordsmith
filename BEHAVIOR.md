@@ -10,6 +10,7 @@
 - Reserve room for changing status text so a count update cannot move the Apply button or resize its popup.
 - Check that an animation starts before waiting for the UI to become idle. Under load the toolbar could finish folding before the check ran. Verify the final layout separately.
 - Check fields at the widest valid value and at different display scales. Both color pickers must show all of `#RRGGBBAA`, including the opaque `FF`.
+- Prefer the dark preview when text is legible against it. A brightness cutoff once gave readable magenta equations a white panel. Check contrast with the applied color and opacity.
 - Align repeated icons to device pixels so identical glyphs stay equally sharp across rows at fractional scaling.
 - All context menus must use Wordsmith’s shared context menu styling, including backgrounds, borders, spacing, typography and hover states.
 
@@ -37,6 +38,7 @@
 
 ## Input and state
 
+- Test keyboard shortcuts through key events as well as direct text input. Space used to bypass symbol replacement because the editor handled the key before sending a character.
 - Enforce digit and length limits on paste as well as typing. Allow replacement of selected digits and prevent spaces or drops from bypassing validation.
 - A slider track press should jump to the nearest step and start dragging in one gesture. End the drag on release or lost capture.
 - Changing text formatting must preserve validation marks. Underlining a word used to hide its spelling error until focus returned.
