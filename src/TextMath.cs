@@ -1,0 +1,182 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace Wordsmith
+{
+    internal sealed partial class TextEditor
+    {
+        private enum ScriptMode { Normal, Superscript, Subscript }
+        private ScriptMode script;
+        private readonly Border equationPanel = Theme.Box(ThemeColors.Surface, 6, 4);
+        private readonly Canvas equationCanvas = new Canvas();
+        private readonly Path equationInk = new Path(), equationFill = new Path();
+        private readonly TextBlock equationHint = Theme.Label("", AppFonts.MenuHint, ThemeColors.Muted);
+
+        private void ToggleEquation()
+        {
+            script = ScriptMode.Normal;
+            style.Equation = !style.Equation;
+            SetSpellCheck(spellRequested);
+        }
+
+        private void InsertText(string value, int caret, int length = 0)
+        {
+            int start = input.SelectionStart;
+            input.SelectedText = value;
+            input.Select(start + caret, length);
+        }
+
+        private void SetScript(ScriptMode value)
+        {
+            if (style.Equation) {
+                Template(value == ScriptMode.Superscript ? "^" : "_", "2", "");
+            } else if (input.SelectionLength > 0) {
+                string converted = MathSymbols.Script(input.SelectedText, value == ScriptMode.Superscript);
+                InsertText(converted, 0, converted.Length);
+                script = ScriptMode.Normal;
+            } else script = script == value ? ScriptMode.Normal : value;
+        }
+
+        private bool MathSpace()
+        {
+            if (style.Equation) return false;
+            if (script != ScriptMode.Normal) {
+                script = ScriptMode.Normal;
+                RefreshButtons();
+            }
+            if (input.SelectionLength != 0) return false;
+            int end = input.CaretIndex, start;
+            string replacement = MathSymbols.Replacement(input.Text, end, out start);
+            if (replacement == null) return false;
+            input.Select(start, end - start);
+            InsertText(replacement, replacement.Length);
+            return true;
+        }
+
+        private void MathInput(object sender, TextCompositionEventArgs e)
+        {
+            if (style.Equation || e.Text.Length != 1) return;
+            if (e.Text == " ") {
+                e.Handled = MathSpace();
+                return;
+            }
+            if (script == ScriptMode.Normal) return;
+            string text = MathSymbols.Script(e.Text, script == ScriptMode.Superscript);
+            if (text != e.Text) {
+                InsertText(text, text.Length);
+                e.Handled = true;
+            } else {
+                script = ScriptMode.Normal;
+                RefreshButtons();
+            }
+        }
+
+        private FrameworkElement SymbolMenu()
+        {
+            var menu = new StackPanel();
+            foreach (var section in MathSymbols.Sections) {
+                var heading = Theme.Label(section.Title, AppFonts.MenuHint, ThemeColors.Muted, true);
+                heading.Margin = new Thickness(6, 6, 0, 3);
+                menu.Children.Add(heading);
+                var group = new UniformGrid { Columns = 10 };
+                foreach (var entry in section.Items) {
+                    string symbol = entry.Value;
+                    var button = ActionButton(group, symbol, symbol, 30,
+                        () => InsertText(symbol, symbol.Length), symbol + "   \\" + entry.Key);
+                    var label = (TextBlock)button.Content;
+                    label.FontFamily = new FontFamily("Cambria Math");
+                    label.FontSize = 18;
+                }
+                menu.Children.Add(group);
+            }
+            return ScrollMenu(menu);
+        }
+
+        private void EquationTemplates(Panel row)
+        {
+            ActionButton(row, "Fraction", "½", 30, () => Template(@"\frac", "a", "{b}"), "Fraction   \\frac{a}{b}");
+            ActionButton(row, "Square root", "√", 30, () => Template(@"\sqrt", "x", ""), "Square root   \\sqrt{x}");
+            ActionButton(row, "Summation", "∑", 30, () => Template(@"\sum_{i=1}^{n}", "i", ""), "Sum with limits");
+            ActionButton(row, "Integral", "∫", 30, () => Template(@"\int_{0}^{1}", "x", @"\,dx"), "Integral with limits");
+        }
+
+        private void Template(string prefix, string placeholder, string suffix)
+        {
+            bool selected = input.SelectionLength > 0;
+            string body = selected ? input.SelectedText : placeholder;
+            string expression = prefix + "{" + body + "}" + suffix;
+            if (!selected) InsertText(expression, prefix.Length + 1, body.Length);
+            else if (suffix == "{b}") InsertText(expression, expression.Length - 2, 1);
+            else InsertText(expression, expression.Length);
+        }
+
+        private void BuildEquationPreview(Panel panel)
+        {
+            equationPanel.Margin = new Thickness(2, 5, 2, 2);
+            equationPanel.Visibility = Visibility.Collapsed;
+            equationPanel.BorderBrush = ThemeColors.Edge;
+            equationPanel.BorderThickness = ControlLayout.Border;
+            equationCanvas.Children.Add(equationFill);
+            equationCanvas.Children.Add(equationInk);
+            equationInk.Name = "EquationPreview";
+            equationInk.IsHitTestVisible = false;
+            var content = new Grid { MinHeight = 50, MaxWidth = 440 };
+            content.Children.Add(new Viewbox { Child = equationCanvas, StretchDirection = StretchDirection.DownOnly,
+                MaxHeight = Math.Min(130, workArea.Height * .2), Margin = new Thickness(4) });
+            equationHint.HorizontalAlignment = HorizontalAlignment.Center;
+            equationHint.TextTrimming = TextTrimming.CharacterEllipsis;
+            content.Children.Add(equationHint);
+            equationPanel.Child = content;
+            panel.Children.Add(equationPanel);
+            bar.SizeChanged += delegate { PositionControls(); };
+        }
+
+        private static Color Over(Color top, Color bottom)
+        {
+            double alpha = top.A / 255.0;
+            return Color.FromRgb((byte)Math.Round(top.R * alpha + bottom.R * (1 - alpha)),
+                (byte)Math.Round(top.G * alpha + bottom.G * (1 - alpha)),
+                (byte)Math.Round(top.B * alpha + bottom.B * (1 - alpha)));
+        }
+
+        private static double PreviewContrast(Color ink, Color fill, Brush panel)
+        {
+            var paper = Over(fill, ((SolidColorBrush)panel).Color);
+            var text = Over(ink, paper);
+            double a = Theme.Luminance(paper) + .05, b = Theme.Luminance(text) + .05;
+            return Math.Max(a, b) / Math.Min(a, b);
+        }
+
+        private void UpdateEquationPreview()
+        {
+            equationPanel.Visibility = style.Equation ? Visibility.Visible : Visibility.Collapsed;
+            if (!style.Equation) return;
+            var layout = new TextLayout(input.Text, style, input.FontSize, 0, new Point());
+            bool valid = layout.EquationError == null;
+            equationCanvas.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
+            equationHint.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+            if (!valid) {
+                equationPanel.Background = ThemeColors.Surface;
+                equationHint.Foreground = input.Text.Length == 0 ? ThemeColors.Muted : ThemeColors.ShortcutError;
+                equationHint.Text = input.Text.Length == 0 ? @"Type an equation, e.g.   \frac{a}{b} + x^2" :
+                    layout.EquationError + "   ·   Shows as source until corrected";
+                return;
+            }
+            // Prefer the toolbar surface at 3:1 contrast or better, including translucent ink.
+            double contrast = PreviewContrast(color, style.Background, ThemeColors.Surface);
+            equationPanel.Background = contrast < 3 && PreviewContrast(color, style.Background, ThemeColors.Whiteboard) > contrast
+                ? ThemeColors.Whiteboard : ThemeColors.Surface;
+            equationCanvas.Width = layout.Frame.Width;
+            equationCanvas.Height = layout.Frame.Height;
+            equationInk.Data = layout.Letters;
+            equationInk.Fill = input.Foreground;
+            equationFill.Data = layout.Background;
+            equationFill.Fill = background.Fill;
+        }
+    }
+}

@@ -26,8 +26,11 @@ namespace Wordsmith
         private readonly List<SpellingIssue> skipped = new List<SpellingIssue>();
         private readonly HashSet<string> ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        private bool spellRequested;
         internal void SetSpellCheck(bool enabled)
         {
+            spellRequested = enabled;
+            enabled = enabled && !style.Equation;
             if (enabled == (spelling != null)) return;
             if (enabled) {
                 spelling = new SpellingMarks(input);
