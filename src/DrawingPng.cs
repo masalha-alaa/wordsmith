@@ -14,7 +14,7 @@ namespace Wordsmith
     {
         // A standard PNG text entry keeps the preview readable in ordinary image viewers.
         private const string Query = "/tEXt/{str=Wordsmith}";
-        private const int Version = 2;
+        private const int Version = 3;
         private const int MaxBytes = 32 * 1024 * 1024;
         private const int MaxMarks = 50000;
 
@@ -40,8 +40,11 @@ namespace Wordsmith
             var metadata = new BitmapMetadata("png");
             using (var data = new MemoryStream()) {
                 using (var writer = new BinaryWriter(data, System.Text.Encoding.UTF8, true)) {
-                    // Keep drawings without text readable in earlier builds.
-                    writer.Write(marks.Any(m => m.Tool == Tool.Text) ? Version : 1);
+                    // Use the oldest format that can preserve the drawing.
+                    int version = marks.Any(m => m.Tool == Tool.Text) ? 2 : 1;
+                    if (marks.Any(m => m.Tool == Tool.Text && m.Style.BackgroundBeforeHighlight != default(Color)))
+                        version = 3;
+                    writer.Write(version);
                     writer.Write(document.NextStepNumber);
                     // Store only templates used on this canvas, once per distinct stamp design.
                     var shapes = marks.Where(m => m.Tool == Tool.Custom).Select(m => m.ShapeTemplate).Distinct().ToList();
@@ -59,7 +62,7 @@ namespace Wordsmith
                     };
                     writer.Write(marks.Count);
                     foreach (var mark in marks) {
-                        mark.WriteDrawing(writer, shapes, id, now);
+                        mark.WriteDrawing(writer, shapes, id, now, version);
                         if (data.Length > MaxBytes) throw new InvalidDataException("This drawing is too large to export.");
                     }
                 }
@@ -148,7 +151,7 @@ namespace Wordsmith
         }
 
         // Save original coordinates and the separate placement so text and connectors stay editable.
-        internal void WriteDrawing(BinaryWriter writer, List<CustomShape> shapes, Func<object, int> id, double now)
+        internal void WriteDrawing(BinaryWriter writer, List<CustomShape> shapes, Func<object, int> id, double now, int version)
         {
             var transform = Placement;
             if (!transform.HasInverse || groups.Length > MaxGroupDepth)
@@ -180,6 +183,7 @@ namespace Wordsmith
                 writer.Write((byte)Style.List); writer.Write(Style.Highlight);
                 WriteColor(writer, Style.Background, Alpha(now));
                 writer.Write(Coordinate(WrapWidth));
+                if (version >= 3) WriteColor(writer, Style.BackgroundBeforeHighlight, Alpha(now));
             }
             if (Tool == Tool.NumberSteps) writer.Write(StepNumber);
             if (Tool == Tool.Custom) {
@@ -244,6 +248,7 @@ namespace Wordsmith
                         List = (ParagraphList)reader.ReadByte(), Highlight = reader.ReadBoolean(), Background = ReadColor(reader)
                     };
                     mark.WrapWidth = Coordinate(reader.ReadDouble());
+                    if (version >= 3) mark.Style.BackgroundBeforeHighlight = ReadColor(reader);
                     if (mark.WrapWidth < 0 || mark.Style.Alignment > TextAlignment.Center ||
                         mark.Style.Direction > ParagraphDirection.Rtl || mark.Style.List > ParagraphList.Numbers)
                         throw new InvalidDataException();

@@ -19,6 +19,25 @@ namespace Wordsmith
         public ParagraphDirection Direction;
         public ParagraphList List;
         public Color Background;
+        public Color BackgroundBeforeHighlight;
+
+        internal void ToggleHighlight(Color lastColor)
+        {
+            if (Highlight) {
+                Background = BackgroundBeforeHighlight;
+                BackgroundBeforeHighlight = default(Color);
+            } else {
+                BackgroundBeforeHighlight = Background;
+                if (Background.A == 0) Background = lastColor;
+            }
+            Highlight = !Highlight;
+        }
+
+        internal void ClearBackground()
+        {
+            Highlight = false;
+            Background = BackgroundBeforeHighlight = default(Color);
+        }
 
         private static readonly Lazy<Dictionary<string, FontFamily>> installed =
             new Lazy<Dictionary<string, FontFamily>>(() => Fonts.SystemFontFamilies

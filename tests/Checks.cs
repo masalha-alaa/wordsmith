@@ -4521,6 +4521,51 @@ namespace Wordsmith
             while (marks.Issues.Count == 0 && clock.Elapsed.TotalSeconds < 8) WaitForUi(TimeSpan.FromMilliseconds(40));
         }
 
+        private static void VerifyLineHighlight(Studio studio)
+        {
+            var toggle = FindButton(studio.Overlay, "Highlight each line");
+            var background = FindButton(studio.Overlay, "Background color and opacity");
+            Func<bool> active = () => toggle.Background == ThemeColors.Active;
+            Func<Color> current = () => ((SolidColorBrush)background.BorderBrush).Color;
+            Action<string, string> pick = (hex, action) => {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    if (hex == null) Click(FindButton(picker, "No background"));
+                    else ((TextBox)((Border)picker.Content).FindName("Hex")).Text = hex;
+                    Click(FindButton(picker, action));
+                }), DispatcherPriority.ApplicationIdle);
+                Click(background);
+            };
+
+            Check((string)((ToolTip)toggle.ToolTip).Content == "Line highlight", "H has the short line highlight tooltip");
+            Click(toggle);
+            Check(active() && current() == Theme.ColorOf(InkColors.Yellow), "Highlight starts yellow on plain text");
+            Click(toggle);
+            Check(!active() && current().A == 0, "Turning off highlight leaves plain text without a background");
+
+            pick("#12345680", "Apply");
+            var original = Color.FromArgb(128, 18, 52, 86);
+            Click(toggle);
+            Check(active() && current() == original, "Highlight starts with the applied background color and opacity");
+            pick("#E28223CC", "Apply");
+            var orange = Color.FromArgb(204, 226, 130, 35);
+            Check(active() && current() == orange, "Applying a new highlight color keeps line mode active");
+            pick(null, "Cancel");
+            Check(active() && current() == orange, "Canceling No background preserves the highlight");
+            Click(toggle);
+            Check(!active() && current() == original, "H restores the full background with its original color and opacity");
+
+            Click(toggle);
+            pick(null, "Apply");
+            Check(!active() && current().A == 0, "No background clears both line mode and the previous fill");
+            Click(toggle);
+            Check(active() && current() == orange, "Plain text reuses the last applied line highlight color and opacity");
+            pick("#445566FF", "Cancel");
+            Click(toggle);
+            Check(!active() && current().A == 0 && studio.LastHighlightColor == orange,
+                "Cancel leaves highlight memory intact and H cannot bring back a cleared background");
+        }
+
         private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
         {
             var overlay = studio.Overlay;
@@ -4549,6 +4594,7 @@ namespace Wordsmith
             Click(FindButton(overlay, "Text direction"));
             Click(PopupButton("Auto"));
             edit.Text = "First line of text\r\nSecond";
+            VerifyLineHighlight(studio);
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Highlight"));
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
@@ -4695,6 +4741,24 @@ namespace Wordsmith
                 var old = Mark.ReadDrawing(new BinaryReader(data), null, id => null, 1);
                 Check(old.Caption == "Old note" && old.Style.Direction == ParagraphDirection.Ltr &&
                     old.AttachmentAnchors.Length == 8 && old.WrapWidth == 0, "Legacy PNG text loads with its original defaults");
+            }
+            var highlighted = new Mark { Tool = Tool.Text, Caption = "Note", Width = 3, Color = Colors.Black };
+            highlighted.Move(new Point(5, 5));
+            var previous = Color.FromArgb(128, 18, 52, 86);
+            highlighted.Style.Background = previous;
+            highlighted.Style.ToggleHighlight(Colors.Yellow);
+            highlighted.Style.Background = Colors.Orange;
+            var drawing = new InkDocument();
+            drawing.Add(highlighted);
+            using (var data = new MemoryStream()) {
+                DrawingPng.Export(drawing, 0, 150, 100).Save(data);
+                data.Position = 0;
+                var reopened = DrawingPng.Read(data, 150, 100).Marks.Single().Style;
+                Check(reopened.Highlight && reopened.Background == Colors.Orange,
+                    "Editable PNG reopens with the selected line highlight");
+                reopened.ToggleHighlight(Colors.Yellow);
+                Check(!reopened.Highlight && reopened.Background == previous,
+                    "Turning off a reopened highlight restores the underlying full background");
             }
             var style = new AnnotationStyle { Background = Colors.Yellow, Highlight = true };
             var layout = new TextLayout("Long line\nHi", style, 24, 200, new Point());

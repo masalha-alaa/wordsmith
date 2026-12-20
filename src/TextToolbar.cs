@@ -109,10 +109,8 @@ namespace Wordsmith
             Divider(second);
             Swatch(second, false);
             Swatch(second, true);
-            var highlight = Toggle(second, "Highlight each line", "H", delegate {
-                style.Highlight = !style.Highlight;
-                if (style.Highlight && style.Background.A == 0) style.Background = Theme.ColorOf(InkColors.Yellow);
-            }, () => style.Highlight, "Switch between line highlights and a full background");
+            var highlight = Toggle(second, "Highlight each line", "H",
+                () => style.ToggleHighlight(studio.LastHighlightColor), () => style.Highlight, "Line highlight");
             highlight.TextAlignment = TextAlignment.Center;
             highlight.Width = 18;
             highlight.Background = Theme.Brush("#38FFE174");
@@ -136,17 +134,19 @@ namespace Wordsmith
                 var anchor = new Rect(bar.PointToScreen(new Point()), bar.PointToScreen(new Point(bar.ActualWidth, bar.ActualHeight)));
                 var before = fill ? style.Background : color;
                 var picker = new InkColorPicker(studio.Rail, before, anchor, fill ? "Text background" : "Text color",
-                    fill ? "No background" : null, initiallyClear: fill && before.A == 0);
+                    fill ? "No background" : null, initiallyClear: fill && before.A == 0 && !style.Highlight);
                 Action<Color> setColor = value => {
                     if (fill) style.Background = value;
                     else color = value;
                 };
                 picker.ColorPicked += value => { setColor(value); ApplyColors(); };
                 if (!studio.ShowTextPicker(picker)) setColor(before);
-                else if (picker.ClearRequested) {
-                    style.Highlight = false;
-                    setColor(default(Color));
-                } else setColor(picker.SelectedColor);
+                else if (picker.ClearRequested) style.ClearBackground();
+                else {
+                    setColor(picker.SelectedColor);
+                    if (fill && style.Highlight && picker.SelectedColor.A != 0)
+                        studio.LastHighlightColor = picker.SelectedColor;
+                }
             });
             button.BorderThickness = new Thickness(0, 0, 0, 4);
             refresh.Add(() => button.BorderBrush = new SolidColorBrush(fill ? style.Background : color));
