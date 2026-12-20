@@ -169,6 +169,10 @@ namespace Wordsmith
             ScreenshotOutputSetting(body);
             body.Children.Add(Heading(UiText.Ink));
             ClickShapeSizeSetting(body);
+            Toggle(body, UiText.SpellCheck, HelpText.SpellCheck, studio.Prefs.SpellCheck, v => {
+                studio.Prefs.SpellCheck = v;
+                studio.Overlay.SetSpellCheck(v);
+            });
             Toggle(body, UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
                 studio.Prefs.SnapShapeAttachments = v;
                 studio.Overlay.RefreshMode();

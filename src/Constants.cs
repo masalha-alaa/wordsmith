@@ -483,6 +483,7 @@ namespace Wordsmith
         internal const string NumberSteps = "Number steps";
         internal const string NextNumber = "Next number";
         internal const string RestartSteps = "Restart at {0}";
+        internal const string SpellCheck = "Spell check";
         internal const string RestartNumberStepsAtZero = "Restart Number steps at 0";
         internal const string SnapShapeAttachments = "Attach shapes";
         internal const string Shapes = "Shapes";
@@ -574,6 +575,7 @@ namespace Wordsmith
         internal const string SaveCapture = "Opens the PNG save dialog.";
         internal const string SaveAndCopyCapture = "Copies to the clipboard and opens the save dialog.";
         internal const string CopyCapture = "Copies the screenshot to the clipboard.";
+        internal const string SpellCheck = "Underline spelling errors while editing text. Right-click an underlined word for suggestions from Windows.";
         internal const string RestartNumberStepsAtZero = "Start Number steps at 0 when Wordsmith opens, when you click Restart, or when you right-click the canvas with Number steps active. Turn this off to start at 1.";
         internal const string SnapShapeAttachments = "Attach line and arrow ends to other shapes by snapping them to a shape’s anchor points. The shapes stay connected when you move either one.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";

@@ -232,6 +232,7 @@ namespace Wordsmith
             Check(studio.Prefs.Width == 9 && edit.FontSize == Mark.FontSize(9) && !studio.Wheel(120),
                 "Wheel input is available to the editor and leaves the shared size alone while a text box is open");
             VerifyFormattingBar(studio, hwnd, edit);
+            VerifySpelling(studio, hwnd, edit);
             PressKey(hwnd, 0x1B, 0x00010001);
             Wheel(railHandle, -120);
             Check(studio.Tool == Tool.Text && studio.Prefs.Width == 8,
@@ -350,6 +351,14 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
+            var spell = FindButton(dialog, "Spell check off");
+            Check(spell != null && !studio.Prefs.SpellCheck, "Spell check is off by default in Ink settings");
+            Click(spell);
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var spellPrefs = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(spellPrefs.SpellCheck && FindButton(dialog, "Spell check on") == spell, "Settings saves the spell check preference in place");
+            }
+            Click(spell);
             var attachments = FindButton(dialog, "Attach shapes on");
             Check(attachments != null && studio.Prefs.SnapShapeAttachments, "Shape attachment snapping is on by default");
             Click(attachments);
@@ -4326,6 +4335,90 @@ namespace Wordsmith
                 samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
                 "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
         }
+        private static void VerifySpelling(Studio studio, IntPtr hwnd, TextBox edit)
+        {
+            var overlay = studio.Overlay;
+            var button = FindButton(overlay, UiText.SpellCheck);
+            Check(!studio.Prefs.SpellCheck && edit.ContextMenu == null && button != null,
+                "Spell check is opt-in and leaves the standard editor menu alone when off");
+            Check(WindowsSpelling.Language('م', "en-US") == "ar-SA" && WindowsSpelling.Language('ש', "en-US") == "he-IL" &&
+                WindowsSpelling.Language('m', "he-IL") == "en-US" && WindowsSpelling.Language('m', "en-GB") == "en-GB",
+                "Spelling follows the keyboard and switches scripts for mixed English, Arabic and Hebrew");
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Plain"));
+            edit.Text = "mispelled test mispelled";
+            Click(button);
+            var layer = AdornerLayer.GetAdornerLayer(edit);
+            Check(layer != null && layer.GetAdorners(edit) != null, "Spell check attaches editor-only feedback");
+            var marks = layer.GetAdorners(edit).OfType<SpellingMarks>().Single();
+            WaitForSpelling(marks);
+            Check(marks.Issues.Count == 2 && marks.Issues[0].Start == 0 && marks.Issues[1].Start == 15 &&
+                marks.Issues[0].Word == "mispelled", "Windows finds both misspellings");
+            Check(VisualTreeHelper.GetDrawing(marks) != null && !studio.Prefs.SpellCheck, "The temporary check draws marks without changing Settings");
+
+            Action open = delegate {
+                var rect = edit.GetRectFromCharacterIndex(3);
+                var p = edit.TranslatePoint(new Point(rect.Left, rect.Top + rect.Height / 2), (Canvas)overlay.Content);
+                RightClickOverlay(studio, hwnd, (int)p.X, (int)p.Y);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "Checking spelling…") &&
+                    clock.Elapsed.TotalSeconds < 6) WaitForUi(TimeSpan.FromMilliseconds(40));
+                Check(edit.ContextMenu.IsOpen && edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "misspelled"),
+                    "Right-click on the marked word offers a correction");
+            };
+            open();
+            Save(RenderPopup(edit.ContextMenu), "spelling-menu.png");
+            Choose(edit.ContextMenu, "misspelled");
+            Check(edit.Text == "misspelled test mispelled", "Choosing a suggestion changes only that occurrence");
+            edit.Undo(); Pump();
+            Check(edit.Text == "mispelled test mispelled", "A spelling correction is one editor undo");
+            WaitForSpelling(marks);
+            open(); Choose(edit.ContextMenu, "Ignore");
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Start == 15, "Ignore leaves the second occurrence marked");
+            edit.Text = "test";
+            edit.Text = "mispelled test mispelled";
+            WaitForSpelling(marks);
+            open(); Choose(edit.ContextMenu, "Ignore all");
+            Check(marks.Issues.Count == 0 && studio.Prefs.SpellingWords.Count == 0, "Ignore all is temporary");
+            edit.Text = "mispelled";
+            Click(button);
+            Check(edit.ContextMenu == null && (layer.GetAdorners(edit) ?? new Adorner[0]).Length == 0,
+                "Turning spell check off removes the marks and cancels pending work");
+            studio.Prefs.SpellCheck = true;
+            overlay.FinishText(false);
+            studio.Run("Text"); Pump();
+            DragOnOverlay(hwnd, 25, 25, 25, 25);
+            edit = (TextBox)Keyboard.FocusedElement;
+            layer = AdornerLayer.GetAdornerLayer(edit);
+            Check(edit.ContextMenu != null && layer.GetAdorners(edit) != null, "Enabling the preference checks new drafts");
+            marks = layer.GetAdorners(edit).OfType<SpellingMarks>().Single();
+            edit.Text = "mispelled مرحبا שלום";
+            WaitForSpelling(marks);
+            open(); Choose(edit.ContextMenu, "Add to dictionary");
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var settings = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(settings.SpellingWords.Contains("mispelled") && !marks.Issues.Any(i => i.Word == "mispelled"),
+                    "Adding a word removes its marks and saves it to the app dictionary");
+            }
+            edit.Text = "שלום שלווווווווום مرحبااااااااااا mispelled speling";
+            WaitForSpelling(marks);
+            Check(!marks.Issues.Any(i => i.Word == "mispelled") && marks.Issues.Any(i => i.Word == "speling"),
+                "A saved word stays accepted during mixed-language edits");
+            var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, UiText.SpellCheck) != null);
+            Save(RenderPopup(bar), "spelling-toolbar.png");
+            studio.Prefs.SpellingWords.Clear();
+            studio.Prefs.SpellCheck = false;
+            studio.SavePreferences();
+            overlay.SetSpellCheck(false);
+            edit.Text = "";
+        }
+
+        private static void WaitForSpelling(SpellingMarks marks)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (marks.Issues.Count == 0 && clock.Elapsed.TotalSeconds < 8) WaitForUi(TimeSpan.FromMilliseconds(40));
+        }
+
         private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
         {
             var overlay = studio.Overlay;

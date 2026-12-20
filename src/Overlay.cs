@@ -136,6 +136,10 @@ namespace Wordsmith
             if (selection.Active) FinishGesture();
             selection.Recolor(color);
         }
+        internal void SetSpellCheck(bool enabled)
+        {
+            if (formatting != null) formatting.SetSpellCheck(enabled);
+        }
         internal bool HasTextEditor { get { return editor != null; } }
         private bool DesktopInputEnabled { get { return studio.Tool != Tool.Cursor && studio.Tool != Tool.Spotlight; } }
         internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop && !DesktopInputEnabled); } }
@@ -192,33 +196,33 @@ namespace Wordsmith
             if (inside) {
                 layerLabel.Header = selection.LayerLabel;
                 selectionMenu.Items.Add(layerLabel);
-                AddSelectionSeparator();
+                Theme.AddSeparator(selectionMenu);
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
             if (inside) {
-                AddSelectionSeparator();
+                Theme.AddSeparator(selectionMenu);
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
                 AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
                 if (selection.HasMultipleMarks) {
-                    AddSelectionSeparator();
+                    Theme.AddSeparator(selectionMenu);
                     if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
                     else AddSelectionAction("Group", selection.Group);
                 }
                 var fillTargets = selection.FillTargets();
                 if (fillTargets != null) {
-                    AddSelectionSeparator();
+                    Theme.AddSeparator(selectionMenu);
                     Rect bounds = selection.Bounds;
                     var screenBounds = new Rect(surface.PointToScreen(bounds.TopLeft), surface.PointToScreen(bounds.BottomRight));
                     AddSelectionAction("Fill\u2026", delegate { PickFillColor(fillTargets, screenBounds); });
                 }
                 var mark = selection.SelectedText;
                 if (mark != null) {
-                    AddSelectionSeparator();
+                    Theme.AddSeparator(selectionMenu);
                     AddSelectionAction("Edit text", delegate { EditText(mark); });
                 }
-                AddSelectionSeparator();
+                Theme.AddSeparator(selectionMenu);
                 AddSelectionAction(CommandIds.Delete, selection.Delete, gesture: SelectionDeleteShortcut.Gesture);
             }
             if (selectionMenu.Items.Count == 0) { e.Handled = true; return; }
@@ -265,12 +269,6 @@ namespace Wordsmith
         {
             if (colorPreview.Advance(((RenderingEventArgs)e).RenderingTime, studio.Now)) Redraw();
             if (!colorPreview.NeedsFrames) CompositionTarget.Rendering -= AdvanceColorPreview;
-        }
-        private void AddSelectionSeparator()
-        {
-            selectionMenu.Items.Add(new Separator {
-                Style = (Style)selectionMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
-            });
         }
         private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "")
         {

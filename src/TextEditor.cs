@@ -65,10 +65,12 @@ namespace Wordsmith
             grip.MouseLeftButtonUp += delegate { grip.ReleaseMouseCapture(); input.Focus(); };
             layer.Children.Add(grip);
             BuildToolbar();
+            SetSpellCheck(studio.Prefs.SpellCheck);
             layer.Children.Add(bar);
             input.SizeChanged += delegate { PositionControls(); };
             input.TextChanged += delegate { UpdateLayout(); };
             input.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate {
+                if (spelling != null) spelling.InvalidateVisual();
                 preview.Children[0].RenderTransform = preview.Children[1].RenderTransform =
                     new TranslateTransform(-input.HorizontalOffset, -input.VerticalOffset);
             }));
@@ -120,6 +122,7 @@ namespace Wordsmith
             input.Foreground = markers.Fill = new SolidColorBrush(color);
             background.Fill = new SolidColorBrush(style.Background);
             UpdateLayout();
+            if (spelling != null) spelling.InvalidateVisual();
             RefreshButtons();
         }
 
@@ -150,6 +153,7 @@ namespace Wordsmith
 
         internal void Close()
         {
+            SetSpellCheck(false);
             layer.PreviewMouseDown -= OutsideMenu;
             studio.Overlay.Deactivated -= HideMenu;
             popup.IsOpen = false;

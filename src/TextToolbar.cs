@@ -88,7 +88,7 @@ namespace Wordsmith
             Toggle(first, "Strikethrough", "S", () => style.Strike = !style.Strike,
                 () => style.Strike, "Strikethrough (Ctrl+S)").TextDecorations = TextDecorations.Strikethrough;
             Divider(first);
-            MenuButton(first, "Text styles", "Styles ▾", 86, "Apply or save a text style", StyleMenu);
+            MenuButton(first, "Text styles", "Styles ▾", 111, "Apply or save a text style", StyleMenu);
 
             var second = Row(panel);
             foreach (var alignment in new[] { TextAlignment.Left, TextAlignment.Center, TextAlignment.Right }) {
@@ -114,6 +114,14 @@ namespace Wordsmith
             highlight.TextAlignment = TextAlignment.Center;
             highlight.Width = 18;
             highlight.Background = Theme.Brush("#38FFE174");
+            Divider(second);
+            var check = Toggle(second, UiText.SpellCheck, "ABC", () => SetSpellCheck(spelling == null),
+                () => spelling != null, "Spell check for this edit");
+            check.FontSize = 11;
+            check.FontWeight = AppFonts.Emphasis;
+            check.TextAlignment = TextAlignment.Center;
+            check.Text = "ABC\n✓";
+            check.LineHeight = 12;
         }
         private void ToggleList(ParagraphList value)
         {
