@@ -75,6 +75,8 @@ Use **x²** or **x₂** on a selection or before typing digits, signs, parenthes
 
 Click **∑ Math** to turn the whole annotation into an equation. Type the source directly without dollar signs. Use the fraction, root, sum and integral buttons to insert a template or wrap selected text. **x²** and **x₂** insert script groups. The toolbar previews the result as you type. Press **Shift+Enter** to start another line and **Enter** to place it. Double-click with **Select shapes** to reopen the source.
 
+In math mode, `>=`, `<=`, `!=`, `->` and `+-` render as ≥, ≤, ≠, → and ± as you type, without pressing Space. `-+`, `<-`, `=>`, `<->` and `<=>` also work. The editable source stays unchanged. Use `\text{...}` to display a literal operator.
+
 | Example | Source |
 | --- | --- |
 | Powers | `x^2 + y^2 = r^2` |

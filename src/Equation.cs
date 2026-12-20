@@ -122,6 +122,8 @@ namespace Wordsmith
                 throw new FormatException("Expected a value or group");
             if (Take('{')) return Sequence(size, depth + 1, '}');
             if (!Take('\\')) {
+                string shorthand = MathSymbols.ReadOperator(source, ref pos);
+                if (shorthand != null) return Glyph(shorthand, size, false);
                 int count = char.IsSurrogatePair(source, pos) ? 2 : 1;
                 string value = source.Substring(pos, count);
                 pos += count;
@@ -173,7 +175,7 @@ namespace Wordsmith
         {
             bool limits = value == "∑" || value == "∏";
             bool large = limits || "∫∬∭∮".Contains(value);
-            bool spaced = value.Length == 1 && "+−=<>±∓×÷⋅≠≈≤≥≡→⇒∈∉∪∩".Contains(value);
+            bool spaced = value.Length == 1 && "+−=<>±∓×÷⋅≠≈≤≥≡→←↔⇒⇔∈∉∪∩".Contains(value);
             double gap = spaced ? size * .15 : 0;
             bool italic = !large && (style.Italic || (variable && value[0] < 128));
             var face = new Typeface(italic ? variables : math, italic ? FontStyles.Italic : FontStyles.Normal,

@@ -38,6 +38,7 @@
 
 ## Input and state
 
+- Keep rendering shortcuts separate from edits. Math operators used to appear as separate characters in previews. Render the combined symbol while preserving the exact source through save and reopen.
 - Test keyboard shortcuts through key events as well as direct text input. Space used to bypass symbol replacement because the editor handled the key before sending a character.
 - Enforce digit and length limits on paste as well as typing. Allow replacement of selected digits and prevent spaces or drops from bypassing validation.
 - A slider track press should jump to the nearest step and start dragging in one gesture. End the drag on release or lost capture.

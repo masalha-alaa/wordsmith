@@ -4743,6 +4743,19 @@ namespace Wordsmith
         {
             var style = new AnnotationStyle { Equation = true };
             const string quadratic = @"x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}";
+            Func<string, string> geometry = source => {
+                var layout = new TextLayout(source, style, 32, 0, new Point());
+                if (layout.EquationError != null) throw new InvalidOperationException(layout.EquationError);
+                return PathGeometry.CreateFromGeometry(layout.Letters).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            };
+            Check(geometry(@"\alpha >= \beta") == geometry(@"\alpha \geq \beta") &&
+                geometry("a<=b!=c->d+-e") == geometry("a≤b≠c→d±e"),
+                "Equation shorthand renders exactly like named commands and Unicode operators without Space");
+            Check(geometry(@"a<->b<=>c<-d=>e-+f") == geometry("a↔b⇔c←d⇒e∓f") &&
+                geometry(@"\lim_{x->0}\frac{a+-b}{x}") == geometry(@"\lim_{x\to 0}\frac{a\pm b}{x}"),
+                "Longer operators win and shorthand works inside limits and fractions");
+            Check(geometry(@"\text{>=}") != geometry(@"\text{≥}") && geometry("a > = b") != geometry("a>=b"),
+                "Text labels and separated operators remain literal");
             var page = new StackPanel { Background = ThemeColors.Panel, Width = 520 };
             foreach (var source in new[] { "x^2 + y^2 = r^2", @"\frac{a}{b}", @"\sqrt{x^2+1}",
                 @"\sum_{i=1}^{n} i", @"\int_0^1 x^2\, dx", quadratic, @"\theta \leq \pi \quad \sqrt[3]{\frac{1}{x_i}}",
@@ -4833,7 +4846,9 @@ namespace Wordsmith
                 }), DispatcherPriority.ApplicationIdle);
                 Click(FindButton(overlay, "Text color and opacity"));
             };
-            edit.Text = @"\alpha \geq \beta"; Pump();
+            edit.SelectAll();
+            type(@"\alpha >= \beta");
+            Check(edit.Text == @"\alpha >= \beta", "Live math preview preserves typed shorthand in the source");
             setInk(InkColors.Magenta);
             Check(panel.Background == ThemeColors.Surface, "Magenta equations use the dark preview");
             Save(RenderPopup(bar), "equation-magenta.png");
@@ -4841,11 +4856,12 @@ namespace Wordsmith
             Check(panel.Background == ThemeColors.Whiteboard, "Black equations keep a legible light preview");
             setInk(InkColors.Cyan);
             Check(panel.Background == ThemeColors.Surface, "Cyan equations return to the dark preview");
-            edit.Text = quadratic; Pump();
+            string shorthand = quadratic.Replace(@"\pm", "+-");
+            edit.Text = shorthand; Pump();
             Save(RenderPopup(bar), "equation-toolbar.png");
             PressKey(hwnd, 0x0D, 0x001C0001);
             var mark = studio.Document.Marks.Last();
-            Check(mark.Style.Equation && mark.Caption == quadratic && mark.TextFrame.Height > Mark.FontSize(mark.Width),
+            Check(mark.Style.Equation && mark.Caption == shorthand && mark.TextFrame.Height > Mark.FontSize(mark.Width),
                 "Enter commits the original equation source with the rendered frame");
             var move = Matrix.Identity;
             move.Scale(1.2, .85); move.Rotate(12);
@@ -4858,7 +4874,7 @@ namespace Wordsmith
                 DrawingPng.Export(doc, studio.Now, 850, 600).Save(stream);
                 stream.Position = 0;
                 var saved = DrawingPng.Read(stream, 850, 600).Marks;
-                Check(saved[0].Style.Equation && saved[0].Caption == quadratic && saved[0].Placement == transformed.Placement &&
+                Check(saved[0].Style.Equation && saved[0].Caption == shorthand && saved[0].Placement == transformed.Placement &&
                     !saved[1].Style.Equation && saved[1].Caption == "x^2", "Editable PNG preserves transformed equations alongside literal text");
             }
             studio.Run(CommandIds.Select); Pump();
@@ -4867,7 +4883,7 @@ namespace Wordsmith
             Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
             edit = Keyboard.FocusedElement as TextBox;
-            Check(edit != null && edit.Text == quadratic && FindButton(overlay, "Equation mode").Background == ThemeColors.Active,
+            Check(edit != null && edit.Text == shorthand && FindButton(overlay, "Equation mode").Background == ThemeColors.Active,
                 "Double-click reopens an equation in source mode");
             edit.Text = @"\sqrt{2}";
             PressKey(hwnd, 0x0D, 0x001C0001);

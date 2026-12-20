@@ -31,6 +31,8 @@ namespace Wordsmith
             { "<=>", "⇔" }, { "<->", "↔" }, { "=>", "⇒" }, { "->", "→" }, { "<-", "←" },
             { ">=", "≥" }, { "<=", "≤" }, { "!=", "≠" }, { "+-", "±" }, { "-+", "∓" }
         };
+        // Match <-> before <- and <=> before <= in equation source.
+        private static readonly string[] operators = shortcuts.Keys.OrderByDescending(key => key.Length).ToArray();
         private static readonly Dictionary<string, string> commands = Sections.SelectMany(s => s.Items)
             .ToDictionary(item => item.Key, item => item.Value);
 
@@ -49,6 +51,17 @@ namespace Wordsmith
             return commands.TryGetValue(name, out value) ? value : null;
         }
 
+        internal static string ReadOperator(string source, ref int position)
+        {
+            foreach (string key in operators) {
+                if (source[position] != key[0] || source.Length - position < key.Length) continue;
+                if (string.CompareOrdinal(source, position, key, 0, key.Length) != 0) continue;
+                position += key.Length;
+                return shortcuts[key];
+            }
+            return null;
+        }
+
         internal static string Replacement(string text, int end, out int start)
         {
             start = end;
@@ -58,7 +71,7 @@ namespace Wordsmith
                 if (start > 0 && text[start - 1] == '\\') return null;
                 return Symbol(text.Substring(start + 1, end - start - 1));
             }
-            for (int length = Math.Min(3, end); length >= 2; length--) {
+            for (int length = Math.Min(operators[0].Length, end); length >= 2; length--) {
                 start = end - length;
                 string value;
                 if (shortcuts.TryGetValue(text.Substring(start, length), out value)) return value;
