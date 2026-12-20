@@ -240,7 +240,7 @@ namespace Wordsmith
             studio.Prefs.Tooltips = false;
             DragOnOverlay(hwnd, 25, 25, 25, 25);
             Check(FindButton(studio.Overlay, "Text direction").ToolTip == null &&
-                FindButton(studio.Overlay, "Highlight each line").ToolTip == null,
+                FindButton(studio.Overlay, "Highlight mode").ToolTip == null,
                 "The inline text toolbar respects disabled tooltips");
             studio.Prefs.Tooltips = true;
             edit = (TextBox)Keyboard.FocusedElement;
@@ -4521,6 +4521,61 @@ namespace Wordsmith
             while (marks.Issues.Count == 0 && clock.Elapsed.TotalSeconds < 8) WaitForUi(TimeSpan.FromMilliseconds(40));
         }
 
+        private static void VerifyHighlightMode(Studio studio)
+        {
+            var toggle = FindButton(studio.Overlay, "Highlight mode");
+            var background = FindButton(studio.Overlay, "Background color and opacity");
+            var band = ((Grid)toggle.Content).Children.OfType<Border>().Single();
+            Func<string> mode = () => AutomationProperties.GetItemStatus(toggle);
+            var bar = ((Canvas)studio.Overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Text styles") != null);
+            Func<Color> current = () => ((SolidColorBrush)background.BorderBrush).Color;
+            Action<string, string> pick = (hex, action) => {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    if (hex == null) Click(FindButton(picker, "No background"));
+                    else ((TextBox)((Border)picker.Content).FindName("Hex")).Text = hex;
+                    Click(FindButton(picker, action));
+                }), DispatcherPriority.ApplicationIdle);
+                Click(background);
+            };
+
+            Check((string)((ToolTip)toggle.ToolTip).Content == "Highlight mode" &&
+                mode() == "Off" && toggle.Background == Brushes.Transparent, "H starts off with the Highlight mode tooltip");
+            Save(RenderPopup(bar), "highlight-off.png");
+            Click(toggle);
+            Check(mode() == "Line highlight" && current() == Theme.ColorOf(InkColors.Yellow) &&
+                band.Height < band.Width && band.Background == ThemeColors.Mint, "H starts a yellow line highlight and shows a stripe");
+            Save(RenderPopup(bar), "highlight-line.png");
+            pick("#E28223CC", "Apply");
+            var orange = Color.FromArgb(204, 226, 130, 35);
+            Check(mode() == "Line highlight" && current() == orange, "Applying a color keeps line mode active");
+            pick(null, "Cancel");
+            Check(mode() == "Line highlight" && current() == orange, "Canceling No background preserves line mode");
+            Click(toggle);
+            Check(mode() == "Full background" && current() == orange && band.Height == band.Width,
+                "One click fills the full background with the same color and opacity and shows a square");
+            Save(RenderPopup(bar), "highlight-full.png");
+            Click(toggle);
+            Check(mode() == "Off" && current().A == 0 && toggle.Background == Brushes.Transparent,
+                "The third click turns highlighting off and clears the swatch");
+            Click(toggle);
+            Check(mode() == "Line highlight" && current() == orange, "The next cycle reuses the last color and opacity");
+            pick(null, "Apply");
+            Check(mode() == "Off" && current().A == 0, "No background goes directly from line mode to off");
+
+            pick("#12345680", "Apply");
+            var blue = Color.FromArgb(128, 18, 52, 86);
+            Check(mode() == "Full background" && current() == blue, "Picking a background while off selects full mode");
+            pick("#445566FF", "Cancel");
+            Check(mode() == "Full background" && current() == blue, "Cancel preserves full mode and its color");
+            Click(toggle);
+            Click(toggle);
+            Check(mode() == "Line highlight" && current() == blue, "A full background cycles through off to the same line color");
+            Click(toggle);
+            pick(null, "Apply");
+            Check(mode() == "Off" && current().A == 0, "No background turns full mode off");
+        }
+
         private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
         {
             var overlay = studio.Overlay;
@@ -4549,6 +4604,7 @@ namespace Wordsmith
             Click(FindButton(overlay, "Text direction"));
             Click(PopupButton("Auto"));
             edit.Text = "First line of text\r\nSecond";
+            VerifyHighlightMode(studio);
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Highlight"));
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
@@ -4695,6 +4751,30 @@ namespace Wordsmith
                 var old = Mark.ReadDrawing(new BinaryReader(data), null, id => null, 1);
                 Check(old.Caption == "Old note" && old.Style.Direction == ParagraphDirection.Ltr &&
                     old.AttachmentAnchors.Length == 8 && old.WrapWidth == 0, "Legacy PNG text loads with its original defaults");
+            }
+            var highlighted = new Mark { Tool = Tool.Text, Caption = "Note", Width = 3, Color = Colors.Black };
+            highlighted.Move(new Point(5, 5));
+            highlighted.Style.CycleHighlight(Colors.Orange);
+            var drawing = new InkDocument();
+            drawing.Add(highlighted);
+            using (var data = new MemoryStream()) {
+                DrawingPng.Export(drawing, 0, 150, 100).Save(data);
+                data.Position = 0;
+                var reopened = DrawingPng.Read(data, 150, 100).Marks.Single().Style;
+                Check(reopened.Highlight && reopened.Background == Colors.Orange,
+                    "Editable PNG reopens with the selected line highlight");
+                reopened.CycleHighlight(Colors.Yellow);
+                Check(reopened.HighlightMode == HighlightMode.Background && reopened.Background == Colors.Orange,
+                    "A reopened highlight cycles to the same full background color");
+            }
+            using (var data = new MemoryStream()) {
+                var writer = new BinaryWriter(data);
+                highlighted.WriteDrawing(writer, null, id => 1, 0);
+                writer.Write(new byte[] { 128, 18, 52, 86 }); // Version 3 also stored the previous fill.
+                data.Position = 0;
+                var restored = Mark.ReadDrawing(new BinaryReader(data), null, id => new object(), 3);
+                Check(data.Position == data.Length && restored.Style.Equals(highlighted.Style),
+                    "Version 3 imports keep the visible highlight and skip the obsolete background");
             }
             var style = new AnnotationStyle { Background = Colors.Yellow, Highlight = true };
             var layout = new TextLayout("Long line\nHi", style, 24, 200, new Point());

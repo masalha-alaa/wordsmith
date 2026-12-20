@@ -8,6 +8,7 @@ using System.Windows.Media;
 namespace Wordsmith
 {
     public enum ParagraphDirection { Auto, Ltr, Rtl }
+    internal enum HighlightMode { Off, Line, Background }
     public enum ParagraphList { None, Bullets, Numbers }
 
     // Value types keep saved styles, open drafts and document snapshots independent.
@@ -19,6 +20,35 @@ namespace Wordsmith
         public ParagraphDirection Direction;
         public ParagraphList List;
         public Color Background;
+
+        internal HighlightMode HighlightMode {
+            get {
+                if (Highlight) return HighlightMode.Line;
+                return Background == default(Color) ? HighlightMode.Off : HighlightMode.Background;
+            }
+        }
+
+        internal void CycleHighlight(Color lastColor)
+        {
+            switch (HighlightMode) {
+                case HighlightMode.Off:
+                    Background = lastColor;
+                    Highlight = true;
+                    break;
+                case HighlightMode.Line:
+                    Highlight = false;
+                    break;
+                case HighlightMode.Background:
+                    ClearBackground();
+                    break;
+            }
+        }
+
+        internal void ClearBackground()
+        {
+            Highlight = false;
+            Background = default(Color);
+        }
 
         private static readonly Lazy<Dictionary<string, FontFamily>> installed =
             new Lazy<Dictionary<string, FontFamily>>(() => Fonts.SystemFontFamilies

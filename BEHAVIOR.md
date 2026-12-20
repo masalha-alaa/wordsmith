@@ -48,6 +48,7 @@
 - Distinguish a click from a drag inside a selection. A click can pick underlying ink, while dragging anywhere inside the box moves the selection.
 - Keep toolbar swatches on the applied color while the canvas previews a pending choice. The text toolbar used to show unconfirmed colors before Apply.
 - Open color pickers on the applied color and opacity. An empty background once previewed as opaque black and an unfilled shape showed its outline color. Select the clear swatch for absent fills.
+- Keep mode controls in sync with the color picker. Switching from a line highlight to a full background used to require picking the color again. Preserve color and opacity across modes and show off when the user clears the fill.
 - Keep clearing a fill distinct from setting its opacity to zero. Recoloring the outline must not bring back a removed fill.
 - Click through unfilled or fully transparent interiors to reach ink behind them. Outlines and any visible fill intercept clicks. If nothing is behind the click, select the frontmost empty shape.
 - Honor saved restart preferences on launch. Changing the Number steps starting value should affect the next sequence without interrupting the current one.

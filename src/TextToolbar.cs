@@ -109,13 +109,7 @@ namespace Wordsmith
             Divider(second);
             Swatch(second, false);
             Swatch(second, true);
-            var highlight = Toggle(second, "Highlight each line", "H", delegate {
-                style.Highlight = !style.Highlight;
-                if (style.Highlight && style.Background.A == 0) style.Background = Theme.ColorOf(InkColors.Yellow);
-            }, () => style.Highlight, "Switch between line highlights and a full background");
-            highlight.TextAlignment = TextAlignment.Center;
-            highlight.Width = 18;
-            highlight.Background = Theme.Brush("#38FFE174");
+            HighlightButton(second);
             Divider(second);
             var check = Toggle(second, UiText.SpellCheck, "ABC", () => SetSpellCheck(spelling == null),
                 () => spelling != null, "Spell check for this edit");
@@ -129,6 +123,31 @@ namespace Wordsmith
         {
             style.List = style.List == value ? ParagraphList.None : value;
         }
+        private void HighlightButton(Panel row)
+        {
+            var button = ActionButton(row, "Highlight mode", "H", 30, delegate {
+                if (style.HighlightMode == HighlightMode.Background && style.Background.A != 0)
+                    studio.LastHighlightColor = style.Background;
+                style.CycleHighlight(studio.LastHighlightColor);
+            });
+            var label = (TextBlock)button.Content;
+            var icon = new Grid();
+            var band = new Border { Width = 22, VerticalAlignment = VerticalAlignment.Center };
+            var faint = Theme.Brush("#38FFE174");
+            button.Content = icon;
+            icon.Children.Add(band);
+            icon.Children.Add(label);
+            refresh.Add(delegate {
+                var mode = style.HighlightMode;
+                bool active = mode != HighlightMode.Off;
+                button.Background = active ? ThemeColors.Active : Brushes.Transparent;
+                label.Foreground = active ? ThemeColors.Surface : ThemeColors.Ink;
+                band.Background = active ? ThemeColors.Mint : faint;
+                band.Height = mode == HighlightMode.Background ? 22 : 14;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button,
+                    mode == HighlightMode.Line ? "Line highlight" : mode == HighlightMode.Background ? "Full background" : "Off");
+            });
+        }
         private void Swatch(Panel row, bool fill)
         {
             string title = fill ? "Background color and opacity" : "Text color and opacity";
@@ -136,17 +155,19 @@ namespace Wordsmith
                 var anchor = new Rect(bar.PointToScreen(new Point()), bar.PointToScreen(new Point(bar.ActualWidth, bar.ActualHeight)));
                 var before = fill ? style.Background : color;
                 var picker = new InkColorPicker(studio.Rail, before, anchor, fill ? "Text background" : "Text color",
-                    fill ? "No background" : null, initiallyClear: fill && before.A == 0);
+                    fill ? "No background" : null, initiallyClear: fill && style.HighlightMode == HighlightMode.Off);
                 Action<Color> setColor = value => {
                     if (fill) style.Background = value;
                     else color = value;
                 };
                 picker.ColorPicked += value => { setColor(value); ApplyColors(); };
                 if (!studio.ShowTextPicker(picker)) setColor(before);
-                else if (picker.ClearRequested) {
-                    style.Highlight = false;
-                    setColor(default(Color));
-                } else setColor(picker.SelectedColor);
+                else if (picker.ClearRequested) style.ClearBackground();
+                else {
+                    setColor(picker.SelectedColor);
+                    if (fill && picker.SelectedColor.A != 0)
+                        studio.LastHighlightColor = picker.SelectedColor;
+                }
             });
             button.BorderThickness = new Thickness(0, 0, 0, 4);
             refresh.Add(() => button.BorderBrush = new SolidColorBrush(fill ? style.Background : color));
