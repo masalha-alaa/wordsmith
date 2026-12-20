@@ -20,6 +20,8 @@ namespace Wordsmith
 
     public sealed class Preferences
     {
+        public bool SpellCheck;
+        public List<string> SpellingWords = new List<string>();
         public TextPreset[] TextPresets = new TextPreset[0];
         public int Width = Defaults.PenWidth;
         private int penSmoothness = Defaults.PenSmoothness;

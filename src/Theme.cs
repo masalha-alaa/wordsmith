@@ -68,6 +68,12 @@ namespace Wordsmith
             styles["ScrollHover"] = ThemeColors.Muted;
             return styles;
         }
+        internal static void AddSeparator(ContextMenu menu)
+        {
+            menu.Items.Add(new Separator {
+                Style = (Style)menu.Resources[typeof(Separator)], Background = ThemeColors.Edge
+            });
+        }
         internal static ContextMenu ContextMenu()
         {
             var menu = (ContextMenu)LoadMarkup("ShapeMenu.xaml");

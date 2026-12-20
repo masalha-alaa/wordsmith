@@ -25,6 +25,7 @@
 - Dismiss hints on exit and restart the full hover delay on each visit. Moving directly from a visible hint to another control or menu entry used to show the next hint immediately. Suppress competing hints when hover already opens a flyout.
 - Keep instructions inside flyouts available when toolbar tooltips are disabled. Turning off icon hints once hid the palette's pinning instructions too.
 - Check context menu highlighting while Ctrl stays down. The highlight must follow the pointer in both canvas and toolbar menus.
+- Wait for suggestions before opening a context menu. Replacing a loading row after opening used to move commands under the pointer. If lookup is slow, show the available actions without rearranging them later.
 - Keep the source row highlighted while its context menu is open. Close child menus with their parent so stale menu state cannot block the next hover.
 - Show controls for the active tool. Hovering over a group must not expose settings for a previously used tool.
 - Choosing a configurable tool inside a flyout keeps it open without the canvas stealing focus. Mark dropdown buttons with an arrow. Clicking the same button again must close its menu without immediately reopening it.
@@ -36,6 +37,9 @@
 
 - Enforce digit and length limits on paste as well as typing. Allow replacement of selected digits and prevent spaces or drops from bypassing validation.
 - A slider track press should jump to the nearest step and start dragging in one gesture. End the drag on release or lost capture.
+- Changing text formatting must preserve validation marks. Underlining a word used to hide its spelling error until focus returned.
+- Wait until the caret leaves a new word before flagging it. Recheck a marked word as it is corrected, keeping unrelated errors visible. Repeated occurrences in the same language should reuse suggestions.
+- Keep validation local to the edited text. Typing used to rescan the entire draft. Shift later marks with their words and discard pending results for deleted occurrences.
 - Let the focused editor handle the wheel. Scrolling inside a text box must leave the drawing width unchanged.
 - Update cursors and drag previews on modifier press and release, even when the pointer stays still.
 - Keep the pressed corner fixed during proportional scaling. Changing the dominant drag axis must not shift the shape away from the starting point.
