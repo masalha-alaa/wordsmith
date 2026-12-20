@@ -22,12 +22,13 @@
 
 - When moving quickly between tools, cancel pending opens and keep the popup stationary. Old content must never flash at the next tool.
 - Leave no gap between a button and its flyout. Allow time for the pointer to reach the panel before dismissing it.
-- Dismiss hints on pointer exit and show them again on every visit. Suppress competing hints when hover already opens a flyout.
+- Dismiss hints on exit and restart the full hover delay on each visit. Moving directly from a visible hint to another control or menu entry used to show the next hint immediately. Suppress competing hints when hover already opens a flyout.
 - Keep instructions inside flyouts available when toolbar tooltips are disabled. Turning off icon hints once hid the palette's pinning instructions too.
 - Check context menu highlighting while Ctrl stays down. The highlight must follow the pointer in both canvas and toolbar menus.
 - Keep the source row highlighted while its context menu is open. Close child menus with their parent so stale menu state cannot block the next hover.
 - Show controls for the active tool. Hovering over a group must not expose settings for a previously used tool.
-- Choosing a configurable tool inside a flyout keeps it open without the canvas stealing focus. Clicking the toolbar button closes an open flyout even on first activation.
+- Choosing a configurable tool inside a flyout keeps it open without the canvas stealing focus. Mark dropdown buttons with an arrow. Clicking the same button again must close its menu without immediately reopening it.
+- Deleting a saved item from a menu should refresh the list in place so the next action does not require reopening the menu.
 - Applying or canceling a color picker should leave the palette closed. Preserve pending pin edits until the user reopens it.
 - Keep keyboard focus visible with the themed highlight. Check boxes and option buttons should not also draw a second focus outline.
 
@@ -39,6 +40,8 @@
 - Update cursors and drag previews on modifier press and release, even when the pointer stays still.
 - Keep the pressed corner fixed during proportional scaling. Changing the dominant drag axis must not shift the shape away from the starting point.
 - Distinguish a click from a drag inside a selection. A click can pick underlying ink, while dragging anywhere inside the box moves the selection.
+- Open color pickers on the applied color and opacity. An empty background once previewed as opaque black and an unfilled shape showed its outline color. Select the clear swatch for absent fills.
+- Keep clearing a fill distinct from setting its opacity to zero. Recoloring the outline must not bring back a removed fill.
 - Click through unfilled or fully transparent interiors to reach ink behind them. Outlines and any visible fill intercept clicks. If nothing is behind the click, select the frontmost empty shape.
 - Honor saved restart preferences on launch. Changing the Number steps starting value should affect the next sequence without interrupting the current one.
 - Opening a native Save dialog must not delay or freeze the copy confirmation. Hide the previous notice before the next capture.
