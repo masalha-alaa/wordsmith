@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Wordsmith
 {
@@ -14,6 +15,27 @@ namespace Wordsmith
         internal string Word, Language;
         internal string[] Suggestions;
         internal int End { get { return Start + Word.Length; } }
+    }
+
+    // One bounded cache per Wordsmith session. Repeated occurrences and repeated
+    // clicks while Windows is still working share the same lookup.
+    internal sealed class SpellingSuggestions
+    {
+        private readonly Dictionary<Tuple<string, string>, Task<string[]>> lookups =
+            new Dictionary<Tuple<string, string>, Task<string[]>>();
+
+        internal Task<string[]> For(SpellingIssue issue)
+        {
+            if (issue.Suggestions != null) return Task.FromResult(issue.Suggestions);
+            var key = Tuple.Create(issue.Language, issue.Word);
+            Task<string[]> lookup;
+            if (!lookups.TryGetValue(key, out lookup) || lookup.IsFaulted) {
+                if (lookups.Count >= 256) lookups.Remove(lookups.Keys.First());
+                lookup = Task.Run(() => WindowsSpelling.Suggest(issue));
+                lookups[key] = lookup;
+            }
+            return lookup;
+        }
     }
 
     // Use the installed Windows providers. Keep the COM interfaces on the checking
@@ -58,6 +80,11 @@ namespace Wordsmith
         private static readonly object checkGate = new object();
         private static readonly Regex words = new Regex(@"(?<![\p{L}\p{M}\p{N}_])\p{L}[\p{L}\p{M}]*(?:['’]\p{L}[\p{L}\p{M}]*)*(?![\p{L}\p{M}\p{N}_])");
 
+        internal static IEnumerable<Match> Words(string text)
+        {
+            return words.Matches(text).Cast<Match>().Where(m => m.Length <= 128);
+        }
+
         internal static string Language(char letter, string keyboard)
         {
             string primary = keyboard.Split('-')[0];
@@ -73,7 +100,6 @@ namespace Wordsmith
         // suggestions when the user opens a word's menu, outside the check queue.
         internal static string[] Suggest(SpellingIssue issue)
         {
-            if (issue.Suggestions != null) return issue.Suggestions;
             var result = new List<string>();
             ISpellCheckerFactory factory = null;
             ISpellChecker checker = null;
@@ -114,7 +140,7 @@ namespace Wordsmith
             }
         }
 
-        internal static List<SpellingIssue> Check(string text, string keyboard, HashSet<string> dictionary,
+        internal static List<SpellingIssue> Check(IEnumerable<string> candidates, string keyboard,
             CancellationToken cancel)
         {
             var result = new List<SpellingIssue>();
@@ -123,9 +149,7 @@ namespace Wordsmith
                 ISpellCheckerFactory factory = null;
                 try {
                     factory = (ISpellCheckerFactory)new FactoryClass();
-                    var candidates = words.Matches(text).Cast<Match>()
-                        .Where(m => m.Length <= 128 && !dictionary.Contains(m.Value));
-                    foreach (var group in candidates.GroupBy(m => Language(m.Value[0], keyboard))) {
+                    foreach (var group in candidates.GroupBy(word => Language(word[0], keyboard))) {
                         if (cancel.IsCancellationRequested) break;
                         try {
                             CheckLanguage(factory, group, result, cancel);
@@ -140,7 +164,7 @@ namespace Wordsmith
             return result;
         }
 
-        private static void CheckLanguage(ISpellCheckerFactory factory, IGrouping<string, Match> group,
+        private static void CheckLanguage(ISpellCheckerFactory factory, IGrouping<string, string> group,
             List<SpellingIssue> result, CancellationToken cancel)
         {
             string tag = group.Key;
@@ -150,13 +174,11 @@ namespace Wordsmith
             }
             var checker = factory.CreateSpellChecker(tag);
             try {
-                foreach (var occurrences in group.GroupBy(match => match.Value)) {
+                foreach (string word in group) {
                     if (cancel.IsCancellationRequested) break;
                     string[] replacement;
-                    if (!Misspelled(checker, occurrences.Key, out replacement)) continue;
-                    foreach (var match in occurrences)
-                        result.Add(new SpellingIssue { Start = match.Index, Word = occurrences.Key,
-                            Language = tag, Suggestions = replacement });
+                    if (Misspelled(checker, word, out replacement))
+                        result.Add(new SpellingIssue { Word = word, Language = tag, Suggestions = replacement });
                 }
             } finally { Marshal.ReleaseComObject(checker); }
         }

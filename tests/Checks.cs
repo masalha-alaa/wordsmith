@@ -4356,16 +4356,65 @@ namespace Wordsmith
                 marks.Issues[0].Word == "mispelled", "Windows finds both misspellings");
             Check(VisualTreeHelper.GetDrawing(marks) != null && !studio.Prefs.SpellCheck, "The temporary check draws marks without changing Settings");
 
-            Action open = delegate {
-                var rect = edit.GetRectFromCharacterIndex(3);
+            var underlineButton = FindButton(overlay, "Underline (Ctrl+U)");
+            Click(underlineButton);
+            Check(edit.TextDecorations.Contains(TextDecorations.Underline[0]) &&
+                !VisualTreeHelper.GetDrawing(marks).Bounds.IsEmpty && edit.IsKeyboardFocused,
+                "Underline preserves spelling waves without a focus change");
+            var waveBounds = VisualTreeHelper.GetDrawing(marks).Bounds;
+            overlay.Focus(); Pump(); edit.Focus(); Pump();
+            Check(VisualTreeHelper.GetDrawing(marks).Bounds == waveBounds,
+                "The spelling wave has the same bounds before and after refocusing an underlined draft");
+            Click(underlineButton);
+            Action<int> openAt = position => {
+                var rect = edit.GetRectFromCharacterIndex(position);
                 var p = edit.TranslatePoint(new Point(rect.Left, rect.Top + rect.Height / 2), (Canvas)overlay.Content);
                 RightClickOverlay(studio, hwnd, (int)p.X, (int)p.Y);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                while (edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "Checking spelling…") &&
-                    clock.Elapsed.TotalSeconds < 6) WaitForUi(TimeSpan.FromMilliseconds(40));
-                Check(edit.ContextMenu.IsOpen && edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "misspelled"),
+                while (!edit.ContextMenu.IsOpen && clock.Elapsed.TotalSeconds < 2) WaitForUi(TimeSpan.FromMilliseconds(20));
+                Check(edit.ContextMenu.IsOpen && !edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "Checking spelling…"),
+                    "The spelling menu opens without a loading row");
+            };
+            Action open = delegate {
+                openAt(3);
+                Check(edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "misspelled"),
                     "Right-click on the marked word offers a correction");
             };
+            edit.Text = "";
+            Action<string> type = text => {
+                foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            type("hellllo");
+            WaitForUi(TimeSpan.FromMilliseconds(400));
+            Check(edit.Text == "hellllo" && marks.Issues.Count == 0, "An unfinished word is not checked during a typing pause");
+            type(" ");
+            WaitForSpelling(marks);
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == "hellllo", "Space checks the completed word");
+            type("hellllo");
+            WaitForUi(TimeSpan.FromMilliseconds(400));
+            Check(marks.Issues.Count == 1, "Typing a second copy leaves the first error visible and defers the new word");
+            var firstWord = edit.GetRectFromCharacterIndex(2);
+            var click = edit.TranslatePoint(new Point(firstWord.Left, firstWord.Top + firstWord.Height / 2), (Canvas)overlay.Content);
+            DragOnOverlay(hwnd, (int)click.X, (int)click.Y, (int)click.X, (int)click.Y);
+            Check(marks.Issues.Count == 2, "Clicking elsewhere checks the second occurrence");
+            openAt(2);
+            var firstPopup = edit.ContextMenu.PointToScreen(new Point());
+            edit.ContextMenu.IsOpen = false; Pump();
+            var lookup = studio.Suggestions.For(marks.Issues[0]);
+            Check(lookup == studio.Suggestions.For(marks.Issues[1]), "Both occurrences share the same suggestion request");
+            openAt(10);
+            Check(edit.ContextMenu.PointToScreen(new Point()).X > firstPopup.X,
+                "A cached menu opens by the second occurrence rather than the first");
+            edit.ContextMenu.IsOpen = false; Pump();
+            edit.Select(4, 2);
+            edit.SelectedText = "";
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (marks.Issues.Count != 1 && timer.Elapsed.TotalSeconds < 3) WaitForUi(TimeSpan.FromMilliseconds(20));
+            Check(edit.Text == "hello hellllo" && marks.Issues.Count == 1 && marks.Issues[0].Start == 6,
+                "Correcting a marked word clears only its wave before leaving it");
+            edit.Text = "mispelled test mispelled";
+            WaitForSpelling(marks);
             open();
             Save(RenderPopup(edit.ContextMenu), "spelling-menu.png");
             Choose(edit.ContextMenu, "misspelled");

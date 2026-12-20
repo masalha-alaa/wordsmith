@@ -122,7 +122,6 @@ namespace Wordsmith
             input.Foreground = markers.Fill = new SolidColorBrush(color);
             background.Fill = new SolidColorBrush(style.Background);
             UpdateLayout();
-            if (spelling != null) spelling.InvalidateVisual();
             RefreshButtons();
         }
 
@@ -141,6 +140,10 @@ namespace Wordsmith
             input.Width = wrap > 0 ? layout.Frame.Width + 2 * Inset : double.NaN;
             background.Data = layout.Background;
             markers.Data = layout.Markers;
+            // Text decorations invalidate TextBoxView. Redraw after line metrics
+            // become available again, without waiting for a change of focus.
+            if (spelling != null) input.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                new Action(spelling.InvalidateVisual));
         }
 
         internal bool DismissMenu()

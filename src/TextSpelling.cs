@@ -1,22 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace Wordsmith
 {
     internal sealed partial class TextEditor
     {
         private SpellingMarks spelling;
-        private readonly DispatcherTimer spellingDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        private CancellationTokenSource pendingCheck;
+        private readonly Dictionary<string, SpellingIssue> checkedWords = new Dictionary<string, SpellingIssue>();
+        private readonly HashSet<string> checking = new HashSet<string>();
+        private CancellationTokenSource session;
+        private string draft;
+        private Match deferred;
+        private int menuRequest;
         private readonly List<SpellingIssue> skipped = new List<SpellingIssue>();
         private readonly HashSet<string> ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -25,16 +30,24 @@ namespace Wordsmith
             if (enabled == (spelling != null)) return;
             if (enabled) {
                 spelling = new SpellingMarks(input);
-                spellingDelay.Tick += CheckDraft;
+                input.SelectionChanged += CaretChanged;
+                input.PreviewMouseLeftButtonDown += ClickInDraft;
+                input.LostKeyboardFocus += LeaveEditor;
+                input.PreviewKeyDown += CancelSpellingMenu;
+                layer.PreviewMouseDown += CancelSpellingMenu;
                 AdornerLayer.GetAdornerLayer(input).Add(spelling);
                 input.TextChanged += SpellingTextChanged;
                 InputLanguageManager.Current.InputLanguageChanged += KeyboardChanged;
                 input.ContextMenu = Theme.ContextMenu();
                 input.ContextMenuOpening += SpellingMenu;
-                ScheduleCheck();
+                StartChecks();
             } else {
-                CancelCheck();
-                spellingDelay.Tick -= CheckDraft;
+                StopChecks();
+                input.SelectionChanged -= CaretChanged;
+                input.PreviewMouseLeftButtonDown -= ClickInDraft;
+                input.LostKeyboardFocus -= LeaveEditor;
+                input.PreviewKeyDown -= CancelSpellingMenu;
+                layer.PreviewMouseDown -= CancelSpellingMenu;
                 input.TextChanged -= SpellingTextChanged;
                 InputLanguageManager.Current.InputLanguageChanged -= KeyboardChanged;
                 input.ContextMenuOpening -= SpellingMenu;
@@ -48,71 +61,180 @@ namespace Wordsmith
             RefreshButtons();
         }
 
-        private void KeyboardChanged(object sender, InputLanguageEventArgs e) { ScheduleCheck(); }
+        private void StartChecks()
+        {
+            session = new CancellationTokenSource();
+            draft = input.Text;
+            RefreshSpelling();
+        }
+
+        private void StopChecks()
+        {
+            menuRequest++;
+            session.Cancel();
+            session.Dispose();
+            checking.Clear();
+            checkedWords.Clear();
+            deferred = null;
+        }
+
+        private void KeyboardChanged(object sender, InputLanguageEventArgs e)
+        {
+            StopChecks();
+            StartChecks();
+        }
+
+        private void CaretChanged(object sender, RoutedEventArgs e)
+        {
+            if (deferred == null || draft != input.Text) return;
+            if (input.CaretIndex >= deferred.Index && input.CaretIndex <= deferred.Index + deferred.Length) return;
+            FinishWord();
+        }
+
+        private void ClickInDraft(object sender, MouseButtonEventArgs e)
+        {
+            // Clicking empty space after the word can leave the caret at the
+            // same character, in which case WPF raises no selection change.
+            if (deferred == null) return;
+            int index = input.GetCharacterIndexFromPoint(e.GetPosition(input), false);
+            if (index < deferred.Index || index >= deferred.Index + deferred.Length) FinishWord();
+        }
+
+        private void LeaveEditor(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            menuRequest++;
+            FinishWord();
+        }
+
+        private void FinishWord()
+        {
+            if (deferred == null) return;
+            deferred = null;
+            RefreshSpelling();
+        }
 
         private void SpellingTextChanged(object sender, TextChangedEventArgs e)
         {
-            // Ignore once follows this occurrence through edits elsewhere in the draft.
+            if (draft == input.Text) return;
+            menuRequest++;
+            draft = input.Text;
+            deferred = null;
             foreach (var change in e.Changes) {
+                // Ignore once follows this occurrence through edits elsewhere in the draft.
                 skipped.RemoveAll(issue => change.Offset < issue.End && change.Offset + change.RemovedLength > issue.Start);
                 foreach (var issue in skipped)
                     if (change.Offset + change.RemovedLength <= issue.Start) issue.Start += change.AddedLength - change.RemovedLength;
             }
-            ScheduleCheck();
-        }
 
-        private void CancelCheck()
-        {
-            spellingDelay.Stop();
-            if (pendingCheck == null) return;
-            pendingCheck.Cancel();
-            pendingCheck = null;
-        }
-
-        private void ScheduleCheck()
-        {
-            CancelCheck();
-            spelling.Show(new List<SpellingIssue>());
-            if (!string.IsNullOrWhiteSpace(input.Text)) spellingDelay.Start();
-        }
-
-        private async void CheckDraft(object sender, EventArgs e)
-        {
-            spellingDelay.Stop();
-            using (var request = new CancellationTokenSource()) {
-                pendingCheck = request;
-                var token = request.Token;
-                try {
-                    var source = input.Text;
-                    string language = InputLanguageManager.Current.CurrentInputLanguage.Name;
-                    var dictionary = new HashSet<string>(studio.Prefs.SpellingWords, StringComparer.OrdinalIgnoreCase);
-                    dictionary.UnionWith(ignored);
-                    var issues = await Task.Run(() => WindowsSpelling.Check(source, language, dictionary, token), token);
-                    if (token.IsCancellationRequested) return;
-                    issues.RemoveAll(issue => skipped.Any(s => s.Start == issue.Start && s.Word == issue.Word));
-                    spelling.Show(issues);
-                } catch (OperationCanceledException) {
-                    // A newer draft superseded this request.
-                } finally {
-                    if (pendingCheck == request) pendingCheck = null;
+            // Bulk insertions, undo and redo supply complete text. For typing, only
+            // defer the word being built. A marked word stays live until corrected.
+            Match correcting = null;
+            if (e.Changes.Count == 1 && e.UndoAction != UndoAction.Undo && e.UndoAction != UndoAction.Redo) {
+                var edit = e.Changes.First();
+                if (edit.AddedLength <= 1) {
+                    var word = WindowsSpelling.Words(draft).FirstOrDefault(m => m.Index <= edit.Offset &&
+                        edit.Offset + edit.AddedLength <= m.Index + m.Length);
+                    if (word != null) {
+                        if (spelling.Issues.Any(i => edit.Offset <= i.End && edit.Offset + edit.RemovedLength >= i.Start))
+                            correcting = word;
+                        else deferred = word;
+                    }
                 }
             }
+            RefreshSpelling(correcting);
         }
 
-        private void SpellingMenu(object sender, ContextMenuEventArgs e)
+        private void RefreshSpelling(Match correcting = null)
+        {
+            var issues = new List<SpellingIssue>();
+            var uncheckedWords = new List<string>();
+            var keyboard = InputLanguageManager.Current.CurrentInputLanguage.Name;
+            foreach (var match in WindowsSpelling.Words(draft)) {
+                if (deferred != null && match.Index == deferred.Index) continue;
+                string word = match.Value;
+                if (ignored.Contains(word) || studio.Prefs.SpellingWords.Contains(word, StringComparer.OrdinalIgnoreCase) ||
+                    skipped.Any(s => s.Start == match.Index && s.Word == word)) continue;
+
+                SpellingIssue result;
+                if (!checkedWords.TryGetValue(word, out result)) {
+                    if (checking.Add(word)) uncheckedWords.Add(word);
+                    // Keep the wave visible while Windows checks an edited error.
+                    if ((correcting == null || correcting.Index != match.Index) &&
+                        !spelling.Issues.Any(i => i.Start == match.Index && i.Word == word)) continue;
+                    result = new SpellingIssue { Language = WindowsSpelling.Language(word[0], keyboard) };
+                }
+                if (result != null)
+                    issues.Add(new SpellingIssue { Start = match.Index, Word = word, Language = result.Language,
+                        Suggestions = result.Suggestions });
+            }
+            spelling.Show(issues);
+            if (uncheckedWords.Count != 0) CheckWords(uncheckedWords, keyboard, session.Token);
+        }
+
+        private async void CheckWords(List<string> words, string keyboard, CancellationToken token)
+        {
+            var errors = await Task.Run(() => WindowsSpelling.Check(words, keyboard, token));
+            if (token.IsCancellationRequested) return;
+            await input.Dispatcher.InvokeAsync(delegate {
+                if (token.IsCancellationRequested) return;
+                foreach (var word in words) {
+                    checking.Remove(word);
+                    checkedWords[word] = null;
+                }
+                foreach (var error in errors) checkedWords[error.Word] = error;
+                RefreshSpelling();
+            });
+        }
+
+        private void CancelSpellingMenu(object sender, InputEventArgs e) { menuRequest++; }
+
+        private async void SpellingMenu(object sender, ContextMenuEventArgs e)
         {
             var menu = input.ContextMenu;
-            menu.Items.Clear();
-            int index = e.CursorLeft < 0 ? input.CaretIndex : input.GetCharacterIndexFromPoint(Mouse.GetPosition(input), false);
+            int request = ++menuRequest;
+            bool keyboard = e.CursorLeft < 0;
+            var point = Mouse.GetPosition(input);
+            int index = keyboard ? input.CaretIndex : input.GetCharacterIndexFromPoint(point, false);
             var issue = spelling.Issues.FirstOrDefault(item => item.Start <= index && index < item.End);
+            e.Handled = true;
+            string[] suggestions = null;
             if (issue != null) {
-                var status = new MenuItem { Header = "Checking spelling…", Foreground = ThemeColors.Muted, IsEnabled = false };
-                menu.Items.Add(status);
-                LoadSuggestions(menu, status, issue);
-                Theme.AddSeparator(menu);
+                var lookup = studio.Suggestions.For(issue);
+                // Open only once. A slow provider can finish caching after the
+                // deadline without moving commands under the pointer.
+                if (!lookup.IsCompleted) await Task.WhenAny(lookup, Task.Delay(500));
+                if (request != menuRequest || spelling == null || !input.IsVisible) return;
+                issue = spelling.Issues.FirstOrDefault(item => item.Start <= index && index < item.End);
+                if (issue == null) return;
+                if (lookup.Status == TaskStatus.RanToCompletion) suggestions = lookup.Result;
+            }
+            PopulateMenu(menu, issue, suggestions);
+            menu.PlacementTarget = input;
+            menu.Placement = PlacementMode.RelativePoint;
+            if (keyboard) point = input.GetRectFromCharacterIndex(index).BottomLeft;
+            menu.PlacementRectangle = new Rect(point, new Size());
+            menu.IsOpen = true;
+        }
+
+        private void PopulateMenu(ContextMenu menu, SpellingIssue issue, string[] suggestions)
+        {
+            menu.Items.Clear();
+            if (issue != null) {
+                if (suggestions != null) {
+                    if (suggestions.Length == 0)
+                        menu.Items.Add(new MenuItem { Header = "No suggestions", Foreground = ThemeColors.Muted, IsEnabled = false });
+                    foreach (var suggestion in suggestions) {
+                        menu.Items.Add(SpellingCommand(suggestion, issue, delegate {
+                            input.Select(issue.Start, issue.Word.Length);
+                            input.SelectedText = suggestion;
+                            input.CaretIndex = issue.Start + suggestion.Length;
+                        }));
+                    }
+                    Theme.AddSeparator(menu);
+                }
                 menu.Items.Add(SpellingCommand("Ignore", issue, delegate {
                     skipped.Add(issue);
-                    spelling.Issues.Remove(issue);
+                    spelling.Issues.RemoveAll(i => i.Start == issue.Start);
                 }));
                 menu.Items.Add(SpellingCommand("Ignore all", issue, delegate {
                     ignored.Add(issue.Word);
@@ -133,32 +255,11 @@ namespace Wordsmith
             }
         }
 
-        private async void LoadSuggestions(ContextMenu menu, MenuItem status, SpellingIssue issue)
-        {
-            var suggestions = issue.Suggestions ?? await Task.Run(() => WindowsSpelling.Suggest(issue));
-            if (spelling == null || !menu.Items.Contains(status) || !spelling.Issues.Contains(issue)) return;
-            issue.Suggestions = suggestions;
-            if (suggestions.Length == 0) {
-                status.Header = "No suggestions";
-                return;
-            }
-            menu.Items.Remove(status);
-            int index = 0;
-            foreach (var suggestion in suggestions) {
-                var item = SpellingCommand(suggestion, issue, delegate {
-                    input.Select(issue.Start, issue.Word.Length);
-                    input.SelectedText = suggestion;
-                    input.CaretIndex = issue.Start + suggestion.Length;
-                });
-                menu.Items.Insert(index++, item);
-            }
-        }
-
         private MenuItem SpellingCommand(string name, SpellingIssue issue, Action action)
         {
             var item = new MenuItem { Header = name };
             item.Click += delegate {
-                if (spelling == null || !spelling.Issues.Contains(issue)) return;
+                if (spelling == null || !spelling.Issues.Any(i => i.Start == issue.Start && i.Word == issue.Word)) return;
                 input.Focus();
                 action();
                 spelling.InvalidateVisual();

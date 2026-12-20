@@ -22,6 +22,7 @@ namespace Wordsmith
     internal sealed class Studio
     {
         internal readonly Preferences Prefs;
+        internal readonly SpellingSuggestions Suggestions = new SpellingSuggestions();
         internal readonly InkDocument Document = new InkDocument();
         internal readonly Toolbar Rail;
         internal readonly Overlay Overlay;
