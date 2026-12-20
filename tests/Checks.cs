@@ -520,7 +520,7 @@ namespace Wordsmith
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
-                "Esc", "Space", "Ctrl+Z", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+                "Esc", "Space", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
             Check(AutomationProperties.GetName(tips[1].Children[1]) ==
                 "With Select shapes active, press Ctrl+A to select all drawings on the canvas.",
                 "The select-all tip exposes its keycap text to assistive technology");
@@ -537,9 +537,12 @@ namespace Wordsmith
                 "The wheel scrolls the tips without moving the search field");
             search.Text = "replacement";
             Pump();
-            var replacement = tips.Single(row => row.IsVisible);
-            Check(AutomationProperties.GetName(replacement.Children[1]).Contains(@"\alpha or >= and press Space to get α or ≥"),
+            var replacement = (TextBlock)tips.Single(row => row.IsVisible).Children[1];
+            Check(AutomationProperties.GetName(replacement).Contains(@"\alpha or >= and press Space to get α or ≥"),
                 "Searching for replacement finds the symbol shortcuts and their Space trigger");
+            Check(replacement.Inlines.OfType<Run>().Where(run => run.FontFamily.Source == "Consolas")
+                .Select(run => run.Text).SequenceEqual(new[] { @"\alpha", ">=", "α", "≥" }),
+                "The replacement tip formats both shortcuts and both symbols as inline code");
             Save(Render((FrameworkElement)dialog.Content), "replacement-tip-check.png");
             search.Text = "export";
             Pump();

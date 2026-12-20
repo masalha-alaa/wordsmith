@@ -228,9 +228,10 @@ namespace Wordsmith
             Tip(body, "Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
                 new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
                 new KeyCap("Esc"), new Run(" to cancel. Drag the mint handle to wrap text or double-click it to restore automatic width."));
-            Tip(body, "Automatic replacement", @"In regular text, type \alpha or >= and press ",
-                new KeyCap("Space"), new Run(" to get α or ≥. Press "), new KeyCap(InternalShortcuts.Undo.Gesture),
-                new Run(" to restore the shortcut. In Math mode, symbols appear as you type and the source stays unchanged."));
+            Tip(body, "Automatic replacement", "In regular text, type ", InlineCode(@"\alpha"), new Run(" or "),
+                InlineCode(">="), new Run(" and press "), new KeyCap("Space"), new Run(" to get "),
+                InlineCode("α"), new Run(" or "), InlineCode("≥"),
+                new Run(". In Math mode, symbols appear as you type and the source stays unchanged."));
             Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
@@ -624,6 +625,12 @@ namespace Wordsmith
             }
             labels.Margin = DetailsLayout.ToggleRowMargin;
             body.Children.Add(labels);
+        }
+        private static Run InlineCode(string text)
+        {
+            return new Run(text) {
+                FontFamily = new FontFamily("Consolas"), Foreground = ThemeColors.Mint, Background = ThemeColors.Hover
+            };
         }
         private sealed class KeyCap : InlineUIContainer
         {
