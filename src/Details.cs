@@ -233,7 +233,7 @@ namespace Wordsmith
                 new Run(" active, double-click a text annotation to edit it. Press "),
                 new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
                 new KeyCap("Esc"), new Run(" to cancel. Drag the mint handle to wrap text or double-click it to restore automatic width."));
-            var replacement = Tip(body, "Automatic replacement", "In regular text, type ", InlineCode(@"\alpha"), new Run(" or "),
+            var replacement = Tip(body, "Automatic replacement", "In regular text, type mathematical shortcuts like ", InlineCode(@"\alpha"), new Run(" or "),
                 InlineCode(">="), new Run(" and press "), new KeyCap("Space"), new Run(" to get "),
                 InlineCode("α"), new Run(" or "), InlineCode("≥"), new Run(". In "), MenuName("Math"),
                 new Run(" mode, symbols appear as you type and the source stays unchanged. " +
