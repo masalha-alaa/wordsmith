@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -80,23 +81,37 @@ namespace Wordsmith
 
         private FrameworkElement SymbolMenu()
         {
-            var menu = new StackPanel();
+            var menu = new MenuRows(MenuMaxHeight);
+            menu.ShowRows(SymbolRows());
+            return menu;
+        }
+
+        private IEnumerable<Func<FrameworkElement>> SymbolRows()
+        {
+            const int columns = 10;
+            var mathFont = new FontFamily("Cambria Math");
             foreach (var section in MathSymbols.Sections) {
-                var heading = Theme.Label(section.Title, AppFonts.MenuHint, ThemeColors.Muted, true);
-                heading.Margin = new Thickness(6, 6, 0, 3);
-                menu.Children.Add(heading);
-                var group = new UniformGrid { Columns = 10 };
-                foreach (var entry in section.Items) {
-                    string symbol = entry.Value;
-                    var button = ActionButton(group, symbol, symbol, 30,
-                        () => InsertText(symbol, symbol.Length), symbol + "   \\" + entry.Key);
-                    var label = (TextBlock)button.Content;
-                    label.FontFamily = new FontFamily("Cambria Math");
-                    label.FontSize = 18;
+                yield return () => {
+                    var heading = Theme.Label(section.Title, AppFonts.MenuHint, ThemeColors.Muted, true);
+                    heading.Margin = new Thickness(6, 6, 0, 3);
+                    return heading;
+                };
+                for (int i = 0; i < section.Items.Count; i += columns) {
+                    var entries = section.Items.Skip(i).Take(columns).ToArray();
+                    yield return () => {
+                        var group = new UniformGrid { Columns = columns };
+                        foreach (var entry in entries) {
+                            string symbol = entry.Value;
+                            var button = ActionButton(group, symbol, symbol, 30,
+                                () => InsertText(symbol, symbol.Length), symbol + "   \\" + entry.Key);
+                            var label = (TextBlock)button.Content;
+                            label.FontFamily = mathFont;
+                            label.FontSize = 18;
+                        }
+                        return group;
+                    };
                 }
-                menu.Children.Add(group);
             }
-            return ScrollMenu(menu);
         }
 
         private void EquationTemplates(Panel row)

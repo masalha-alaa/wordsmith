@@ -13,6 +13,7 @@ namespace Wordsmith
     {
         private readonly Popup popup = new Popup { StaysOpen = true, AllowsTransparency = true, Placement = PlacementMode.Bottom };
         private readonly List<Action> refresh = new List<Action>();
+        private readonly ControlTemplate actionTemplate = Theme.ButtonTemplate(typeof(Button));
 
         private void Hint(FrameworkElement element, string text)
         {
@@ -34,7 +35,7 @@ namespace Wordsmith
             var label = Theme.Label(text, AppFonts.MenuLabel, ThemeColors.Ink);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             label.TextTrimming = TextTrimming.CharacterEllipsis;
-            var button = Theme.Button(label, title, Brushes.Transparent);
+            var button = Theme.Button(label, title, Brushes.Transparent, template: actionTemplate);
             button.Focusable = false;
             button.Height = 30;
             button.Width = width;
@@ -45,7 +46,7 @@ namespace Wordsmith
                 action();
                 if (input.IsLoaded) { Apply(); input.Focus(); }
             };
-            row.Children.Add(button);
+            if (row != null) row.Children.Add(button);
             return button;
         }
         private TextBlock Toggle(Panel row, string title, string text, Action change, Func<bool> active, string hint = null)
@@ -262,11 +263,59 @@ namespace Wordsmith
             };
             return button;
         }
+        private double MenuMaxHeight { get { return Math.Min(workArea.Height / 2, 360); } }
         private ScrollViewer ScrollMenu(FrameworkElement content)
         {
             return new ScrollViewer { Content = content, Resources = Theme.ScrollResources(),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(workArea.Height / 2, 360) };
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = MenuMaxHeight };
         }
+
+        // The font and symbol menus can contain hundreds of buttons. Give WPF
+        // factories for the rows so only the viewport needs controls on open.
+        private sealed class MenuRows : ItemsControl
+        {
+            internal MenuRows(double maxHeight)
+            {
+                MaxHeight = maxHeight;
+                Resources = Theme.ScrollResources();
+                var scroll = new FrameworkElementFactory(typeof(ScrollViewer), "MenuScroll");
+                scroll.SetValue(ScrollViewer.CanContentScrollProperty, true);
+                scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Visible);
+                var rows = new FrameworkElementFactory(typeof(VirtualizingStackPanel));
+                rows.SetValue(Panel.IsItemsHostProperty, true);
+                scroll.AppendChild(rows);
+                Template = new ControlTemplate(typeof(ItemsControl)) { VisualTree = scroll };
+                VirtualizingPanel.SetScrollUnit(this, ScrollUnit.Pixel);
+                VirtualizingPanel.SetCacheLength(this, new VirtualizationCacheLength(0));
+            }
+            internal void ShowRows(IEnumerable<Func<FrameworkElement>> rows)
+            {
+                ItemsSource = rows.ToArray();
+                var scroll = GetTemplateChild("MenuScroll") as ScrollViewer;
+                if (scroll != null && scroll.VerticalOffset > 0) scroll.ScrollToTop();
+            }
+            protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+            {
+                ((ContentPresenter)element).Content = ((Func<FrameworkElement>)item)();
+            }
+        }
+
+        private IEnumerable<Func<FrameworkElement>> FontRows(string[] fonts)
+        {
+            if (fonts.Length == 0) yield return () => {
+                var empty = Theme.Label("No matching fonts", AppFonts.MenuLabel, ThemeColors.Muted);
+                empty.Margin = new Thickness(10);
+                return empty;
+            };
+            foreach (var name in fonts) {
+                yield return () => {
+                    var button = ActionButton(null, name, name, 236, () => style.Font = name);
+                    if (name == style.Family.Source) button.Background = ThemeColors.Active;
+                    return button;
+                };
+            }
+        }
+
         private FrameworkElement FontMenu()
         {
             var panel = new DockPanel { Width = 264 };
@@ -283,36 +332,17 @@ namespace Wordsmith
             field.Children.Add(prompt);
             DockPanel.SetDock(field, Dock.Top);
             panel.Children.Add(field);
-            var menu = new StackPanel();
-            var scroll = ScrollMenu(menu);
-            // Reserve the scrollbar width as in Settings, even when filtering hides the track.
-            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
-            panel.Children.Add(scroll);
-            var empty = Theme.Label("No matching fonts", AppFonts.MenuLabel, ThemeColors.Muted);
-            empty.Margin = new Thickness(10);
-            empty.Visibility = Visibility.Collapsed;
-            menu.Children.Add(empty);
-            foreach (var name in AnnotationStyle.FontsAvailable) {
-                var button = ActionButton(menu, name, name, 236, () => style.Font = name);
-                button.Tag = name;
-                if (name == style.Family.Source) button.Background = ThemeColors.Active;
-            }
-            Func<Button, string, bool> matches = (button, query) =>
-                ((string)button.Tag).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            var menu = new MenuRows(MenuMaxHeight);
+            panel.Children.Add(menu);
+            var fonts = AnnotationStyle.FontsAvailable.ToArray();
+            Func<string, IEnumerable<string>> matches = query =>
+                fonts.Where(name => name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
+            menu.ShowRows(FontRows(fonts));
             bool filterPending = false;
             Action filter = delegate {
                 filterPending = false;
                 if (!search.IsLoaded) return;
-                var query = search.Text.Trim();
-                bool found = false;
-                foreach (var button in menu.Children.OfType<Button>()) {
-                    bool match = matches(button, query);
-                    var visibility = match ? Visibility.Visible : Visibility.Collapsed;
-                    if (button.Visibility != visibility) button.Visibility = visibility;
-                    found |= match;
-                }
-                empty.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
-                if (scroll.VerticalOffset > 0) scroll.ScrollToTop();
+                menu.ShowRows(FontRows(matches(search.Text.Trim()).ToArray()));
             };
             search.TextChanged += delegate {
                 prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -327,10 +357,9 @@ namespace Wordsmith
                 if (e.Key == Key.Escape) { DismissMenu(); e.Handled = true; }
                 if (e.Key != Key.Enter) return;
                 e.Handled = true;
-                var query = search.Text.Trim();
-                var first = menu.Children.OfType<Button>().FirstOrDefault(button => matches(button, query));
+                var first = matches(search.Text.Trim()).FirstOrDefault();
                 if (first == null) return;
-                style.Font = (string)first.Tag;
+                style.Font = first;
                 DismissMenu();
                 Apply();
             };

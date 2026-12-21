@@ -170,14 +170,15 @@ namespace Wordsmith
             checkbox.Template = template;
             return checkbox;
         }
-        public static Button Button(UIElement content, string name, Brush normal, bool outlined = false)
+        public static Button Button(UIElement content, string name, Brush normal, bool outlined = false,
+            ControlTemplate template = null)
         {
             var button = new Button { Content = content, Background = normal, Foreground = ThemeColors.Ink,
                 BorderBrush = outlined ? ThemeColors.Edge : Brushes.Transparent,
                 BorderThickness = new Thickness(outlined ? ControlLayout.BorderWidth : 0), Cursor = System.Windows.Input.Cursors.Hand,
                 Padding = new Thickness(0) };
             System.Windows.Automation.AutomationProperties.SetName(button, name);
-            button.Template = ButtonTemplate(typeof(Button));
+            button.Template = template ?? ButtonTemplate(typeof(Button));
             return button;
         }
         internal static RadioButton Segment(string name)
@@ -197,7 +198,7 @@ namespace Wordsmith
             option.Unchecked += delegate { label.Foreground = ThemeColors.Muted; };
             return option;
         }
-        private static ControlTemplate ButtonTemplate(System.Type targetType)
+        internal static ControlTemplate ButtonTemplate(System.Type targetType)
         {
             var frame = new FrameworkElementFactory(typeof(Border), ControlLayout.ButtonFrame);
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(ControlLayout.ButtonRadius));

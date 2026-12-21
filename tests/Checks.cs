@@ -4114,6 +4114,12 @@ namespace Wordsmith
             }
             return null;
         }
+        private static ScrollViewer MenuScroll(Button row)
+        {
+            DependencyObject node = row;
+            while (node != null && !(node is ScrollViewer)) node = VisualTreeHelper.GetParent(node);
+            return (ScrollViewer)node;
+        }
         private static double HintEdge(string option, string hint, bool right)
         {
             var row = (Panel)PopupButton(option).Content;
@@ -4726,7 +4732,8 @@ namespace Wordsmith
             var overlay = studio.Overlay;
             foreach (var name in new[] { "Font family", "Text styles", "Text direction" }) {
                 var button = FindButton(overlay, name);
-                string choice = name == "Text styles" ? "Plain" : name == "Font family" ? "Consolas" : "Right to Left";
+                string choice = name == "Text styles" ? "Plain" :
+                    name == "Font family" ? AnnotationStyle.FontsAvailable.First() : "Right to Left";
                 Click(button);
                 var tip = button.ToolTip as ToolTip;
                 Check(tip != null && ToolTipService.GetBetweenShowDelay(button) == 0 &&
@@ -4786,24 +4793,35 @@ namespace Wordsmith
             var search = Keyboard.FocusedElement as TextBox;
             Check(search != null && search.Name == "FontSearch", "The font menu focuses its search field");
             VerifyFontSearchCaret(search);
-            var results = ((DockPanel)((Grid)search.Parent).Parent).Children.OfType<ScrollViewer>().Single();
-            var fontRow = PopupButton("Consolas");
-            double rowX = fontRow.PointToScreen(new Point()).X;
+            var firstFont = AnnotationStyle.FontsAvailable.First();
+            var lastFont = AnnotationStyle.FontsAvailable.Last();
+            var results = MenuScroll(PopupButton(firstFont));
+            double rowX = PopupButton(firstFont).PointToScreen(new Point()).X;
             double searchX = search.PointToScreen(new Point()).X;
-            Check(results.ScrollableHeight > 0, "The unfiltered font menu scrolls");
+            Check(results.ScrollableHeight > 0 && PopupButton(lastFont) == null,
+                "Opening the font menu leaves offscreen fonts unbuilt");
+            results.ScrollToEnd();
+            Pump();
+            Check(PopupButton(lastFont) != null && search.IsKeyboardFocused,
+                "Scrolling reaches the last font without moving focus out of search");
             search.Text = "oNSOla";
             Pump();
-            Check(PopupButton("Consolas").IsVisible && !PopupButton("Segoe UI").IsVisible,
+            Check(PopupButton("Consolas").IsVisible && PopupButton("Segoe UI") == null,
                 "Font search filters on a case-insensitive substring");
-            Check(results.ScrollableHeight == 0 && fontRow.PointToScreen(new Point()).X == rowX &&
+            Check(results.ScrollableHeight == 0 && PopupButton("Consolas").PointToScreen(new Point()).X == rowX &&
                 search.PointToScreen(new Point()).X == searchX, "Filtering to one font keeps the search field and font row aligned");
+            search.Text = "no such font xyz";
+            Pump();
+            Check(FindText(results, "No matching fonts") && PopupButton("Consolas") == null,
+                "A search with no results clears the previous font rows");
             search.Clear();
             Pump();
-            Check(results.ScrollableHeight > 0 && fontRow.PointToScreen(new Point()).X == rowX,
+            Check(results.ScrollableHeight > 0 && results.VerticalOffset == 0 &&
+                PopupButton(firstFont).PointToScreen(new Point()).X == rowX,
                 "Restoring the full font list keeps the row in place");
             search.Text = "oNSOla";
             Pump();
-            Click(fontRow);
+            Click(PopupButton("Consolas"));
             Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
             Click(FindButton(overlay, "Font family"));
             search = (TextBox)Keyboard.FocusedElement;
@@ -4969,8 +4987,16 @@ namespace Wordsmith
             Check(edit.Text == "H₂O²³ 4", "Superscript typing stops at a space");
             edit.SelectAll();
             Click(FindButton(overlay, "Symbols"));
-            var menu = (FrameworkElement)((FrameworkElement)PopupButton("π").Parent).Parent;
-            Save(RenderPopup((Border)((ScrollViewer)menu.Parent).Parent), "symbol-picker.png");
+            var symbols = MenuScroll(PopupButton("±"));
+            Save(RenderPopup((FrameworkElement)PresentationSource.FromVisual(symbols).RootVisual), "symbol-picker.png");
+            Check(symbols.ScrollableHeight > 0 && PopupButton("ℂ") == null,
+                "Opening the symbol menu leaves offscreen symbols unbuilt");
+            symbols.ScrollToEnd();
+            Pump();
+            Check(PopupButton("ℂ") != null && FindText(symbols, "Sets and logic"),
+                "Scrolling the symbol menu reaches the last group and symbol");
+            symbols.ScrollToTop();
+            Pump();
             Click(PopupButton("π"));
             Check(edit.Text == "π" && edit.IsKeyboardFocused, "A symbol replaces the selection and returns typing focus");
             Click(FindButton(overlay, UiText.SpellCheck));

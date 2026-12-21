@@ -24,6 +24,7 @@
 
 ## Hover, menus and focus
 
+- Check how quickly long menus open with many entries. Fonts and Ω used to pause on every open. The first rows should appear promptly and scrolling should still reach the last entry.
 - When moving quickly between tools, cancel pending opens and keep the popup stationary. Old content must never flash at the next tool.
 - Leave no gap between a button and its flyout. Allow time for the pointer to reach the panel before dismissing it.
 - Dismiss hints on exit and restart the full hover delay on each visit. Moving directly from a visible hint to another control or menu entry used to show the next hint immediately. Suppress competing hints when hover already opens a flyout.
