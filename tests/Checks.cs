@@ -4663,6 +4663,43 @@ namespace Wordsmith
             Check(mode() == "Off" && current().A == 0, "No background turns full mode off");
         }
 
+        // CaretIndex can be correct even while WPF still paints the caret at the old offset.
+        private static Visual FindCaretVisual(DependencyObject node)
+        {
+            if (node.GetType().Name == "CaretSubElement") return (Visual)node;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                var caret = FindCaretVisual(VisualTreeHelper.GetChild(node, i));
+                if (caret != null) return caret;
+            }
+            return null;
+        }
+        private static void VerifyFontSearchCaret(TextBox search)
+        {
+            var popup = (HwndSource)PresentationSource.FromVisual(search);
+            Func<double> caretX = () => FindCaretVisual(popup.RootVisual).TransformToVisual(search).Transform(new Point()).X;
+            double start = caretX();
+            Action<string> type = query => {
+                foreach (char c in query) SendMessage(popup.Handle, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            Action<string> checkCleared = gesture => Check(search.IsKeyboardFocused && search.Text.Length == 0 &&
+                search.CaretIndex == 0 && Math.Abs(caretX() - start) < 1,
+                gesture + " returns the visible font search caret to the start");
+            type("arial");
+            Check(caretX() > start, "Typing a font name moves the visible caret");
+            WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 8, 0x000E0001));
+            checkCleared("Ctrl+Backspace");
+            type("q");
+            PressKey(popup.Handle, 8, 0x000E0001);
+            checkCleared("Backspace");
+            type("consolas");
+            search.SelectAll();
+            PressKey(popup.Handle, 0x2E, 0x01530001);
+            checkCleared("Delete on selected text");
+            type(new string('w', 48));
+            WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 8, 0x000E0001));
+            checkCleared("Ctrl+Backspace after horizontal scrolling");
+        }
         private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
         {
             var overlay = studio.Overlay;
@@ -4727,6 +4764,7 @@ namespace Wordsmith
             Click(FindButton(overlay, "Font family"));
             var search = Keyboard.FocusedElement as TextBox;
             Check(search != null && search.Name == "FontSearch", "The font menu focuses its search field");
+            VerifyFontSearchCaret(search);
             var results = ((DockPanel)((Grid)search.Parent).Parent).Children.OfType<ScrollViewer>().Single();
             var fontRow = PopupButton("Consolas");
             double rowX = fontRow.PointToScreen(new Point()).X;

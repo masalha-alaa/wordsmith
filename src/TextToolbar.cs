@@ -297,9 +297,7 @@ namespace Wordsmith
                 button.Tag = name;
                 if (name == style.Family.Source) button.Background = ThemeColors.Active;
             }
-            search.TextChanged += delegate {
-                prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                var query = search.Text.Trim();
+            Action<string> filter = query => {
                 bool found = false;
                 foreach (var button in menu.Children.OfType<Button>()) {
                     bool match = ((string)button.Tag).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -308,6 +306,16 @@ namespace Wordsmith
                 }
                 empty.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
                 scroll.ScrollToTop();
+            };
+            search.TextChanged += delegate {
+                prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                var query = search.Text.Trim();
+                if (query.Length != 0) { filter(query); return; }
+                // Restoring all the rows during deletion can leave WPF's visible caret
+                // at its previous position. Let the search field finish layout first.
+                search.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (search.IsLoaded && string.IsNullOrWhiteSpace(search.Text)) filter("");
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
             };
             search.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) { DismissMenu(); e.Handled = true; }
