@@ -297,10 +297,16 @@ namespace Wordsmith
                 button.Tag = name;
                 if (name == style.Family.Source) button.Background = ThemeColors.Active;
             }
-            Action<string> filter = query => {
+            Func<Button, string, bool> matches = (button, query) =>
+                ((string)button.Tag).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            bool filterPending = false;
+            Action filter = delegate {
+                filterPending = false;
+                if (!search.IsLoaded) return;
+                var query = search.Text.Trim();
                 bool found = false;
                 foreach (var button in menu.Children.OfType<Button>()) {
-                    bool match = ((string)button.Tag).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool match = matches(button, query);
                     button.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
                     found |= match;
                 }
@@ -309,19 +315,17 @@ namespace Wordsmith
             };
             search.TextChanged += delegate {
                 prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                var query = search.Text.Trim();
-                if (query.Length != 0) { filter(query); return; }
-                // Restoring all the rows during deletion can leave WPF's visible caret
-                // at its previous position. Let the search field finish layout first.
-                search.Dispatcher.BeginInvoke(new Action(delegate {
-                    if (search.IsLoaded && string.IsNullOrWhiteSpace(search.Text)) filter("");
-                }), System.Windows.Threading.DispatcherPriority.Loaded);
+                // Let WPF redraw the selection and caret before the results resize the popup.
+                if (filterPending) return;
+                filterPending = true;
+                search.Dispatcher.BeginInvoke(filter, System.Windows.Threading.DispatcherPriority.Loaded);
             };
             search.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) { DismissMenu(); e.Handled = true; }
                 if (e.Key != Key.Enter) return;
                 e.Handled = true;
-                var first = menu.Children.OfType<Button>().FirstOrDefault(button => button.Visibility == Visibility.Visible);
+                var query = search.Text.Trim();
+                var first = menu.Children.OfType<Button>().FirstOrDefault(button => matches(button, query));
                 if (first == null) return;
                 style.Font = (string)first.Tag;
                 DismissMenu();

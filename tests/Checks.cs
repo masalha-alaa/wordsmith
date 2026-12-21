@@ -4699,6 +4699,17 @@ namespace Wordsmith
             type(new string('w', 48));
             WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 8, 0x000E0001));
             checkCleared("Ctrl+Backspace after horizontal scrolling");
+            type("arial");
+            WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 0x41, 0x001E0001));
+            Check(search.SelectedText == "arial", "Ctrl+A selects the font search query");
+            type("a");
+            Check(search.Text == "a" && search.SelectionLength == 0 && search.CaretIndex == 1 &&
+                Math.Abs(caretX() - search.GetRectFromCharacterIndex(1).X) < 1,
+                "Replacing a selected font query puts the visible caret after the new letter");
+            type("b");
+            Check(search.Text == "ab", "Typing continues after the replacement letter");
+            search.Clear();
+            Pump();
         }
         private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
         {
@@ -4784,6 +4795,13 @@ namespace Wordsmith
             Pump();
             Click(fontRow);
             Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
+            Click(FindButton(overlay, "Font family"));
+            search = (TextBox)Keyboard.FocusedElement;
+            search.Text = "Consolas";
+            Pump();
+            search.Text = "Segoe UI";
+            PressKey(((HwndSource)PresentationSource.FromVisual(search)).Handle, 0x0D, 0x001C0001);
+            Check(edit.FontFamily.Source == "Segoe UI", "Enter applies the latest font query before results redraw");
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Save current formatting"));
             var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
