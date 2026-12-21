@@ -307,18 +307,21 @@ namespace Wordsmith
                 bool found = false;
                 foreach (var button in menu.Children.OfType<Button>()) {
                     bool match = matches(button, query);
-                    button.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                    var visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                    if (button.Visibility != visibility) button.Visibility = visibility;
                     found |= match;
                 }
                 empty.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
-                scroll.ScrollToTop();
+                if (scroll.VerticalOffset > 0) scroll.ScrollToTop();
             };
             search.TextChanged += delegate {
                 prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                // Let WPF redraw the selection and caret before the results resize the popup.
+                // Finish text layout now so WPF places the caret in the same frame as
+                // the edit. Keep the list resize out of that frame, even during bursts.
+                search.UpdateLayout();
                 if (filterPending) return;
                 filterPending = true;
-                search.Dispatcher.BeginInvoke(filter, System.Windows.Threading.DispatcherPriority.Loaded);
+                search.Dispatcher.BeginInvoke(filter, System.Windows.Threading.DispatcherPriority.Background);
             };
             search.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) { DismissMenu(); e.Handled = true; }

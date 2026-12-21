@@ -3,7 +3,7 @@
 ## Layout and scrolling
 
 - Reserve scrollbar space so content stays put when filtering hides the scrollbar or clearing the filter brings it back.
-- Check the visible caret and selection after clearing a search with Backspace or Ctrl+Backspace and after replacing a query with Ctrl+A and typing. Refreshing font results left the old caret or highlight on screen even though typing resumed in the right place.
+- Keep the caret in step with each typed letter while filtering results. In font search it lagged during fast typing, stayed behind after Backspace or Ctrl+Backspace, and sometimes left the old highlight visible after Ctrl+A and typing.
 - Size shared columns for the widest value and editing prompt. Filtering out the longest shortcut or starting a recording must leave neighboring icons in place.
 - Update toggles in place. Rebuilding Settings after a click used to scroll the page back to the top.
 - Keep the edited row under the pointer. A longer instruction that wraps during shortcut recording can push the whole list down.

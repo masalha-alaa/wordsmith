@@ -4685,7 +4685,17 @@ namespace Wordsmith
             Action<string> checkCleared = gesture => Check(search.IsKeyboardFocused && search.Text.Length == 0 &&
                 search.CaretIndex == 0 && Math.Abs(caretX() - start) < 1,
                 gesture + " returns the visible font search caret to the start");
-            type("arial");
+            // A correct final position can hide a frame where the text outruns the caret.
+            double firstFrame = double.NaN;
+            EventHandler onFrame = delegate {
+                if (double.IsNaN(firstFrame) && search.Text == "a") firstFrame = caretX();
+            };
+            CompositionTarget.Rendering += onFrame;
+            try { type("a"); }
+            finally { CompositionTarget.Rendering -= onFrame; }
+            Check(Math.Abs(firstFrame - search.GetRectFromCharacterIndex(1).X) < 1,
+                "The font search caret moves on the first frame with the typed letter");
+            type("rial");
             Check(caretX() > start, "Typing a font name moves the visible caret");
             WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 8, 0x000E0001));
             checkCleared("Ctrl+Backspace");
