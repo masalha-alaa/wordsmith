@@ -20,7 +20,7 @@ namespace Wordsmith
         private readonly HashSet<string> checking = new HashSet<string>();
         private readonly List<SpellingIssue> pending = new List<SpellingIssue>();
         private CancellationTokenSource session;
-        private string draft;
+        private string draft, prose;
         private Match deferred;
         private int menuRequest;
         private readonly List<SpellingIssue> skipped = new List<SpellingIssue>();
@@ -69,6 +69,7 @@ namespace Wordsmith
         {
             session = new CancellationTokenSource();
             draft = input.Text;
+            prose = draft == literalCaption ? draft : InlineMath.Prose(draft);
             RefreshSpelling(0, draft.Length);
         }
 
@@ -123,6 +124,7 @@ namespace Wordsmith
         {
             string text = input.Text;
             if (draft == text) return;
+            string nextProse = text == literalCaption ? text : InlineMath.Prose(text);
             menuRequest++;
             int start = 0, end = text.Length, delta = text.Length - draft.Length;
             TextChange typing = null;
@@ -131,6 +133,18 @@ namespace Wordsmith
                 if (edit.AddedLength - edit.RemovedLength == delta && edit.Offset + edit.AddedLength <= text.Length) {
                     start = edit.Offset;
                     end = start + edit.AddedLength;
+                    // Adding or removing a delimiter can change which words are prose
+                    // beyond the edit. Expand only over the newly hidden or exposed text.
+                    if (!ReferenceEquals(prose, draft) || !ReferenceEquals(nextProse, text)) {
+                        if (string.CompareOrdinal(prose, 0, nextProse, 0, start) != 0) {
+                            start = 0;
+                            while (start < edit.Offset && prose[start] == nextProse[start]) start++;
+                        }
+                        if (string.CompareOrdinal(prose, end - delta, nextProse, end, text.Length - end) != 0) {
+                            end = text.Length;
+                            while (end > edit.Offset + edit.AddedLength && prose[end - delta - 1] == nextProse[end - 1]) end--;
+                        }
+                    }
                     WindowsSpelling.ExpandRange(text, ref start, ref end);
                     if (edit.AddedLength <= 1 && e.UndoAction != UndoAction.Undo && e.UndoAction != UndoAction.Redo)
                         typing = edit;
@@ -141,6 +155,7 @@ namespace Wordsmith
             if (deferred != null && (deferred.Index < start || deferred.Index >= end - delta)) FinishWord();
             deferred = null;
             draft = text;
+            prose = nextProse;
             foreach (var change in e.Changes) {
                 // Ignore once follows this occurrence through edits elsewhere in the draft.
                 skipped.RemoveAll(issue => change.Offset < issue.End && change.Offset + change.RemovedLength > issue.Start);
@@ -192,7 +207,7 @@ namespace Wordsmith
             int pendingIndex = ClearRange(pending, start, end, delta);
             var uncheckedWords = new List<string>();
             var keyboard = InputLanguageManager.Current.CurrentInputLanguage.Name;
-            foreach (var match in WindowsSpelling.Words(draft, start, end)) {
+            foreach (var match in WindowsSpelling.Words(prose, start, end)) {
                 bool edited = typing != null && match.Index <= typing.Offset &&
                     typing.Offset + typing.AddedLength <= match.Index + match.Length;
                 if (edited && correcting == null) {

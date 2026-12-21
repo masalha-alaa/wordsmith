@@ -35,6 +35,7 @@ namespace Wordsmith
         internal Matrix Placement { get { return placement.Value; } }
         internal object GroupId { get { return groups.LastOrDefault(); } }
         public string Caption;
+        internal bool LiteralDollars;
         internal AnnotationStyle Style;
         internal double WrapWidth;
         private TextLayout layout;
@@ -230,7 +231,7 @@ namespace Wordsmith
             Point start = points[0], end = points[points.Count - 1];
             fillOnly = false;
             if (Tool == Tool.Text) {
-                layout = new TextLayout(Caption ?? "", Style, FontSize(Width), WrapWidth, start);
+                layout = new TextLayout(Caption ?? "", Style, FontSize(Width), WrapWidth, start, literalDollars: LiteralDollars);
                 geometry = layout.Letters;
                 fillOnly = true;
             } else if (Tool == Tool.NumberSteps) {
@@ -427,6 +428,7 @@ namespace Wordsmith
         {
             var copy = (Mark)MemberwiseClone();
             copy.Caption = caption;
+            copy.LiteralDollars = LiteralDollars && caption == Caption && !style.Equation;
             copy.Style = style;
             copy.Color = color;
             copy.WrapWidth = wrapWidth;

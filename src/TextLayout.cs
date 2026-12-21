@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.TextFormatting;
 
 namespace Wordsmith
 {
@@ -107,6 +108,7 @@ namespace Wordsmith
         internal readonly Rect Frame;
         internal readonly double Gutter;
         internal readonly string EquationError;
+        internal readonly string InlineNotice;
         private readonly Typeface face;
         private readonly FlowDirection flow;
         private readonly double size;
@@ -118,7 +120,7 @@ namespace Wordsmith
         }
 
         internal TextLayout(string caption, AnnotationStyle style, double fontSize, double wrapWidth,
-            Point origin, bool editing = false)
+            Point origin, bool editing = false, bool previewInline = false, bool literalDollars = false)
         {
             var highlights = new GeometryGroup { FillRule = FillRule.Nonzero };
             if (style.Equation) {
@@ -142,48 +144,74 @@ namespace Wordsmith
             flow = style.Flow(caption);
             face = new Typeface(style.Family, style.Slant, style.Weight, FontStretches.Normal);
             size = fontSize;
-            bool rtl = flow == FlowDirection.RightToLeft;
             var paragraphs = caption.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             bool list = style.List != ParagraphList.None;
             bool bullets = style.List == ParagraphList.Bullets;
             if (list) Gutter = Math.Ceiling(Format(bullets ? "•" : new string('8', paragraphs.Length.ToString().Length) + ".").Width + size * .35);
-            var lines = paragraphs.Select(p => Format(p.Length == 0 ? " " : p)).ToArray();
-            double width = wrapWidth > 0 ? Math.Max(size, wrapWidth - Gutter) :
-                Math.Max(1, Math.Ceiling(lines.Max(t => t.WidthIncludingTrailingWhitespace)));
-            double y = origin.Y;
-            var decorations = style.Decorations;
-            for (int i = 0; i < lines.Length; i++) {
-                var line = lines[i];
-                line.MaxTextWidth = width;
-                line.TextAlignment = style.LogicalAlignment(flow);
-                var start = new Point(origin.X + (rtl ? 0 : Gutter), y);
-                if (paragraphs[i].Length != 0) {
-                    if (!editing) {
-                        line.SetTextDecorations(decorations);
-                        Letters.Children.Add(line.BuildGeometry(start));
+            bool inline = !editing && !style.Equation && !literalDollars && caption.IndexOf('$') >= 0;
+            using (var formatter = inline ? TextFormatter.Create() : null) {
+                double width = wrapWidth > 0 ? Math.Max(size, wrapWidth - Gutter) : 1;
+                var lines = new FormattedText[paragraphs.Length];
+                var mixed = new InlineParagraph[paragraphs.Length];
+                for (int i = 0; i < paragraphs.Length; i++) {
+                    string text = paragraphs[i];
+                    if (inline && text.IndexOf('$') >= 0) {
+                        var paragraph = new InlineParagraph(text, style, size, flow, previewInline);
+                        if (paragraph.Notice != null) InlineNotice = paragraph.Notice;
+                        if (paragraph.HasFormula) {
+                            mixed[i] = paragraph;
+                            width = Math.Max(width, Math.Ceiling(wrapWidth > 0 ? paragraph.MinimumWidth : paragraph.Measure(formatter)));
+                            continue;
+                        }
+                        text = text.Replace(@"\$", "$");
                     }
-                    if (style.Highlight && style.Background.A != 0) {
-                        var highlight = line.BuildHighlightGeometry(start);
-                        if (highlight != null) highlights.Children.Add(highlight);
+                    lines[i] = Format(text.Length == 0 ? " " : text);
+                    if (wrapWidth == 0) width = Math.Max(width, Math.Ceiling(lines[i].WidthIncludingTrailingWhitespace));
+                }
+                double y = origin.Y;
+                double x = origin.X + (flow == FlowDirection.RightToLeft ? 0 : Gutter);
+                var decorations = style.Decorations;
+                var lineFill = style.Highlight && style.Background.A != 0 ? highlights : null;
+                for (int i = 0; i < paragraphs.Length; i++) {
+                    var start = new Point(x, y);
+                    double baseline = 0;
+                    if (mixed[i] != null) {
+                        y += mixed[i].Draw(formatter, start, width, Letters, lineFill, out baseline);
+                    } else {
+                        var line = lines[i];
+                        line.MaxTextWidth = width;
+                        line.TextAlignment = style.LogicalAlignment(flow);
+                        if (paragraphs[i].Length != 0 && !editing) {
+                            line.SetTextDecorations(decorations);
+                            Letters.Children.Add(line.BuildGeometry(start));
+                        }
+                        if (paragraphs[i].Length != 0 && lineFill != null) {
+                            var highlight = line.BuildHighlightGeometry(start);
+                            if (highlight != null) lineFill.Children.Add(highlight);
+                        }
+                        y += line.Height;
                     }
+                    if (list) DrawMarker(bullets ? "•" : (i + 1).ToString(CultureInfo.InvariantCulture) + ".",
+                        start, width, baseline, lineFill);
                 }
-                if (list) {
-                    var label = Format(bullets ? "•" : (i + 1).ToString(CultureInfo.InvariantCulture) + ".");
-                    // Without a line width WPF positions RTL glyphs to the left of their origin.
-                    label.MaxTextWidth = Math.Ceiling(label.Width);
-                    double x = rtl ? origin.X + width + .35 * size : start.X - .35 * size - label.Width;
-                    var marker = new Point(x, y);
-                    Markers.Children.Add(label.BuildGeometry(marker));
-                    if (style.Highlight && style.Background.A != 0) highlights.Children.Add(label.BuildHighlightGeometry(marker));
-                }
-                y += line.Height;
+                Frame = new Rect(origin, new Size(width + Gutter, y - origin.Y));
             }
             if (list) Letters.Children.Add(Markers);
-            Frame = new Rect(origin, new Size(width + Gutter, y - origin.Y));
             if (style.Background.A != 0)
                 Background = style.Highlight ? (Geometry)highlights : new RectangleGeometry(Frame);
             if (Background != null) Background.Freeze();
             Letters.Freeze();
+        }
+
+        private void DrawMarker(string text, Point start, double width, double baseline, GeometryGroup highlights)
+        {
+            var label = Format(text);
+            // Without a line width WPF positions RTL glyphs to the left of their origin.
+            label.MaxTextWidth = Math.Ceiling(label.Width);
+            double x = flow == FlowDirection.RightToLeft ? start.X + width + .35 * size : start.X - .35 * size - label.Width;
+            var marker = new Point(x, start.Y + (baseline == 0 ? 0 : baseline - label.Baseline));
+            Markers.Children.Add(label.BuildGeometry(marker));
+            if (highlights != null) highlights.Children.Add(label.BuildHighlightGeometry(marker));
         }
     }
 }

@@ -41,8 +41,9 @@ namespace Wordsmith
             this.studio = studio;
             Title = AppInfo.Name; Icon = Theme.Logo; Width = DetailsLayout.Width; Height = DetailsLayout.Height;
             WindowStartupLocation = WindowStartupLocation.Manual;
+            // Loaded runs after Windows can already show the default size and location.
+            SourceInitialized += delegate { ShowNearRail(); };
             Loaded += delegate {
-                ShowNearRail();
                 studio.Rail.LocationChanged += RailMoved;
                 studio.Rail.SizeChanged += RailResized;
                 studio.Rail.DpiChanged += RailDpiChanged;
@@ -243,6 +244,10 @@ namespace Wordsmith
             seeAll.Margin = new Thickness(0, 6, 0, 0);
             seeAll.Click += delegate { ShowReplacements(tab, seeAll); };
             replacement.Children.Add(seeAll);
+            Tip(body, "Inline equations", "In regular text, put an equation between dollar signs, like ",
+                InlineCode(@"The slope is $\frac{a}{b}$."), new Run(" The toolbar previews the result as you type. Press "),
+                new KeyCap("Enter"), new Run(" to place it. Double-click with "), MenuName(Studio.TitleOf(CommandIds.Select)),
+                new Run(" to edit the source. Type "), InlineCode(@"\$"), new Run(" for a literal dollar sign."));
             Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));

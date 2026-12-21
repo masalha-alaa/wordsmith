@@ -504,7 +504,7 @@ namespace Wordsmith
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
-                "Edit text in place", "Automatic replacement", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness",
+                "Edit text in place", "Automatic replacement", "Inline equations", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness",
                 "Number-step restart", "Custom-shape management",
                 "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
@@ -524,11 +524,11 @@ namespace Wordsmith
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
-                "Esc", "Space", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+                "Esc", "Space", "Enter", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
             var menuNames = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<Run>())
                 .Where(run => run.FontWeight == FontWeights.Bold && run.Foreground == ThemeColors.Muted).Select(run => run.Text);
             Check(menuNames.SequenceEqual(new[] { "Select shapes", "Number steps", "Select shapes", "Math", "Ω", "Tooltips",
-                "Partial Erase", "Pen", "Smoothness", "Drawing tools", "Number steps", "Shapes", "Export", "Import",
+                "Select shapes", "Partial Erase", "Pen", "Smoothness", "Drawing tools", "Number steps", "Shapes", "Export", "Import",
                 "Horizontal toolbar", "Vertical toolbar", "Hide toolbar" }), "Tips shows menu and control names in bold");
             Check(AutomationProperties.GetName(tips[1].Children[1]) ==
                 "With Select shapes active, press Ctrl+A to select all drawings on the canvas.",
@@ -569,6 +569,10 @@ namespace Wordsmith
             Click(FindButton(dialog, "Back"));
             Check(search.Text == "replacement" && replacement.IsVisible && FindButton(dialog, "See all") != null,
                 "Back restores the filtered Tips list");
+            search.Text = "inline"; Pump();
+            Check(AutomationProperties.GetName(tips.Single(row => row.IsVisible).Children[1]).Contains(@"$\frac{a}{b}$"),
+                "Tips shows how to enter inline equations in ordinary text");
+            Save(Render((FrameworkElement)dialog.Content), "inline-equations-tip.png");
             search.Text = "export";
             Pump();
             Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 3] }),
@@ -666,6 +670,31 @@ namespace Wordsmith
             open();
             if (failure != null) throw new InvalidOperationException("Custom shape editor check failed", failure);
         }
+        private static System.Collections.Generic.List<Drawing.Rectangle> TrackVisibleBounds(Window window)
+        {
+            var bounds = new System.Collections.Generic.List<Drawing.Rectangle>();
+            window.SourceInitialized += delegate {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+                source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
+                    WindowRect rect;
+                    if (message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
+                        bounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
+                    return IntPtr.Zero;
+                });
+            };
+            return bounds;
+        }
+        private static void VerifyTipsOpening(Studio studio, Forms.Screen screen)
+        {
+            var tips = new Details(studio, CommandIds.Tips) { Owner = studio.Rail };
+            var bounds = TrackVisibleBounds(tips);
+            tips.Show(); Pump();
+            Check(bounds.Count > 0 && screen.WorkingArea.Contains(bounds[0]) && bounds.All(rect => rect == bounds[0]) &&
+                VisualTreeHelper.GetDpi(tips).DpiScaleX == VisualTreeHelper.GetDpi(studio.Rail).DpiScaleX,
+                "Tips opens at its final size and position beside the " + (studio.Rail.Horizontal ? "horizontal" : "vertical") +
+                " toolbar on " + screen.DeviceName + " (visible bounds " + string.Join(", ", bounds) + ")");
+            tips.Close();
+        }
         private static void VerifyShapeEditorMonitors(Studio studio)
         {
             var shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Monitor check",
@@ -681,20 +710,9 @@ namespace Wordsmith
                     var bottomRight = new Point(area.Right, area.Bottom);
                     double scale = Desktop.MonitorScale(topLeft);
                     var other = screens.FirstOrDefault(s => Desktop.MonitorScale(new Point(s.Bounds.Left, s.Bounds.Top)) != scale);
-                    var openingBounds = new System.Collections.Generic.List<Drawing.Rectangle>();
-                    bool opening = true;
                     var window = new ShapeEditor(studio, shape);
-                    window.SourceInitialized += delegate {
-                        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
-                        source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
-                            WindowRect rect;
-                            if (opening && message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
-                                openingBounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
-                            return IntPtr.Zero;
-                        });
-                    };
+                    var openingBounds = TrackVisibleBounds(window);
                     WithShapeEditor(() => window.ShowInWorkArea(), (editor, pad, name) => {
-                        opening = false;
                         Check(openingBounds.Count > 0 && openingBounds.All(rect => rect == area),
                             "Edit Custom Shape has full-size native bounds from first show on " + screen.DeviceName +
                             " (visible bounds " + string.Join(", ", openingBounds) + ", work area " + area + ")");
@@ -3426,6 +3444,7 @@ namespace Wordsmith
             settings.Show(); Pump();
             foreach (var screen in Forms.Screen.AllScreens) {
                 Desktop.Place(rail, screen.WorkingArea.Left + 24, screen.WorkingArea.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                VerifyTipsOpening(studio, screen);
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
                 // Straddle the midpoint when possible, leaving room for Settings on narrow displays.
@@ -3485,6 +3504,7 @@ namespace Wordsmith
             foreach (var screen in Forms.Screen.AllScreens) {
                 var area = screen.WorkingArea;
                 Desktop.Place(rail, area.Left + 24, area.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                VerifyTipsOpening(studio, screen);
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
                 var corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
@@ -4418,6 +4438,15 @@ namespace Wordsmith
                 marks.Issues[0].Word == "mispelled", "Windows finds both misspellings");
             Check(VisualTreeHelper.GetDrawing(marks) != null && !studio.Prefs.SpellCheck, "The temporary check draws marks without changing Settings");
 
+            edit.Text = "mispelled $mispelled$ mispelled";
+            Check(marks.Issues.Count == 2 && marks.Issues[1].Start == 22,
+                "Inline math skips spelling while preserving offsets in surrounding prose");
+            edit.Select(10, 1); edit.SelectedText = "";
+            edit.CaretIndex = edit.Text.Length;
+            Check(marks.Issues.Count == 3 && marks.Issues[1].Start == 10,
+                "Deleting an opening delimiter restores spelling when the caret leaves the exposed word");
+            edit.Text = "mispelled test mispelled";
+
             var prefix = new string(' ', 5000);
             string sample = prefix + "left,can’t.tail";
             int start = prefix.Length + 8, end = start + 1;
@@ -4947,10 +4976,121 @@ namespace Wordsmith
             studio.Run("Undo");
             Check(studio.Document.Marks.Last() == mark, "Equation edits undo as a single annotation");
             studio.Run("Undo");
+
+            studio.Run("Text"); Pump();
+            DragOnOverlay(hwnd, 110, 240, 110, 240);
+            edit = (TextBox)Keyboard.FocusedElement;
+            bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
+            panel = ((StackPanel)bar.Child).Children.OfType<Border>().Single();
+            var preview = (Canvas)((Viewbox)((Grid)panel.Child).Children[0]).Child;
+            var notice = ((Grid)panel.Child).Children.OfType<TextBlock>().Single();
+            edit.Text = "$x^2$"; Pump();
+            var previewOrigin = preview.PointToScreen(new Point());
+            var barSize = bar.RenderSize;
+            edit.Text = "$x^2"; Pump();
+            Check(notice.IsVisible && bar.RenderSize == barSize && preview.PointToScreen(new Point()) == previewOrigin,
+                "Showing the closing dollar hint keeps the toolbar size and preview position fixed");
+            edit.Text = "$x^2$"; Pump();
+            Check(!notice.IsVisible && bar.RenderSize == barSize && preview.PointToScreen(new Point()) == previewOrigin,
+                "Closing inline math clears the hint without moving the preview");
+            edit.Text = "";
+            type("$2x >="); space();
+            Check(edit.Text == "$2x >= ", "An equation beginning with a coefficient keeps its shorthand");
+            edit.Text = "$x$"; edit.CaretIndex = 2;
+            Click(FindButton(overlay, "Superscript"));
+            Check(edit.Text == "$x^{2}$" && edit.SelectedText == "2", "Script buttons insert source groups inside dollar signs");
+            edit.Text = "";
+            type(@"If $\alpha"); space(); type(">="); space();
+            Check(edit.Text == @"If $\alpha >= " && panel.IsVisible, "Inline source previews without expanding commands on Space");
+            type(@"\beta$, then $x=\frac{1}{2}$.");
+            const string mixed = @"If $\alpha >= \beta$, then $x=\frac{1}{2}$.";
+            var expected = new TextLayout(mixed, new AnnotationStyle(), edit.FontSize, 0, new Point());
+            Check(edit.Text == mixed && preview.IsVisible && preview.Width == expected.Frame.Width &&
+                preview.Height == expected.Frame.Height && FindButton(overlay, "Equation mode").Background != ThemeColors.Active,
+                "The live preview combines text and equations without entering standalone Math mode");
+            Save(RenderPopup(bar), "inline-equations-toolbar.png");
+            type(@"\theta"); space();
+            Check(edit.Text == mixed + "θ", "Space resumes symbol replacement after the closing dollar sign");
+            edit.Text = mixed; Pump();
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            mark = studio.Document.Marks.Last();
+            Check(!mark.Style.Equation && mark.Caption == mixed && mark.TextFrame.Width == expected.Frame.Width &&
+                Math.Abs(mark.TextFrame.Height - expected.Frame.Height) < .001,
+                "Enter commits mixed text at the preview size with its source intact");
+            studio.Run(CommandIds.Select); Pump();
+            ink = PointOnText(mark);
+            DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
+            edit = Keyboard.FocusedElement as TextBox;
+            Check(edit != null && edit.Text == mixed, "Double-click reopens inline equations with their exact delimiters and commands");
+            edit.Text = "Plain text"; Pump();
+            bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
+            Check(!((StackPanel)bar.Child).Children.OfType<Border>().Single().IsVisible, "Removing the equations hides the preview");
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            studio.Run("Undo");
+            Check(studio.Document.Marks.Last() == mark, "Undo restores the original mixed annotation");
+            studio.Run("Undo");
+        }
+
+        private static void VerifyInlineLayout()
+        {
+            var style = new AnnotationStyle();
+            Func<string, TextLayout> layout = source => new TextLayout(source, style, 24, 0, new Point());
+            Func<string, string> geometry = source => PathGeometry.CreateFromGeometry(layout(source).Letters)
+                .ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Check(geometry(@"If $\alpha>=\beta$, then $a+-b$.") == geometry("If $α≥β$, then $a±b$."),
+                "Inline equations share named commands and shorthand with standalone equations");
+            Check(geometry(@"Save \$5 or \$10") == geometry("Save $5 or $10") &&
+                geometry(@"Cost \$5 and $x^2$.") == geometry(@"Cost $5 and $x^2$."),
+                "Currency and escaped dollars remain literal alongside inline math");
+            Check(geometry(@"Price \$5") == geometry("Price $5") && geometry(@"A \$x^2") == geometry("A $x^2") &&
+                geometry(@"$\unknown$ and $x^2$") == geometry(@"\$\unknown\$ and $x^2$"),
+                "Unclosed and malformed fragments stay literal without hiding valid equations");
+            Check(!InlineMath.Scan("$$a$$").Any() && !InlineMath.Scan("$a\r\nb$").Any(s => s.Closed) &&
+                InlineMath.Scan("$a$$b$").Count(s => s.Closed) == 2, "Inline spans stay on one line and support adjacent equations");
+            const string mixed = @"The solution is $x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$.";
+            var rendered = layout(mixed);
+            var raw = new TextLayout(mixed, style, 24, 0, new Point(), true);
+            Check(rendered.Letters.IsFrozen && rendered.Frame.Contains(rendered.Letters.Bounds) &&
+                rendered.Frame.Width < raw.Frame.Width && rendered.Frame.Height > raw.Frame.Height,
+                "A tall inline fraction uses its rendered height and width while editing keeps the raw source");
+            style.List = ParagraphList.Numbers;
+            style.Background = Colors.DarkSlateGray;
+            style.Highlight = true;
+            var wrapped = new TextLayout(mixed + "\nNext $x^2$", style, 24, 210, new Point(15, 15));
+            Check(wrapped.Markers.Children.Count == 2 && wrapped.Frame.Height > rendered.Frame.Height * 2 &&
+                wrapped.Background.Bounds.Height > rendered.Frame.Height && wrapped.Frame.Contains(wrapped.Letters.Bounds),
+                "Wrapped numbered text keeps equations intact and highlights the resulting lines");
+            style.List = ParagraphList.None;
+            style.Alignment = TextAlignment.Right;
+            var rtl = new TextLayout(@"النتيجة $x=\frac{2}{3}$", style, 24, 450, new Point());
+            Check(rtl.Letters.Bounds.Left > 200 && rtl.Letters.Bounds.Right <= 451 &&
+                rtl.Background.Bounds.Left <= rtl.Letters.Bounds.Left + 1, "RTL prose and its equation share right-aligned highlight bounds");
+            var mark = new Mark { Tool = Tool.Text, Caption = mixed, Width = 4, WrapWidth = 300, Color = Colors.Gold };
+            mark.Move(new Point(20, 20));
+            var transform = Matrix.Identity; transform.Rotate(8);
+            mark = mark.Transformed(transform);
+            var doc = new InkDocument(); doc.Add(mark);
+            using (var data = new MemoryStream()) {
+                DrawingPng.Export(doc, 0, 800, 500).Save(data);
+                data.Position = 0;
+                var saved = DrawingPng.Read(data, 800, 500).Marks.Single();
+                Check(saved.Caption == mixed && !saved.Style.Equation && saved.Placement == transform &&
+                    saved.TextFrame == mark.TextFrame, "Editable PNG preserves inline source, rotation and wrapping");
+            }
+            using (var data = new MemoryStream()) {
+                mark.WriteDrawing(new BinaryWriter(data), null, id => 1, 0, 4);
+                data.Position = 0;
+                var legacy = Mark.ReadDrawing(new BinaryReader(data), null, id => null, 4);
+                Check(legacy.Caption == mixed && legacy.LiteralDollars && legacy.TextFrame != mark.TextFrame,
+                    "Older PNGs retain their literal dollar signs and original layout");
+            }
         }
 
         private static void VerifyTextLayout()
         {
+            VerifyInlineLayout();
             // Version 1 had neither a text attachment ID nor a style record.
             using (var data = new MemoryStream()) {
                 var writer = new BinaryWriter(data);

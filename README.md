@@ -34,7 +34,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
 - With **Text** selected, roll the mouse wheel before opening a text box to adjust the shared pen size and set the size of the next annotation. Click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
   - The floating toolbar formats the whole annotation. Choose a font, bold (**Ctrl+B**), italic (**Ctrl+I**), underline (**Ctrl+U**), strikethrough (**Ctrl+S**), alignment and text direction. Type in the font menu to filter by name and press **Enter** to apply the first match. **Auto** follows the first letter. Select bullets or numbering and press **Shift+Enter** for another item.
-  - Use **Ω**, **x²**, **x₂** and **∑ Math** for [symbols, scripts and standalone equations](#mathematical-annotations).
+  - Use **Ω**, **x²**, **x₂**, `$…$` and **∑ Math** for [symbols, scripts, inline equations and standalone equations](#mathematical-annotations).
   - Turn on **Spell check** under **Settings → Ink** to check annotations as you edit them. It starts off. The **ABC ✓** button toggles checking for the current edit only. Windows spelling support depends on installed languages. Wordsmith follows your keyboard language and recognizes Arabic, Hebrew and English in mixed text.
   - Wordsmith checks a new word when you leave it and rechecks a marked word as you edit it. Right-click a red underline to choose a suggestion. **Ignore** skips that occurrence and **Ignore all** skips the word for the rest of the edit. **Add to dictionary** saves a word for future edits in Wordsmith. Spelling marks disappear when you finish editing and stay out of screenshots and exported drawings.
   - Choose text and background colors with independent opacity. Click **H** to cycle through line highlight, full background and off. The stripe behind **H** fills the square in background mode and fades when off. Both modes share a color and opacity. Turning highlighting back on reuses the last color in this session, initially yellow. Choose the top-left swatch with a diagonal slash and click **Apply** to clear the background.
@@ -73,9 +73,11 @@ Open **Text** and click **Ω** to insert a symbol at the caret or replace a sele
 
 Use **x²** or **x₂** on a selection or before typing digits, signs, parentheses and supported lowercase letters. Space or an unsupported character ends script typing. These are Unicode characters, so you can copy them as ordinary text. Use equation mode for arbitrary raised or lowered groups.
 
+For **inline equations**, stay in regular text and type a sentence like `The solution is $x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$.` The toolbar previews the sentence while you edit the source. Press **Enter** to place it. Double-click with **Select shapes** to reopen the original text. Each equation stays together when the sentence wraps. Use one pair of dollar signs per equation on the same line, and type `\$` for a literal dollar sign.
+
 Click **∑ Math** to turn the whole annotation into an equation. Type the source directly without dollar signs. Use the fraction, root, sum and integral buttons to insert a template or wrap selected text. **x²** and **x₂** insert script groups. The toolbar previews the result as you type. Press **Shift+Enter** to start another line and **Enter** to place it. Double-click with **Select shapes** to reopen the source.
 
-In math mode, `>=`, `<=`, `!=`, `->` and `+-` render as ≥, ≤, ≠, → and ± as you type, without pressing Space. `-+`, `<-`, `=>`, `<->` and `<=>` also work. The editable source stays unchanged. Use `\text{...}` to display a literal operator.
+In inline and standalone equations, `>=`, `<=`, `!=`, `->` and `+-` render as ≥, ≤, ≠, → and ± as you type, without pressing Space. `-+`, `<-`, `=>`, `<->` and `<=>` also work. The editable source stays unchanged. Use `\text{...}` to display a literal operator.
 
 | Example | Source |
 | --- | --- |
@@ -85,7 +87,7 @@ In math mode, `>=`, `<=`, `!=`, `->` and `+-` render as ≥, ≤, ≠, → and �
 | Integral | `\int_0^1 x^2\,dx` |
 | Quadratic formula | `x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}` |
 
-Wordsmith renders a basic LaTeX subset offline. Ordinary spaces in equations are ignored. Use `\,` or `\quad` for spacing and `\text{...}` for words. The editor preserves the source and pauses spell checking until you leave equation mode. Unsupported commands, incomplete expressions and input beyond 4,096 characters show an error and remain literal if committed. Inline `$...$` math, packages and user macros are outside this subset.
+Wordsmith renders a basic LaTeX subset offline. Ordinary spaces in equations are ignored. Use `\,` or `\quad` for spacing and `\text{...}` for words. Spell checking skips equations and checks surrounding prose. Unsupported commands, incomplete expressions and equations longer than 4,096 characters remain literal if committed. Packages and user macros are outside this subset.
 
 Editable PNGs with equations store the source and require an equation-aware build for editing. Drawings without equations retain their earlier format.
 

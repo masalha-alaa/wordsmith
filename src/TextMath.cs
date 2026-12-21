@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -33,7 +34,8 @@ namespace Wordsmith
 
         private void SetScript(ScriptMode value)
         {
-            if (style.Equation) {
+            if (style.Equation || InlineMath.Scan(input.Text).Any(span =>
+                span.Contains(input.SelectionStart) && span.Contains(input.SelectionStart + input.SelectionLength))) {
                 Template(value == ScriptMode.Superscript ? "^" : "_", "2", "");
             } else if (input.SelectionLength > 0) {
                 string converted = MathSymbols.Script(input.SelectedText, value == ScriptMode.Superscript);
@@ -52,7 +54,7 @@ namespace Wordsmith
             if (input.SelectionLength != 0) return false;
             int end = input.CaretIndex, start;
             string replacement = MathSymbols.Replacement(input.Text, end, out start);
-            if (replacement == null) return false;
+            if (replacement == null || InlineMath.Scan(input.Text).Any(span => span.Contains(end))) return false;
             input.Select(start, end - start);
             InsertText(replacement, replacement.Length);
             return true;
@@ -126,6 +128,8 @@ namespace Wordsmith
             equationInk.Name = "EquationPreview";
             equationInk.IsHitTestVisible = false;
             var content = new Grid { MinHeight = 50, MaxWidth = 440 };
+            content.RowDefinitions.Add(new RowDefinition());
+            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             content.Children.Add(new Viewbox { Child = equationCanvas, StretchDirection = StretchDirection.DownOnly,
                 MaxHeight = Math.Min(130, workArea.Height * .2), Margin = new Thickness(4) });
             equationHint.HorizontalAlignment = HorizontalAlignment.Center;
@@ -154,12 +158,17 @@ namespace Wordsmith
 
         private void UpdateEquationPreview()
         {
-            equationPanel.Visibility = style.Equation ? Visibility.Visible : Visibility.Collapsed;
-            if (!style.Equation) return;
-            var layout = new TextLayout(input.Text, style, input.FontSize, 0, new Point());
+            bool inline = !style.Equation && input.Text != literalCaption &&
+                (input.Text.Contains(@"\$") || InlineMath.Scan(input.Text).Any());
+            equationPanel.Visibility = style.Equation || inline ? Visibility.Visible : Visibility.Collapsed;
+            if (!style.Equation && !inline) return;
+            var layout = new TextLayout(input.Text, style, input.FontSize, wrap, new Point(), previewInline: inline);
             bool valid = layout.EquationError == null;
             equationCanvas.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
-            equationHint.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetRow(equationHint, inline ? 1 : 0);
+            // Keep the inline message row in layout even when the closing dollar is present.
+            equationHint.Visibility = !valid || layout.InlineNotice != null ? Visibility.Visible :
+                inline ? Visibility.Hidden : Visibility.Collapsed;
             if (!valid) {
                 equationPanel.Background = ThemeColors.Surface;
                 equationHint.Foreground = input.Text.Length == 0 ? ThemeColors.Muted : ThemeColors.ShortcutError;
@@ -171,6 +180,10 @@ namespace Wordsmith
             double contrast = PreviewContrast(color, style.Background, ThemeColors.Surface);
             equationPanel.Background = contrast < 3 && PreviewContrast(color, style.Background, ThemeColors.Whiteboard) > contrast
                 ? ThemeColors.Whiteboard : ThemeColors.Surface;
+            if (inline) {
+                equationHint.Text = layout.InlineNotice ?? " ";
+                equationHint.Foreground = equationPanel.Background == ThemeColors.Surface ? ThemeColors.Muted : ThemeColors.Blackboard;
+            }
             equationCanvas.Width = layout.Frame.Width;
             equationCanvas.Height = layout.Frame.Height;
             equationInk.Data = layout.Letters;
