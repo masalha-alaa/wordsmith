@@ -7,7 +7,7 @@
 - Update toggles in place. Rebuilding Settings after a click used to scroll the page back to the top.
 - Keep the edited row under the pointer. A longer instruction that wraps during shortcut recording can push the whole list down.
 - Keep search and list actions visible while results scroll. The wheel over a pinned header should still scroll the list.
-- Reserve room for changing status text so a count update cannot move the Apply button or resize its popup.
+- Reserve room for changing status text. A count update used to move Apply, and a missing-delimiter hint shifted the equation preview when it appeared or cleared.
 - Check that an animation starts before waiting for the UI to become idle. Under load the toolbar could finish folding before the check ran. Verify the final layout separately.
 - Check fields at the widest valid value and at different display scales. Both color pickers must show all of `#RRGGBBAA`, including the opaque `FF`.
 - Prefer the dark preview when text is legible against it. A brightness cutoff once gave readable magenta equations a white panel. Check contrast with the applied color and opacity.
@@ -16,7 +16,7 @@
 
 ## Window placement and displays
 
-- Restore position and size before showing a window. The toolbar should appear at its saved position and the editor should fill the work area even after a DPI change.
+- Restore position and size before showing a window. Tips briefly showed at the default bounds before moving beside the toolbar. Verify the first visible bounds on each monitor, including the saved toolbar position and the editor's full work area after a DPI change.
 - Anchor menus and dialogs to the visible toolbar edge. Transparent window padding once left a large gap beside Settings on first launch.
 - Open toolbar popups toward the current monitor's center when possible. Check both orientations near screen edges and keep the full panel inside the work area.
 - Use the clicked monitor's DPI for canvas menus. Keep pointer input, ink and captures aligned in physical pixels across mixed-DPI displays.

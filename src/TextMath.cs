@@ -166,7 +166,9 @@ namespace Wordsmith
             bool valid = layout.EquationError == null;
             equationCanvas.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
             Grid.SetRow(equationHint, inline ? 1 : 0);
-            equationHint.Visibility = valid && layout.InlineNotice == null ? Visibility.Collapsed : Visibility.Visible;
+            // Keep the inline message row in layout even when the closing dollar is present.
+            equationHint.Visibility = !valid || layout.InlineNotice != null ? Visibility.Visible :
+                inline ? Visibility.Hidden : Visibility.Collapsed;
             if (!valid) {
                 equationPanel.Background = ThemeColors.Surface;
                 equationHint.Foreground = input.Text.Length == 0 ? ThemeColors.Muted : ThemeColors.ShortcutError;
@@ -178,8 +180,8 @@ namespace Wordsmith
             double contrast = PreviewContrast(color, style.Background, ThemeColors.Surface);
             equationPanel.Background = contrast < 3 && PreviewContrast(color, style.Background, ThemeColors.Whiteboard) > contrast
                 ? ThemeColors.Whiteboard : ThemeColors.Surface;
-            if (layout.InlineNotice != null) {
-                equationHint.Text = layout.InlineNotice;
+            if (inline) {
+                equationHint.Text = layout.InlineNotice ?? " ";
                 equationHint.Foreground = equationPanel.Background == ThemeColors.Surface ? ThemeColors.Muted : ThemeColors.Blackboard;
             }
             equationCanvas.Width = layout.Frame.Width;

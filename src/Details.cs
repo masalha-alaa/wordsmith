@@ -41,8 +41,9 @@ namespace Wordsmith
             this.studio = studio;
             Title = AppInfo.Name; Icon = Theme.Logo; Width = DetailsLayout.Width; Height = DetailsLayout.Height;
             WindowStartupLocation = WindowStartupLocation.Manual;
+            // Loaded runs after Windows can already show the default size and location.
+            SourceInitialized += delegate { ShowNearRail(); };
             Loaded += delegate {
-                ShowNearRail();
                 studio.Rail.LocationChanged += RailMoved;
                 studio.Rail.SizeChanged += RailResized;
                 studio.Rail.DpiChanged += RailDpiChanged;

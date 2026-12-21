@@ -670,6 +670,31 @@ namespace Wordsmith
             open();
             if (failure != null) throw new InvalidOperationException("Custom shape editor check failed", failure);
         }
+        private static System.Collections.Generic.List<Drawing.Rectangle> TrackVisibleBounds(Window window)
+        {
+            var bounds = new System.Collections.Generic.List<Drawing.Rectangle>();
+            window.SourceInitialized += delegate {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+                source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
+                    WindowRect rect;
+                    if (message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
+                        bounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
+                    return IntPtr.Zero;
+                });
+            };
+            return bounds;
+        }
+        private static void VerifyTipsOpening(Studio studio, Forms.Screen screen)
+        {
+            var tips = new Details(studio, CommandIds.Tips) { Owner = studio.Rail };
+            var bounds = TrackVisibleBounds(tips);
+            tips.Show(); Pump();
+            Check(bounds.Count > 0 && screen.WorkingArea.Contains(bounds[0]) && bounds.All(rect => rect == bounds[0]) &&
+                VisualTreeHelper.GetDpi(tips).DpiScaleX == VisualTreeHelper.GetDpi(studio.Rail).DpiScaleX,
+                "Tips opens at its final size and position beside the " + (studio.Rail.Horizontal ? "horizontal" : "vertical") +
+                " toolbar on " + screen.DeviceName + " (visible bounds " + string.Join(", ", bounds) + ")");
+            tips.Close();
+        }
         private static void VerifyShapeEditorMonitors(Studio studio)
         {
             var shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Monitor check",
@@ -685,20 +710,9 @@ namespace Wordsmith
                     var bottomRight = new Point(area.Right, area.Bottom);
                     double scale = Desktop.MonitorScale(topLeft);
                     var other = screens.FirstOrDefault(s => Desktop.MonitorScale(new Point(s.Bounds.Left, s.Bounds.Top)) != scale);
-                    var openingBounds = new System.Collections.Generic.List<Drawing.Rectangle>();
-                    bool opening = true;
                     var window = new ShapeEditor(studio, shape);
-                    window.SourceInitialized += delegate {
-                        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
-                        source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
-                            WindowRect rect;
-                            if (opening && message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
-                                openingBounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
-                            return IntPtr.Zero;
-                        });
-                    };
+                    var openingBounds = TrackVisibleBounds(window);
                     WithShapeEditor(() => window.ShowInWorkArea(), (editor, pad, name) => {
-                        opening = false;
                         Check(openingBounds.Count > 0 && openingBounds.All(rect => rect == area),
                             "Edit Custom Shape has full-size native bounds from first show on " + screen.DeviceName +
                             " (visible bounds " + string.Join(", ", openingBounds) + ", work area " + area + ")");
@@ -3430,6 +3444,7 @@ namespace Wordsmith
             settings.Show(); Pump();
             foreach (var screen in Forms.Screen.AllScreens) {
                 Desktop.Place(rail, screen.WorkingArea.Left + 24, screen.WorkingArea.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                VerifyTipsOpening(studio, screen);
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
                 // Straddle the midpoint when possible, leaving room for Settings on narrow displays.
@@ -3489,6 +3504,7 @@ namespace Wordsmith
             foreach (var screen in Forms.Screen.AllScreens) {
                 var area = screen.WorkingArea;
                 Desktop.Place(rail, area.Left + 24, area.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                VerifyTipsOpening(studio, screen);
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
                 var corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
@@ -4966,6 +4982,18 @@ namespace Wordsmith
             edit = (TextBox)Keyboard.FocusedElement;
             bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
             panel = ((StackPanel)bar.Child).Children.OfType<Border>().Single();
+            var preview = (Canvas)((Viewbox)((Grid)panel.Child).Children[0]).Child;
+            var notice = ((Grid)panel.Child).Children.OfType<TextBlock>().Single();
+            edit.Text = "$x^2$"; Pump();
+            var previewOrigin = preview.PointToScreen(new Point());
+            var barSize = bar.RenderSize;
+            edit.Text = "$x^2"; Pump();
+            Check(notice.IsVisible && bar.RenderSize == barSize && preview.PointToScreen(new Point()) == previewOrigin,
+                "Showing the closing dollar hint keeps the toolbar size and preview position fixed");
+            edit.Text = "$x^2$"; Pump();
+            Check(!notice.IsVisible && bar.RenderSize == barSize && preview.PointToScreen(new Point()) == previewOrigin,
+                "Closing inline math clears the hint without moving the preview");
+            edit.Text = "";
             type("$2x >="); space();
             Check(edit.Text == "$2x >= ", "An equation beginning with a coefficient keeps its shorthand");
             edit.Text = "$x$"; edit.CaretIndex = 2;
@@ -4976,7 +5004,6 @@ namespace Wordsmith
             Check(edit.Text == @"If $\alpha >= " && panel.IsVisible, "Inline source previews without expanding commands on Space");
             type(@"\beta$, then $x=\frac{1}{2}$.");
             const string mixed = @"If $\alpha >= \beta$, then $x=\frac{1}{2}$.";
-            var preview = ((Viewbox)((Grid)panel.Child).Children[0]).Child as Canvas;
             var expected = new TextLayout(mixed, new AnnotationStyle(), edit.FontSize, 0, new Point());
             Check(edit.Text == mixed && preview.IsVisible && preview.Width == expected.Frame.Width &&
                 preview.Height == expected.Frame.Height && FindButton(overlay, "Equation mode").Background != ThemeColors.Active,
