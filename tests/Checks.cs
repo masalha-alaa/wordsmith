@@ -222,6 +222,7 @@ namespace Wordsmith
             studio.Run("Undo");
             studio.Run("Undo");
             VerifyEquations(studio, hwnd);
+            VerifyAutomaticTextWidth(studio, hwnd);
             studio.Run("Size8"); studio.Run("Text");
             var railHandle = new WindowInteropHelper(studio.Rail).Handle;
             Wheel(hwnd, 120);
@@ -4760,6 +4761,29 @@ namespace Wordsmith
                 96, 96, PixelFormats.Pbgra32);
             image.Render(visual);
             return image;
+        }
+
+        private static void VerifyAutomaticTextWidth(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Size3");
+            studio.Run("Text");
+            Pump();
+            DragOnOverlay(hwnd, 100, 150, 100, 150);
+            var edit = (AnnotationBox)Keyboard.FocusedElement;
+            double width = edit.ActualWidth, height = edit.ActualHeight;
+            var origin = edit.GetRectFromCharacterIndex(0).TopLeft;
+            // Inspect each intermediate layout. The last letter alone can hide
+            // a word that wrapped for one keystroke before the box grew.
+            foreach (char c in "hello world") {
+                SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+                var last = edit.GetRectFromCharacterIndex(edit.Text.Length - 1, true);
+                Check(edit.ActualHeight == height && last.Top == origin.Y &&
+                    edit.GetRectFromCharacterIndex(0).TopLeft == origin,
+                    "Automatic width keeps the line and its origin stable after typing " + edit.Text);
+            }
+            Check(edit.ActualWidth > width && edit.Text == "hello world", "The editor grows past its initial width");
+            PressKey(hwnd, 0x1B, 0x00010001);
         }
 
         private static void VerifyMixedEditing(Studio studio, IntPtr hwnd, AnnotationBox edit)

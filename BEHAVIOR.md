@@ -4,6 +4,7 @@
 
 - Reserve scrollbar space so content stays put when filtering hides the scrollbar or clearing the filter brings it back.
 - Keep the caret in step with each typed letter while filtering results. In font search it lagged during fast typing, stayed behind after Backspace or Ctrl+Backspace, and sometimes left the old highlight visible after Ctrl+A and typing.
+- Check each keystroke as an automatically sized field reaches its initial width. A word briefly wrapped and jumped back up when the text box grew. Keep the text origin and line height stable as the field expands.
 - Size shared columns for the widest value and editing prompt. Filtering out the longest shortcut or starting a recording must leave neighboring icons in place.
 - Update toggles in place. Rebuilding Settings after a click used to scroll the page back to the top.
 - Keep the edited row under the pointer. A longer instruction that wraps during shortcut recording can push the whole list down.

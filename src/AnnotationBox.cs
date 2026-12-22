@@ -61,7 +61,6 @@ namespace Wordsmith
             IsDocumentEnabled = false;
             IsInactiveSelectionHighlightEnabled = true;
             FontSize = Mark.FontSize(mark.Width);
-            Document.PagePadding = new Thickness(0);
             Document.ColumnWidth = double.PositiveInfinity;
             Document.FontSize = FontSize;
             Padding = new Thickness(EditorLayout.Padding);
@@ -71,6 +70,14 @@ namespace Wordsmith
             Typing = Value.At(0);
             Project();
             InstallCommands();
+        }
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            // RichTextBox adds horizontal page padding when its view is created.
+            // The editor already reserves the inset outside the measured line.
+            Document.PagePadding = new Thickness(0);
         }
 
         // Reuse one document walk for all the spelling marks on a frame.
