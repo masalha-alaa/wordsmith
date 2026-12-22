@@ -28,7 +28,7 @@ namespace Wordsmith
         private bool erasing, selecting, pointerInside, numberJustPlaced;
         private Point pointer, drawingStart;
         private ShapeAttachments.Anchor? drawingAnchor, drawingStartAnchor, drawingEndAnchor;
-        private TextBox editor;
+        private AnnotationBox editor;
         private TextEditor formatting;
         private Mark textMark;
         private bool editingExistingText;
@@ -423,8 +423,8 @@ namespace Wordsmith
             textMark = mark;
             editingExistingText = existing;
             Point origin = mark.TextOrigin;
-            editor = new TextBox {
-                AcceptsReturn = true, Text = mark.Caption ?? "", FontSize = Mark.FontSize(mark.Width),
+            editor = new AnnotationBox(mark) {
+                AcceptsReturn = true,
                 Cursor = Cursors.IBeam, CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
                 Background = Brushes.Transparent, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
                 MinHeight = EditorLayout.MinimumHeight, MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height - origin.Y),
@@ -446,10 +446,11 @@ namespace Wordsmith
             formatting.Close();
             editor = null;
             if (commit && editingExistingText) {
-                var edited = studio.Document.EditText(textMark, caption, formatting.Style, formatting.Color, formatting.WrapWidth);
+                var edited = studio.Document.EditText(textMark, caption, formatting.Style, formatting.Color, formatting.WrapWidth, formatting.Rich);
                 if (Selecting) selection.SelectMark(edited);
             } else if (commit && !string.IsNullOrWhiteSpace(caption)) {
                 textMark.Caption = caption;
+                textMark.Rich = formatting.Rich;
                 textMark.Style = formatting.Style;
                 textMark.Color = formatting.Color;
                 textMark.WrapWidth = formatting.WrapWidth;

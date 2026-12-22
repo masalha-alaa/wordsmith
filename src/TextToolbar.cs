@@ -44,7 +44,7 @@ namespace Wordsmith
             if (action != null) button.Click += delegate {
                 popup.IsOpen = false;
                 action();
-                if (input.IsLoaded) { Apply(); input.Focus(); }
+                if (input.IsLoaded) input.Focus();
             };
             if (row != null) row.Children.Add(button);
             return button;
@@ -54,8 +54,13 @@ namespace Wordsmith
             var button = ActionButton(row, title, text, 30, change, hint);
             var label = (TextBlock)button.Content;
             refresh.Add(delegate {
-                button.Background = active() ? ThemeColors.Active : Brushes.Transparent;
-                label.Foreground = active() ? ThemeColors.Mint : ThemeColors.Ink;
+                bool partial = mixed.Contains(title) ||
+                    (mixed.Contains("Alignment") && title.StartsWith("Align ")) ||
+                    (mixed.Contains("Script") && title.EndsWith("script")) ||
+                    (mixed.Contains("List") && title.EndsWith("list"));
+                button.Background = partial ? ThemeColors.Hover : active() ? ThemeColors.Active : Brushes.Transparent;
+                label.Foreground = partial ? ThemeColors.Muted : active() ? ThemeColors.Mint : ThemeColors.Ink;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button, partial ? "Mixed" : active() ? "On" : "Off");
             });
             return label;
         }
@@ -80,13 +85,13 @@ namespace Wordsmith
             layer.PreviewMouseDown += OutsideMenu;
             studio.Overlay.Deactivated += HideMenu;
             var fonts = MenuButton(first, "Font family", "", 116, "Font", FontMenu);
-            refresh.Add(() => ((TextBlock)fonts.Content).Text = style.Equation ? "Cambria Math" : style.Family.Source + " ▾");
+            refresh.Add(() => ((TextBlock)fonts.Content).Text = style.Equation ? "Cambria Math" : (mixed.Contains("Font family") ? "Mixed" : style.Family.Source) + " ▾");
             Divider(first);
-            Toggle(first, "Bold (Ctrl+B)", "B", () => style.Bold = !style.Bold, () => style.Bold).FontWeight = FontWeights.Bold;
-            Toggle(first, "Italic (Ctrl+I)", "I", () => style.Italic = !style.Italic, () => style.Italic).FontStyle = FontStyles.Italic;
-            Toggle(first, "Underline (Ctrl+U)", "U", () => style.Underline = !style.Underline,
+            Toggle(first, "Bold (Ctrl+B)", "B", () => Emphasis('B'), () => style.Bold).FontWeight = FontWeights.Bold;
+            Toggle(first, "Italic (Ctrl+I)", "I", () => Emphasis('I'), () => style.Italic).FontStyle = FontStyles.Italic;
+            Toggle(first, "Underline (Ctrl+U)", "U", () => Emphasis('U'),
                 () => style.Underline).TextDecorations = TextDecorations.Underline;
-            Toggle(first, "Strikethrough", "S", () => style.Strike = !style.Strike,
+            Toggle(first, "Strikethrough", "S", () => Emphasis('S'),
                 () => style.Strike, "Strikethrough (Ctrl+S)").TextDecorations = TextDecorations.Strikethrough;
             Divider(first);
             MenuButton(first, "Text styles", "Styles ▾", 82, "Apply or save a text style", StyleMenu);
@@ -106,13 +111,13 @@ namespace Wordsmith
                 string title = "Align " + alignment.ToString().ToLowerInvariant();
                 var label = Toggle(second, title,
                     alignment == TextAlignment.Left ? "\uE8E4" : alignment == TextAlignment.Center ? "\uE8E3" : "\uE8E2",
-                    () => style.Alignment = alignment, () => style.Alignment == alignment,
+                    () => SetAlignment(alignment), () => style.Alignment == alignment,
                     alignment == TextAlignment.Center ? title : title + " (" + alignment + " Ctrl+Shift)");
                 label.FontFamily = new FontFamily("Segoe MDL2 Assets");
             }
             var ordinary = Row(second);
             var direction = MenuButton(ordinary, "Text direction", "", 48, "Text direction", DirectionMenu);
-            refresh.Add(() => direction.Content = DirectionIcon(style.Direction, true));
+            refresh.Add(() => direction.Content = mixed.Contains("Text direction") ? (object)Theme.Label("– ▾", AppFonts.MenuLabel, ThemeColors.Muted) : DirectionIcon(style.Direction, true));
             Divider(ordinary);
             Toggle(ordinary, "Numbered list", "1 ☰", () => ToggleList(ParagraphList.Numbers),
                 () => style.List == ParagraphList.Numbers, "Numbered list. Shift+Enter adds an item").FontSize = 13;
@@ -128,8 +133,8 @@ namespace Wordsmith
                 fonts.Opacity = style.Equation ? .5 : 1;
             });
             Divider(second);
-            Toggle(second, "Superscript", "x²", () => SetScript(ScriptMode.Superscript), () => script == ScriptMode.Superscript);
-            Toggle(second, "Subscript", "x₂", () => SetScript(ScriptMode.Subscript), () => script == ScriptMode.Subscript);
+            Toggle(second, "Superscript", "x²", () => SetScript(ScriptMode.Superscript), () => style.Script == ScriptMode.Superscript);
+            Toggle(second, "Subscript", "x₂", () => SetScript(ScriptMode.Subscript), () => style.Script == ScriptMode.Subscript);
             Divider(second);
             Swatch(second, false);
             Swatch(second, true);
@@ -151,15 +156,12 @@ namespace Wordsmith
         }
         private void ToggleList(ParagraphList value)
         {
-            style.List = style.List == value ? ParagraphList.None : value;
+            var next = style.List == value ? ParagraphList.None : value;
+            Paragraph(s => { s.List = next; return s; });
         }
         private void HighlightButton(Panel row)
         {
-            var button = ActionButton(row, "Highlight mode", "H", 30, delegate {
-                if (style.HighlightMode == HighlightMode.Background && style.Background.A != 0)
-                    studio.LastHighlightColor = style.Background;
-                style.CycleHighlight(studio.LastHighlightColor);
-            });
+            var button = ActionButton(row, "Highlight mode", "H", 30, CycleHighlight);
             var label = (TextBlock)button.Content;
             var icon = new Grid();
             var band = new Border { Width = 22, VerticalAlignment = VerticalAlignment.Center };
@@ -170,11 +172,12 @@ namespace Wordsmith
             refresh.Add(delegate {
                 var mode = style.HighlightMode;
                 bool active = mode != HighlightMode.Off;
-                button.Background = active ? ThemeColors.Active : Brushes.Transparent;
+                button.Background = mixed.Contains("Highlight mode") ? ThemeColors.Hover : active ? ThemeColors.Active : Brushes.Transparent;
                 label.Foreground = active ? ThemeColors.Surface : ThemeColors.Ink;
                 band.Background = active ? ThemeColors.Mint : faint;
                 band.Height = mode == HighlightMode.Background ? 22 : 14;
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button,
+                    mixed.Contains("Highlight mode") ? "Mixed" :
                     mode == HighlightMode.Line ? "Line highlight" : mode == HighlightMode.Background ? "Full background" : "Off");
             });
         }
@@ -186,21 +189,31 @@ namespace Wordsmith
                 var before = fill ? style.Background : color;
                 var picker = new InkColorPicker(studio.Rail, before, anchor, fill ? "Text background" : "Text color",
                     fill ? "No background" : null, initiallyClear: fill && style.HighlightMode == HighlightMode.Off);
-                Action<Color> setColor = value => {
-                    if (fill) style.Background = value;
-                    else color = value;
+                var original = input.Value;
+                var typing = input.Typing;
+                bool highlight = style.Highlight || input.SelectionLength > 0 && !input.Equation;
+                Action<Color, bool> setColor = (value, previewOnly) => {
+                    if (fill) SetBackground(value, highlight, previewOnly);
+                    else Character(p => { p.Foreground = value; return p; }, previewOnly);
                 };
-                picker.ColorPicked += value => { setColor(value); ApplyColors(); };
-                if (!studio.ShowTextPicker(picker)) setColor(before);
-                else if (picker.ClearRequested) style.ClearBackground();
-                else {
-                    setColor(picker.SelectedColor);
-                    if (fill && picker.SelectedColor.A != 0)
-                        studio.LastHighlightColor = picker.SelectedColor;
+                picking = true;
+                picker.ColorPicked += value => setColor(value, true);
+                bool applied;
+                try { applied = studio.ShowTextPicker(picker); }
+                finally {
+                    input.Format(original, typing, true);
+                    picking = false;
                 }
+                if (applied && picker.ClearRequested) SetBackground(default(Color), false, false);
+                else if (applied) {
+                    setColor(picker.SelectedColor, false);
+                    if (fill && picker.SelectedColor.A != 0) studio.LastHighlightColor = picker.SelectedColor;
+                }
+                Sync();
             });
             button.BorderThickness = new Thickness(0, 0, 0, 4);
-            refresh.Add(() => button.BorderBrush = new SolidColorBrush(fill ? style.Background : color));
+            refresh.Add(() => button.BorderBrush = mixed.Contains(fill ? "Highlight mode" : title)
+                ? ThemeColors.Muted : new SolidColorBrush(fill ? style.Background : color));
         }
         private static FrameworkElement DirectionIcon(ParagraphDirection direction, bool dropdown = false)
         {
@@ -224,7 +237,7 @@ namespace Wordsmith
             foreach (var value in new[] { ParagraphDirection.Auto, ParagraphDirection.Ltr, ParagraphDirection.Rtl }) {
                 string title = value == ParagraphDirection.Auto ? "Auto" :
                     value == ParagraphDirection.Rtl ? "Right to Left" : "Left to Right";
-                var button = ActionButton(menu, title, title, 164, () => style.Direction = value,
+                var button = ActionButton(menu, title, title, 164, () => SetDirection(value),
                     value == ParagraphDirection.Auto ? "Follow the first letter in the text" : "Set direction to " + title);
                 var row = new StackPanel { Orientation = Orientation.Horizontal };
                 var icon = DirectionIcon(value);
@@ -309,8 +322,8 @@ namespace Wordsmith
             };
             foreach (var name in fonts) {
                 yield return () => {
-                    var button = ActionButton(null, name, name, 236, () => style.Font = name);
-                    if (name == style.Family.Source) button.Background = ThemeColors.Active;
+                    var button = ActionButton(null, name, name, 236, () => SetFont(name));
+                    if (!mixed.Contains("Font family") && name == style.Family.Source) button.Background = ThemeColors.Active;
                     return button;
                 };
             }
@@ -359,9 +372,8 @@ namespace Wordsmith
                 e.Handled = true;
                 var first = matches(search.Text.Trim()).FirstOrDefault();
                 if (first == null) return;
-                style.Font = first;
+                SetFont(first);
                 DismissMenu();
-                Apply();
             };
             search.Loaded += delegate { search.Focus(); };
             return panel;
@@ -418,12 +430,7 @@ namespace Wordsmith
         }
         private void AddPreset(Panel panel, string name, TextPreset preset, double width = 202)
         {
-            ActionButton(panel, name, name, width, () => {
-                bool equation = style.Equation;
-                style = preset.Style;
-                style.Equation = equation;
-                color = preset.Foreground;
-            }, hint: "");
+            ActionButton(panel, name, name, width, () => ApplyPreset(preset), hint: "");
         }
     }
 }

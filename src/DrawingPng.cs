@@ -14,7 +14,7 @@ namespace Wordsmith
     {
         // A standard PNG text entry keeps the preview readable in ordinary image viewers.
         private const string Query = "/tEXt/{str=Wordsmith}";
-        private const int MaxReadableVersion = 5;
+        private const int MaxReadableVersion = 6;
         private const int MaxBytes = 32 * 1024 * 1024;
         private const int MaxMarks = 50000;
 
@@ -41,7 +41,8 @@ namespace Wordsmith
             using (var data = new MemoryStream()) {
                 using (var writer = new BinaryWriter(data, System.Text.Encoding.UTF8, true)) {
                     // Keep drawings without text readable in earlier builds.
-                    int version = marks.Any(m => m.Tool == Tool.Text && !m.Style.Equation && !m.LiteralDollars &&
+                    int version = marks.Any(m => m.Rich != null) ? 6 :
+                        marks.Any(m => m.Tool == Tool.Text && !m.Style.Equation && !m.LiteralDollars &&
                         InlineMath.HasMarkup(m.Caption)) ? 5 :
                         marks.Any(m => m.Tool == Tool.Text && m.Style.Equation) ? 4 :
                         marks.Any(m => m.Tool == Tool.Text) ? 2 : 1;
@@ -186,6 +187,10 @@ namespace Wordsmith
                 writer.Write(Coordinate(WrapWidth));
                 if (version >= 4) writer.Write(Style.Equation);
                 if (version >= 5) writer.Write(LiteralDollars);
+                if (version >= 6) {
+                    writer.Write(Rich != null);
+                    if (Rich != null) Rich.Write(writer, Alpha(now));
+                }
             }
             if (Tool == Tool.NumberSteps) writer.Write(StepNumber);
             if (Tool == Tool.Custom) {
@@ -194,13 +199,13 @@ namespace Wordsmith
             }
         }
 
-        private static void WriteColor(BinaryWriter writer, Color color, double alpha)
+        internal static void WriteColor(BinaryWriter writer, Color color, double alpha)
         {
             // Restored ink keeps its visible opacity without resuming a session's fade timer.
             writer.Write((byte)Math.Round(color.A * alpha));
             writer.Write(color.R); writer.Write(color.G); writer.Write(color.B);
         }
-        private static Color ReadColor(BinaryReader reader)
+        internal static Color ReadColor(BinaryReader reader)
         {
             return Color.FromArgb(reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte());
         }
@@ -259,6 +264,10 @@ namespace Wordsmith
                 // Earlier builds displayed dollar signs verbatim, even around valid TeX.
                 mark.LiteralDollars = version >= 5 ? reader.ReadBoolean() :
                     !mark.Style.Equation && InlineMath.HasMarkup(mark.Caption);
+                if (version >= 6 && reader.ReadBoolean()) {
+                    mark.Rich = RichCaption.Read(reader, mark.Caption);
+                    mark.Style.Script = mark.Rich.At(0).Style.Script;
+                }
             }
             if (mark.Tool == Tool.NumberSteps) {
                 mark.StepNumber = reader.ReadInt32();
