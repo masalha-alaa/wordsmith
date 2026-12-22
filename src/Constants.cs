@@ -310,7 +310,7 @@ namespace Wordsmith
 
     internal static class AppInfo
     {
-        internal const string ReleaseVersion = "1.1.9";
+        internal const string ReleaseVersion = "1.1.10";
         internal const string Name = "Wordsmith";
         internal const string Description = "Windows desktop annotation toolbar";
         internal const string Version = ReleaseVersion + ".0";
