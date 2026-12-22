@@ -64,6 +64,7 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Click **Take screenshot** to capture the monitor containing the toolbar by default. Hover over the camera to choose **Current monitor**, **All monitors**, or **Select an area**. The menu highlights the last-used mode, and clicking the camera or pressing **Ctrl+Shift+Print Screen** repeats it. For an area capture, drag to select a region or press **Esc** to cancel. Clear **Include background** in the camera menu to capture just the visible ink on a transparent background. Wordsmith remembers this setting for all screenshot modes. Under **Settings → Screenshots**, choose **Save screenshot**, **Both**, or **Copy to clipboard**. **Both** copies the image before opening the PNG save dialog.
 - Use the menu for Settings, Shortcuts, Tips, About, or Exit. Search **Tips** by title to find instructions. Enable **Settings → Toolbar → Launch on Windows startup** to open Wordsmith when you sign in.
 - Right-click the toolbar icon and choose **Export** to save the drawing across all monitors as an editable, transparent PNG. Choose **Import** to restore it. If the canvas already has ink, choose **Replace** or **Cancel**. You can undo a replacement in one step. Keep the original export because image editors can remove the drawing data. Camera screenshots and ordinary PNGs cannot be restored.
+  - Wordsmith 1.1.9 can edit PNG drawings exported by 1.1.8. If you export from 1.1.9, you can reopen the drawing in 1.1.8 for editing only if it contains no text or equations. You can still view any export in an image viewer.
 - Wordsmith keeps ink in memory until you exit unless you export it. It remembers toolbar position, color, width, fade settings, and preferences.
 - Right-click the toolbar icon and choose **Hide toolbar** to tuck Wordsmith into the notification area. The toolbar and ink disappear together. Single-click the Wordsmith tray icon to bring them back, or right-click it and select **Exit Wordsmith** to quit.
 
@@ -89,7 +90,7 @@ In inline and standalone equations, `>=`, `<=`, `!=`, `->` and `+-` render as �
 
 Wordsmith renders a basic LaTeX subset offline. Ordinary spaces in equations are ignored. Use `\,` or `\quad` for spacing and `\text{...}` for words. Spell checking skips equations and checks surrounding prose. Unsupported commands, incomplete expressions and equations longer than 4,096 characters remain literal if committed. Packages and user macros are outside this subset.
 
-Editable PNGs with equations store the source and require an equation-aware build for editing. Drawings without equations retain their earlier format.
+Editable PNGs preserve the original source of both inline and standalone equations.
 
 ## Shortcuts
 

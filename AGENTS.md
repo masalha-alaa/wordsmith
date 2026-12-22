@@ -2,7 +2,9 @@
 
 - When a task resolves a bug or a general behavior change request that may apply to other modules or components, update [BEHAVIOR.md](BEHAVIOR.md) before finishing. Briefly state what triggered the problem and what should stay stable or work differently. Revise overlapping entries. Skip feature summaries, default values and implementation notes.
 
-- When starting a new task, work on a new branch from `develop` (unless `devcelop` is behind `master`, in which case pause and notify), and commit and push your changes at the end of the task with a meaningful commit message or a bullet points list if completed more than one item.
+- Start each new task on a new branch from `develop`. If `develop` is behind `master`, pause and notify the user only when the branches differ in file content. Ignore merge-only differences when the files are identical.
+
+- Commit and push your changes at the end of the task. Use a meaningful commit message with a bulleted list if you completed more than one item.
 
 - When requested to merge into `develop` or `master`, always open a PR, even if not explicitly asked to. Report the PR with a link.
 

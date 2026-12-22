@@ -244,7 +244,7 @@ namespace Wordsmith
             seeAll.Margin = new Thickness(0, 6, 0, 0);
             seeAll.Click += delegate { ShowReplacements(tab, seeAll); };
             replacement.Children.Add(seeAll);
-            Tip(body, "Inline equations", "In regular text, put an equation between dollar signs, like ",
+            Tip(body, "Inline equations", "In regular text, put a LaTeX equation between dollar signs, like ",
                 InlineCode(@"The slope is $\frac{a}{b}$."), new Run(" The toolbar previews the result as you type. Press "),
                 new KeyCap("Enter"), new Run(" to place it. Double-click with "), MenuName(Studio.TitleOf(CommandIds.Select)),
                 new Run(" to edit the source. Type "), InlineCode(@"\$"), new Run(" for a literal dollar sign."));
