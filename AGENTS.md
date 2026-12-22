@@ -20,6 +20,8 @@
 
 - If asked to fix a certain bug, look for similar bugs across the app, and if found prompt the user whether they'd like to fix them.
 
+- After fixing a bug explain what caused it.
+
 - If asked a question, just answer the question; do not make changes unless requested.
 
 - Do not edit CHANGELOG.md unless explicitly asked to.
