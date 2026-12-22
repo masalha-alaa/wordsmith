@@ -235,6 +235,7 @@ namespace Wordsmith
             Check(studio.Prefs.Width == 9 && edit.FontSize == Mark.FontSize(9) && !studio.Wheel(120),
                 "Wheel input is available to the editor and leaves the shared size alone while a text box is open");
             VerifyMixedEditing(studio, hwnd, edit);
+            VerifyListDeletion(studio, hwnd, edit);
             VerifyFormattingBar(studio, hwnd, edit);
             VerifySpelling(studio, hwnd, edit);
             PressKey(hwnd, 0x1B, 0x00010001);
@@ -4784,6 +4785,62 @@ namespace Wordsmith
             }
             Check(edit.ActualWidth > width && edit.Text == "hello world", "The editor grows past its initial width");
             PressKey(hwnd, 0x1B, 0x00010001);
+        }
+
+        private static void VerifyListDeletion(Studio studio, IntPtr hwnd, AnnotationBox edit)
+        {
+            Action backspace = () => PressKey(hwnd, 0x08, 0x000E0001);
+            foreach (var list in new[] { ParagraphList.Bullets, ParagraphList.Numbers }) {
+                var button = FindButton(studio.Overlay, list == ParagraphList.Bullets ? "Bulleted list" : "Numbered list");
+                edit.Text = "One\r\nTwo";
+                edit.SelectAll();
+                Click(button);
+                edit.Select(5, 2);
+                Click(FindButton(studio.Overlay, "Bold (Ctrl+B)"));
+                edit.CaretIndex = 5;
+                Pump();
+                var original = edit.Value;
+                backspace();
+                Check(edit.Text == original.Text && edit.CaretIndex == 5 && edit.Value.At(0).Style.List == list &&
+                    edit.Value.At(5).Style.Bold && edit.Value.At(7).Style.List == ParagraphList.None &&
+                    edit.Document.Blocks.LastBlock.Margin == new Thickness(0) && AutomationProperties.GetItemStatus(button) == "Off",
+                    list + " Backspace removes only the current marker and indent, preserving styled text");
+                edit.Undo(); Pump();
+                Check(edit.Value.Same(original) && edit.CaretIndex == 5 && AutomationProperties.GetItemStatus(button) == "On",
+                    list + " undo restores the marker in one step");
+                var other = list == ParagraphList.Bullets ? ParagraphList.Numbers : ParagraphList.Bullets;
+                Click(FindButton(studio.Overlay, other == ParagraphList.Bullets ? "Bulleted list" : "Numbered list"));
+                edit.Select(0, 5);
+                PressDelete(hwnd);
+                Check(edit.Text == "Two" && edit.Typing.Style.List == other && edit.Value.At(0).Style.Bold,
+                    list + " deleting a complete item keeps the next paragraph's own list and formatting");
+                edit.Undo();
+                edit.Undo();
+                edit.CaretIndex = edit.Text.Length;
+                WithShift(() => PressKey(hwnd, 0x0D, 0x001C0001));
+                backspace();
+                Check(edit.Text == original.Text + "\r\n" && edit.Typing.Style.List == ParagraphList.None &&
+                    edit.Value.At(5).Style.List == list, list + " Backspace exits an empty item without joining lines");
+                edit.Undo(); Pump();
+                PressDelete(hwnd);
+                Check(edit.Text == original.Text + "\r\n" && edit.Typing.Style.List == ParagraphList.None,
+                    list + " Delete clears an empty marker");
+                backspace();
+                Check(edit.Text == original.Text && edit.Typing.Style.List == list,
+                    list + " a subsequent Backspace removes the line break normally");
+                edit.CaretIndex = 0;
+                PressDelete(hwnd);
+                Check(edit.Text.StartsWith("ne") && edit.Typing.Style.List == list,
+                    list + " forward Delete still removes the next letter");
+                WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x41, 0x001E0001));
+                PressDelete(hwnd);
+                Check(edit.Text.Length == 0 && edit.Typing.Style.List == ParagraphList.None,
+                    list + " deleting the entire list leaves no marker");
+                Click(button);
+                backspace();
+                Check(edit.Typing.Style.List == ParagraphList.None && edit.Text == "",
+                    list + " Backspace clears a marker in a new empty text box");
+            }
         }
 
         private static void VerifyMixedEditing(Studio studio, IntPtr hwnd, AnnotationBox edit)

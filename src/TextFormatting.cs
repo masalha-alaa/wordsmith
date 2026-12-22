@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Wordsmith
@@ -45,6 +46,24 @@ namespace Wordsmith
             Func<TextPreset, TextPreset> apply = p => RichCaption.Paragraph(p, change(p.Style));
             input.Format(value.Change(first, end, apply), apply(input.Typing));
         }
+
+        private bool DeleteListMarker(Key key)
+        {
+            // Markers are painted outside the editable text. Native Backspace
+            // would just reduce the paragraph margin and leave list mode on.
+            if (input.Equation || input.Typing.Style.List == ParagraphList.None) return false;
+            if (input.SelectionLength > 0) {
+                if (input.SelectionLength != input.Text.Length) return false;
+                input.SelectedText = "";
+                return true;
+            }
+            int at = input.CaretIndex;
+            if (at > 0 && input.Text[at - 1] != '\n') return false;
+            if (key == Key.Delete && at < input.Text.Length && input.Text[at] != '\r') return false;
+            Paragraph(s => { s.List = ParagraphList.None; return s; });
+            return true;
+        }
+
         private void Emphasis(char property)
         {
             var before = style;

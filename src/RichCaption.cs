@@ -142,6 +142,12 @@ namespace Wordsmith
             Copy(result, 0, start, 0);
             int offset = start + insert.Text.Length;
             bool startsLine = start == 0 || Text[start - 1] == '\n';
+            // Deleting whole paragraphs leaves the next paragraph intact,
+            // including its list marker, alignment and direction.
+            if (startsLine && removed > 0 && insert.Text.Length == 0 && Text[end - 1] == '\n') {
+                Copy(result, end, Text.Length + 1, -removed);
+                return new RichCaption(text, Paper, result.ToArray());
+            }
             var first = paste && startsLine ? insert.At(0).Style : At(start).Style;
             int split = Math.Min(insert.ParagraphEnd(0), insert.Text.Length);
             insert.Copy(result, 0, split, start, p => Paragraph(p, first));

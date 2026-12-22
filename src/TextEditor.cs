@@ -99,6 +99,11 @@ namespace Wordsmith
             input.LostKeyboardFocus += delegate { alignmentKey = Key.None; };
             input.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 alignmentKey = Key.None;
+                if ((e.Key == Key.Back || e.Key == Key.Delete) && Keyboard.Modifiers == ModifierKeys.None &&
+                    DeleteListMarker(e.Key)) {
+                    e.Handled = true;
+                    return;
+                }
                 // WPF can insert a space as an editing command without raising TextInput.
                 if (e.Key == Key.Space && (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0) {
                     e.Handled = MathSpace();

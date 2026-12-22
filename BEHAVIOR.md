@@ -15,6 +15,7 @@
 - Prefer the dark preview when text is legible against it. A brightness cutoff once gave readable magenta equations a white panel. Check contrast with the applied color and opacity.
 - Align repeated icons to device pixels so identical glyphs stay equally sharp across rows at fractional scaling.
 - Reserve space for list markers on each paragraph’s leading side. A right-to-left item once overlapped its bullet when the surrounding items read left to right.
+- Backspace at the start of an item used to shrink the indent but leave the marker active. Remove the marker and indent together, preserve the text, and keep the following paragraph’s formatting when deleting a whole item.
 - All context menus must use Wordsmith’s shared context menu styling, including backgrounds, borders, spacing, typography and hover states.
 
 ## Window placement and displays

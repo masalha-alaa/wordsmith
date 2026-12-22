@@ -218,7 +218,14 @@ namespace Wordsmith
         }
         private void Replace(RichCaption insert, bool paste)
         {
-            var value = Value.Replace(start, length, insert, Typing, paste);
+            RichCaption value;
+            if (!Equation && length > 0 && length == Text.Length && insert.Text.Length == 0 &&
+                Typing.Style.List != ParagraphList.None) {
+                // Cutting or deleting the whole list includes its last marker.
+                var format = Typing;
+                format.Style.List = ParagraphList.None;
+                value = RichCaption.Plain("", format).WithPaper(Value.Paper);
+            } else value = Value.Replace(start, length, insert, Typing, paste);
             Remember(false);
             Set(value, start + insert.Text.Length, 0, !paste && insert.Text.Length <= 1);
         }
