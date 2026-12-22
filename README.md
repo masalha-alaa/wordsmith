@@ -17,7 +17,8 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 
 - Right-click the toolbar icon and choose **Horizontal toolbar** to arrange the tools in a row or **Vertical toolbar** to stack them in a column. Wordsmith remembers your choice across restarts.
 - With **Pen**, **Highlighter**, any shape, or **Partial erase** selected, roll the mouse wheel to change the shared pen size from 1 to 64 px.
-- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. The Shapes flyout lists Line, Arrow, Rectangle, Ellipse, and Triangle.
+- Hover over a grouped tool to open its choices. The drawing tools include Pen, Highlighter, Text, and Number steps. Selecting Pen or Number steps from the flyout keeps it open and shows that tool's controls. The Shapes flyout lists Line, Arrow, Rectangle, Ellipse, and Triangle.
+- With **Pen** selected, adjust **Smoothness** in **Drawing tools** from 0% to 100% in 5% steps (default 50%). Wordsmith smooths each new stroke when you lift the pen or release the mouse. Set it to 0% to keep your stroke as drawn.
 - Click to place a shape centered at the pointer, or drag to draw it at any size. Change the default shape size of 32 px under **Settings → Ink → Click shape size**.
 - Check **Fill** in **Shapes** to fill new rectangles, ellipses, triangles, and closed parts of placed custom shapes with the current ink color.
 - To draw a triangle, press where you want its tip and drag toward a base corner. The tip stays where you pressed on the desktop and in the custom-shape editor.
@@ -32,14 +33,23 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Saved shapes appear in the main toolbar below the divider in **Shapes**. Click to center one at the pointer using the configured size, or drag from a corner to scale it proportionally. That corner stays at the point where you pressed. The shape uses the current ink color and stroke width. Right-click its row to edit or delete it.
 - Custom shapes start without shortcuts. Assign one at the bottom of **Shortcuts**.
 - With **Text** selected, roll the mouse wheel before opening a text box to adjust the shared pen size and set the size of the next annotation. Click where the text should start. Enter commits, Shift+Enter adds a line, and Esc cancels.
+  - The floating toolbar formats the whole annotation. Choose a font, bold (**Ctrl+B**), italic (**Ctrl+I**), underline (**Ctrl+U**), strikethrough (**Ctrl+S**), alignment and text direction. Type in the font menu to filter by name and press **Enter** to apply the first match. **Auto** follows the first letter. Select bullets or numbering and press **Shift+Enter** for another item.
+  - Use **Ω**, **x²**, **x₂**, `$…$` and **∑ Math** for [symbols, scripts, inline equations and standalone equations](#mathematical-annotations).
+  - Turn on **Spell check** under **Settings → Ink** to check annotations as you edit them. It starts off. The **ABC ✓** button toggles checking for the current edit only. Windows spelling support depends on installed languages. Wordsmith follows your keyboard language and recognizes Arabic, Hebrew and English in mixed text.
+  - Wordsmith checks a new word when you leave it and rechecks a marked word as you edit it. Right-click a red underline to choose a suggestion. **Ignore** skips that occurrence and **Ignore all** skips the word for the rest of the edit. **Add to dictionary** saves a word for future edits in Wordsmith. Spelling marks disappear when you finish editing and stay out of screenshots and exported drawings.
+  - Choose text and background colors with independent opacity. Click **H** to cycle through line highlight, full background and off. The stripe behind **H** fills the square in background mode and fades when off. Both modes share a color and opacity. Turning highlighting back on reuses the last color in this session, initially yellow. Choose the top-left swatch with a diagonal slash and click **Apply** to clear the background.
+  - Drag the mint handle on the right while editing to wrap text at a fixed width. Double-click the handle to restore automatic width. Resizing a finished annotation with **Select shapes** still scales the text.
+  - **Styles** offers Plain, Label, Subtitle, Highlight, Code and Warning. Save up to five custom styles. To edit one, apply it, change the formatting and choose **Update** beside its name. Use **×** to remove it.
+  - Attach lines and arrows to the corners and side midpoints of a text box, even with a transparent background. Attached endpoints follow the box when its text changes.
 - Choose **Number steps** in **Drawing tools**, then click to place numbered badges. The preview shows the next number in the selected ink color, and the mouse wheel changes its size. Right-click the canvas or use the **Restart** button in Drawing tools to start a new sequence. Sequences start at 1 by default. Enable **Restart Number steps at 0** under **Settings → Ink** to start at 0 when Wordsmith opens or when you restart the sequence. Press Enter to return to the canvas. Undoing a placement in the current sequence makes that number available again.
 - With **Select shapes** active, double-click a text annotation or select it and choose **Edit text** from the right-click menu. Enter or a click elsewhere in Wordsmith saves the edit. Shift+Enter adds a line, and Esc cancels. The text keeps its original anchor, color, size, and rotation.
-- With **Select shapes** active, right-click a closed shape and choose **Fill…** to color its interior independently of its outline. Choosing a regular ink color for a selected shape changes its outline and any existing fill together. The custom ink and fill pickers preview changes on selected drawings before you choose **Apply**.
+- With **Select shapes** active, right-click a closed shape and choose **Fill…** to color its interior independently of its outline. Choose the top-left swatch with a diagonal slash and click **Apply** to remove the fill. A 0% fill stays transparent until recolored. Choosing a regular ink color for a selected shape changes its outline and any existing fill together. The custom ink and fill pickers preview changes on selected drawings before you choose **Apply**.
 - Choose a fading-ink duration before drawing. New marks stay visible for 2, 5, 10, or 20 seconds, then fade out over one second. Choose Off for permanent ink.
 - Use Cursor to interact with the underlying app while keeping ink visible. Highlighted cursor adds a halo. The eye hides the ink and collapses the rail. Click it again to restore both.
 - In the pointer menu, choose **Select shapes**. Click a drawing, drag from empty space outside the current selection box to select drawings fully inside the rectangle, or press **Ctrl+A** to select every drawing. Drag anywhere inside the dashed selection box to move the selection. Undo restores the entire group in one step. The pointer shortcut (default **Ctrl+Shift+2**) cycles through Cursor, Highlighted cursor, and Select shapes.
+- Click through a shape with no fill or 0% fill opacity to select a drawing behind it. Click the outline or an empty part of the interior to select the shape itself. Any fill above 0% blocks clicks through it.
 - While a drawing or shape tool is active, hold **Ctrl** to use **Select shapes** temporarily. Release **Ctrl** to resume drawing. The toolbar keeps your current tool selected.
-- Hold **Alt** while dragging selected shapes or **Number steps** badges to align their edges or centerlines with those of another shape or badge. Dashed mint guides show the alignment.
+- Hold **Alt** while dragging selected shapes, text boxes, or **Number steps** badges to align their edges or centerlines with one another. Dashed mint guides show the alignment.
 - Drag a corner handle to resize in both directions or an edge handle to change the width or height. Hold **Shift** while resizing to keep the original proportions. Drag the curved arrow to rotate around the selection's center, or hold **Shift** to snap to 15° steps. Each drag is one undo step.
 - **Attach shapes** is on by default under **Settings → Ink**. Nearby anchors appear as you draw or move shapes. Line and arrow endpoints can attach to shapes or join another line or arrow endpoint. Joined ends move together and follow their shape when attached to one. Select a line or arrow and drag an endpoint to change its attachment. Turning the setting off stops new snapping and keeps existing attachments.
 - Right-click inside the selection box and choose **Duplicate** to place a copy nearby. To place it elsewhere, choose **Copy**, then right-click the destination with **Select shapes** active and choose **Paste**.
@@ -56,6 +66,30 @@ The build uses the C# compiler included with .NET Framework 4.8 or later on Wind
 - Right-click the toolbar icon and choose **Export** to save the drawing across all monitors as an editable, transparent PNG. Choose **Import** to restore it. If the canvas already has ink, choose **Replace** or **Cancel**. You can undo a replacement in one step. Keep the original export because image editors can remove the drawing data. Camera screenshots and ordinary PNGs cannot be restored.
 - Wordsmith keeps ink in memory until you exit unless you export it. It remembers toolbar position, color, width, fade settings, and preferences.
 - Right-click the toolbar icon and choose **Hide toolbar** to tuck Wordsmith into the notification area. The toolbar and ink disappear together. Single-click the Wordsmith tray icon to bring them back, or right-click it and select **Exit Wordsmith** to quit.
+
+## Mathematical annotations
+
+Open **Text** and click **Ω** to insert a symbol at the caret or replace a selection. Hover over a symbol to see its command. In ordinary text, type a command or operator and press **Space** to replace it. For example, `\alpha`, `\theta`, `\infty`, `\sqrt`, `\sum` and `\int` become α, θ, ∞, √, ∑ and ∫. The shortcuts `->`, `>=`, `!=` and `+-` become →, ≥, ≠ and ±. Press **Ctrl+Z** to restore the literal shortcut.
+
+Use **x²** or **x₂** on a selection or before typing digits, signs, parentheses and supported lowercase letters. Space or an unsupported character ends script typing. These are Unicode characters, so you can copy them as ordinary text. Use equation mode for arbitrary raised or lowered groups.
+
+For **inline equations**, stay in regular text and type a sentence like `The solution is $x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$.` The toolbar previews the sentence while you edit the source. Press **Enter** to place it. Double-click with **Select shapes** to reopen the original text. Each equation stays together when the sentence wraps. Use one pair of dollar signs per equation on the same line, and type `\$` for a literal dollar sign.
+
+Click **∑ Math** to turn the whole annotation into an equation. Type the source directly without dollar signs. Use the fraction, root, sum and integral buttons to insert a template or wrap selected text. **x²** and **x₂** insert script groups. The toolbar previews the result as you type. Press **Shift+Enter** to start another line and **Enter** to place it. Double-click with **Select shapes** to reopen the source.
+
+In inline and standalone equations, `>=`, `<=`, `!=`, `->` and `+-` render as ≥, ≤, ≠, → and ± as you type, without pressing Space. `-+`, `<-`, `=>`, `<->` and `<=>` also work. The editable source stays unchanged. Use `\text{...}` to display a literal operator.
+
+| Example | Source |
+| --- | --- |
+| Powers | `x^2 + y^2 = r^2` |
+| Indexed root | `\sqrt[3]{x_{i}+1}` |
+| Summation | `\sum_{i=1}^{n} i` |
+| Integral | `\int_0^1 x^2\,dx` |
+| Quadratic formula | `x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}` |
+
+Wordsmith renders a basic LaTeX subset offline. Ordinary spaces in equations are ignored. Use `\,` or `\quad` for spacing and `\text{...}` for words. Spell checking skips equations and checks surrounding prose. Unsupported commands, incomplete expressions and equations longer than 4,096 characters remain literal if committed. Packages and user macros are outside this subset.
+
+Editable PNGs with equations store the source and require an equation-aware build for editing. Drawings without equations retain their earlier format.
 
 ## Shortcuts
 

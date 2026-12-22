@@ -1,0 +1,22 @@
+<Slider xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Height="24" LargeChange="10" IsSnapToTickEnabled="True" Cursor="Hand">
+  <Slider.Template>
+    <ControlTemplate TargetType="Slider">
+      <Grid Background="Transparent">
+        <Border x:Name="Rail" Height="4" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource SliderTrack}"/>
+        <Track x:Name="PART_Track">
+          <Track.Thumb>
+            <Thumb Width="14" Height="14">
+              <Thumb.Template>
+                <ControlTemplate TargetType="Thumb">
+                  <Border Background="{DynamicResource SliderThumb}" CornerRadius="7"/>
+                </ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Track.Thumb>
+        </Track>
+      </Grid>
+    </ControlTemplate>
+  </Slider.Template>
+</Slider>

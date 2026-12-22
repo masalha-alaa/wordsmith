@@ -22,6 +22,7 @@ namespace Wordsmith
     internal sealed class Studio
     {
         internal readonly Preferences Prefs;
+        internal readonly SpellingSuggestions Suggestions = new SpellingSuggestions();
         internal readonly InkDocument Document = new InkDocument();
         internal readonly Toolbar Rail;
         internal readonly Overlay Overlay;
@@ -31,6 +32,7 @@ namespace Wordsmith
         internal Board Board = Defaults.Surface;
         internal bool Visible = Defaults.Visible;
         internal bool FillShapes;
+        internal Color LastHighlightColor = Theme.ColorOf(InkColors.Yellow);
         internal Color InkColor { get { return Theme.ColorOf(Prefs.Color); } }
         private readonly Stopwatch clock = Stopwatch.StartNew();
         internal double Now { get { return clock.Elapsed.TotalSeconds; } }
@@ -258,7 +260,8 @@ namespace Wordsmith
         internal bool Wheel(int delta)
         {
             if (!Visible || capturing || Overlay.Selecting) return false;
-            bool canResize = Tool == Tool.Pen || Tool == Tool.Marker || Tool == Tool.NumberSteps || IsShapeTool(Tool) ||
+            bool canResize = Tool == Tool.Pen || Tool == Tool.Marker ||
+                Tool == Tool.NumberSteps || IsShapeTool(Tool) ||
                 (Tool == Tool.Text && !Overlay.HasTextEditor) ||
                 (Tool == Tool.Eraser && Prefs.PartialErase);
             if (!canResize) return false;
@@ -285,7 +288,7 @@ namespace Wordsmith
             Rail.HideFlyout();
             Overlay.Redraw();
         }
-        internal void Run(string command)
+        internal void Run(string command, bool keepFlyoutOpen = false)
         {
             if (closing || capturing || modalDialogOpen) return;
             Overlay.FinishText(true); Overlay.FinishGesture();
@@ -337,9 +340,10 @@ namespace Wordsmith
                 case CommandIds.Close: Close(); return;
             }
             if (Visible != wasVisible) RegisterKeys();
-            Rail.HideFlyout();
+            if (!keepFlyoutOpen) Rail.HideFlyout();
             Rail.Refresh(); Overlay.RefreshMode();
-            if (!Overlay.Passive && (IsDrawingOrErasingTool(tool) || tool == Tool.Select))
+            // Keep input with the flyout while it is showing the newly selected tool's controls.
+            if (!keepFlyoutOpen && !Overlay.Passive && (IsDrawingOrErasingTool(tool) || tool == Tool.Select))
                 Overlay.Activate();
         }
         internal void EditShape(CustomShape shape)
@@ -392,6 +396,13 @@ namespace Wordsmith
             details.PreviewMouseDown += delegate { Overlay.CommitTextEdit(); };
             details.Closed += delegate { details = null; SavePreferences(); };
             details.Show();
+        }
+        internal bool ShowTextPicker(InkColorPicker picker)
+        {
+            modalDialogOpen = true;
+            RegisterKeys();
+            try { return picker.ShowDialog() == true; }
+            finally { modalDialogOpen = false; RegisterKeys(); }
         }
         internal void SavePreferences()
         {

@@ -30,6 +30,7 @@ namespace Wordsmith
         internal bool Horizontal { get { return rail.Orientation == Orientation.Horizontal; } }
         internal Point CenterPixel { get { return PointToScreen(new Point(ActualWidth / 2, ActualHeight / 2)); } }
         private readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, Action<Panel>> drawingControls;
         private readonly Popup flyout = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative };
         private readonly DispatcherTimer hover = new DispatcherTimer { Interval = Timing.HoverDelay };
         private readonly DispatcherTimer dismiss = new DispatcherTimer { Interval = Timing.DismissDelay };
@@ -47,12 +48,17 @@ namespace Wordsmith
         private Size flyoutLimit = new Size(double.PositiveInfinity, double.PositiveInfinity);
         private CustomShape[] measuredShapes = new CustomShape[0];
         private int? measuredStepsRestart;
+        private bool measuredPenControls;
         private Tool pen = Defaults.DrawTool, shape = Defaults.ShapeTool, pointer = Defaults.PointerTool;
         private readonly Border panel;
         private readonly Viewbox view;
         internal Toolbar(Studio studio)
         {
             this.studio = studio;
+            drawingControls = new Dictionary<string, Action<Panel>> {
+                { CommandIds.Pen, AddPenSmoothnessControls },
+                { CommandIds.NumberSteps, AddNumberStepControls }
+            };
             Title = AppInfo.Name; Icon = Theme.Logo; FontFamily = AppFonts.Family;
             AllowsTransparency = true; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Transparent;
@@ -126,7 +132,11 @@ namespace Wordsmith
             hover.Tick += delegate { hover.Stop(); if (pending != null) ShowFlyout(pending); };
             dismiss.Tick += delegate {
                 dismiss.Stop();
-                if (openShapeMenu == null && opened != null && pending == null && !buttons[opened].IsMouseOver && !flyout.Child.IsMouseOver) HideFlyout();
+                if (openShapeMenu == null && opened != null && pending == null && !buttons[opened].IsMouseOver &&
+                    !flyoutSurface.IsMouseOver && !flyoutSurface.IsMouseCaptureWithin) HideFlyout();
+            };
+            flyoutSurface.IsMouseCaptureWithinChanged += delegate {
+                if (!flyoutSurface.IsMouseCaptureWithin && opened != null) dismiss.Start();
             };
             LocationChanged += delegate { CloseHoverHint(); HideFlyout(); };
             DpiChanged += delegate { HideFlyout(); flyoutSizes.Clear(); constrainedFlyoutSizes.Clear(); };
@@ -202,6 +212,13 @@ namespace Wordsmith
             Desktop.Place(this, x, y);
             studio.Prefs.RailLeft = x / Desktop.SystemScale;
             studio.Prefs.RailTop = y / Desktop.SystemScale;
+        }
+        internal double? MenuButtonBottom {
+            get {
+                var menu = buttons[CommandIds.Menu];
+                return menu.IsVisible && menu.ActualHeight > 0
+                    ? (double?)menu.TranslatePoint(new Point(0, menu.ActualHeight), this).Y : null;
+            }
         }
         private static Border Divider(Panel parent)
         {
@@ -445,16 +462,18 @@ namespace Wordsmith
                 InvalidateFlyoutSize(CommandIds.Shape);
             }
             int? restart = studio.Tool == Tool.NumberSteps ? studio.NumberStepsRestartNumber : (int?)null;
-            if (measuredStepsRestart != restart) {
+            bool penControls = studio.Tool == Tool.Pen;
+            if (measuredStepsRestart != restart || measuredPenControls != penControls) {
                 measuredStepsRestart = restart;
+                measuredPenControls = penControls;
                 InvalidateFlyoutSize(CommandIds.Draw);
             }
         }
-        private void ShowFlyout(string id)
+        private void ShowFlyout(string id, bool refresh = false)
         {
             CloseHoverHint();
             hover.Stop(); dismiss.Stop(); pending = null;
-            if (opened == id && flyout.IsOpen) return;
+            if (!refresh && opened == id && flyout.IsOpen) return;
             CloseShapeMenu();
             if (opened == CommandIds.Palette) flyoutPanels.Remove(CommandIds.Palette);
             RefreshFlyoutSizes();
@@ -476,20 +495,26 @@ namespace Wordsmith
                     flyoutLimit = limit;
                     constrainedFlyoutSizes.Clear();
                 }
-                flyoutBounds = Rect.Empty;
-                foreach (var tool in groups) flyoutBounds.Union(PanelBounds(tool, FittedFlyoutSize(tool), work));
-                flyoutSurface.Width = flyoutBounds.Width;
-                flyoutSurface.Height = flyoutBounds.Height;
-                flyout.HorizontalOffset = flyoutBounds.Left;
-                flyout.VerticalOffset = flyoutBounds.Top;
+                var availableBounds = Rect.Empty;
+                foreach (var tool in groups) availableBounds.Union(PanelBounds(tool, FittedFlyoutSize(tool), work));
+                SetFlyoutBounds(availableBounds);
             }
             var bounds = PanelBounds(id, FitFlyoutPanel(id, panel), work);
+            if (refresh && !flyoutBounds.Contains(bounds)) SetFlyoutBounds(Rect.Union(flyoutBounds, bounds));
             opened = id;
             Canvas.SetLeft(panel, bounds.Left - flyoutBounds.Left);
             Canvas.SetTop(panel, bounds.Top - flyoutBounds.Top);
             flyoutSurface.Children.Clear();
             flyoutSurface.Children.Add(panel);
             flyout.IsOpen = true;
+        }
+        private void SetFlyoutBounds(Rect bounds)
+        {
+            flyoutBounds = bounds;
+            flyoutSurface.Width = bounds.Width;
+            flyoutSurface.Height = bounds.Height;
+            flyout.HorizontalOffset = bounds.Left;
+            flyout.VerticalOffset = bounds.Top;
         }
         private Rect PanelBounds(string id, Size size, Rect work)
         {
@@ -545,7 +570,8 @@ namespace Wordsmith
                 case CommandIds.Pointer: Options(stack, ToolPresets.PointerModes); break;
                 case CommandIds.Draw:
                     Options(stack, ToolPresets.DrawingTools);
-                    if (studio.Tool == Tool.NumberSteps) AddNumberStepControls(stack);
+                    Action<Panel> addControls;
+                    if (drawingControls.TryGetValue(studio.Tool.ToString(), out addControls)) addControls(stack);
                     break;
                 case CommandIds.Shape:
                     foreach (var command in ToolPresets.Shapes)
@@ -647,6 +673,70 @@ namespace Wordsmith
         {
             foreach (string cmd in commands)
                 Option(stack, Studio.TitleOf(cmd), cmd, cmd == studio.Tool.ToString() || cmd == studio.Board.ToString());
+        }
+        private void AddPenSmoothnessControls(Panel stack)
+        {
+            Divider(stack);
+            var controls = new StackPanel { Margin = ToolbarLayout.OptionMargin };
+            var row = new DockPanel();
+            var value = Theme.Label(studio.Prefs.PenSmoothness + "%", AppFonts.MenuHint, ThemeColors.Ink);
+            DockPanel.SetDock(value, Dock.Right);
+            row.Children.Add(value);
+            row.Children.Add(Theme.Label(UiText.Smoothness, AppFonts.MenuLabel, ThemeColors.Ink));
+            controls.Children.Add(row);
+
+            var slider = (Slider)Theme.LoadMarkup("MenuSlider.xaml");
+            slider.Resources["SliderTrack"] = ThemeColors.Edge;
+            slider.Resources["SliderThumb"] = ThemeColors.Mint;
+            slider.Maximum = InkSettings.MaximumPenSmoothness;
+            slider.TickFrequency = slider.SmallChange = InkSettings.PenSmoothnessStep;
+            slider.Value = studio.Prefs.PenSmoothness;
+            System.Windows.Automation.AutomationProperties.SetName(slider, UiText.Smoothness);
+            bool saveOnRelease = false;
+            slider.ValueChanged += delegate {
+                studio.Prefs.PenSmoothness = (int)slider.Value;
+                value.Text = studio.Prefs.PenSmoothness + "%";
+                if (slider.IsMouseCaptureWithin) saveOnRelease = true;
+                else studio.SavePreferences();
+            };
+            slider.IsMouseCaptureWithinChanged += delegate {
+                if (slider.IsMouseCaptureWithin || !saveOnRelease) return;
+                saveOnRelease = false;
+                studio.SavePreferences();
+            };
+            EnableSmoothnessTrackDrag(slider);
+            controls.Children.Add(slider);
+            stack.Children.Add(controls);
+        }
+        private static void EnableSmoothnessTrackDrag(Slider slider)
+        {
+            Track dragTrack = null;
+            slider.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
+                var track = (Track)slider.Template.FindName("PART_Track", slider);
+                if (track == null || track.Thumb.IsMouseOver) return;
+
+                slider.Focus();
+                if (slider.CaptureMouse()) dragTrack = track;
+                MoveSmoothnessThumb(slider, track, e);
+                e.Handled = true;
+            };
+            slider.PreviewMouseMove += delegate(object sender, MouseEventArgs e) {
+                if (dragTrack != null) MoveSmoothnessThumb(slider, dragTrack, e);
+            };
+            slider.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                if (dragTrack == null) return;
+                MoveSmoothnessThumb(slider, dragTrack, e);
+                slider.ReleaseMouseCapture();
+                e.Handled = true;
+            };
+            slider.LostMouseCapture += delegate(object sender, MouseEventArgs e) {
+                if (e.OriginalSource == slider) dragTrack = null;
+            };
+        }
+        private static void MoveSmoothnessThumb(Slider slider, Track track, MouseEventArgs e)
+        {
+            double position = track.ValueFromPoint(e.GetPosition(track));
+            if (!double.IsNaN(position)) slider.Value = InkSettings.SnapPenSmoothness(position);
         }
         private void AddNumberStepControls(Panel stack)
         {
@@ -775,7 +865,12 @@ namespace Wordsmith
             var button = Theme.Button(line, label, selected ? ThemeColors.Active : Brushes.Transparent);
             button.Height = ToolbarLayout.OptionHeight;
             button.MinWidth = ToolbarLayout.MinimumOptionWidth;
-            button.Click += delegate { HideFlyout(); studio.Run(command); };
+            button.Click += delegate {
+                bool keepOpen = flyout.IsOpen && opened == CommandIds.Draw && drawingControls.ContainsKey(command);
+                if (!keepOpen) HideFlyout();
+                studio.Run(command, keepFlyoutOpen: keepOpen);
+                if (keepOpen) ShowFlyout(CommandIds.Draw, refresh: true);
+            };
             stack.Children.Add(button);
             return button;
         }

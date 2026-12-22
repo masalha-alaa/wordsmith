@@ -42,6 +42,7 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hwnd);
         [StructLayout(LayoutKind.Sequential)] private struct WindowRect { internal int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WindowRect rect);
         [DllImport("user32.dll")] private static extern bool GetKeyboardState([Out] byte[] state);
@@ -120,10 +121,19 @@ namespace Wordsmith
             double gap = settings.PointToScreen(new Point()).X - toolbarRight;
             Check(Math.Abs(gap - ToolbarLayout.DialogGap * Desktop.MonitorScale(saved)) <= 1,
                 "Settings opens beside the visible toolbar on startup (gap " + gap + " px)");
+            var menu = FindButton(studio.Rail, AppInfo.Name);
+            double menuBottom = menu.PointToScreen(new Point(0, menu.ActualHeight)).Y;
+            foreach (var page in ToolPresets.DetailsTabs) {
+                settings.Select(page);
+                Pump();
+                Check(Math.Abs(settings.PointToScreen(new Point(0, settings.ActualHeight)).Y - menuBottom) <= 1,
+                    page + " reaches the bottom of the vertical toolbar menu button");
+            }
             settings.Close();
             IntPtr hwnd = new WindowInteropHelper(studio.Overlay).Handle;
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
+            VerifyTextLayout();
             VerifyDrawingPng(studio);
             VerifyScreenshotOutputSettings(studio);
             VerifyCopyNotice(studio);
@@ -145,6 +155,7 @@ namespace Wordsmith
             studio.Wheel(-120*100); Check(studio.Prefs.Width == 1, "Minimum pen width is 1 px");
             bool snapShapeAttachments = prefs.SnapShapeAttachments;
             prefs.SnapShapeAttachments = false;
+            VerifyPenSmoothness(studio, hwnd);
             VerifyClickShapes(studio, hwnd);
             VerifyShapeFill(studio, hwnd);
             VerifyNumberSteps(studio, hwnd);
@@ -209,6 +220,7 @@ namespace Wordsmith
             studio.ResetShortcuts();
             studio.Run("Undo");
             studio.Run("Undo");
+            VerifyEquations(studio, hwnd);
             studio.Run("Size8"); studio.Run("Text");
             var railHandle = new WindowInteropHelper(studio.Rail).Handle;
             Wheel(hwnd, 120);
@@ -220,11 +232,18 @@ namespace Wordsmith
             Wheel(hwnd, 120); Wheel(railHandle, 120);
             Check(studio.Prefs.Width == 9 && edit.FontSize == Mark.FontSize(9) && !studio.Wheel(120),
                 "Wheel input is available to the editor and leaves the shared size alone while a text box is open");
+            VerifyFormattingBar(studio, hwnd, edit);
+            VerifySpelling(studio, hwnd, edit);
             PressKey(hwnd, 0x1B, 0x00010001);
             Wheel(railHandle, -120);
             Check(studio.Tool == Tool.Text && studio.Prefs.Width == 8,
                 "Wheel sizing resumes on the toolbar after closing the text box");
+            studio.Prefs.Tooltips = false;
             DragOnOverlay(hwnd, 25, 25, 25, 25);
+            Check(FindButton(studio.Overlay, "Text direction").ToolTip == null &&
+                FindButton(studio.Overlay, "Highlight mode").ToolTip == null,
+                "The inline text toolbar respects disabled tooltips");
+            studio.Prefs.Tooltips = true;
             edit = (TextBox)Keyboard.FocusedElement;
             edit.Text = "Live note";
             edit.SelectAll(); edit.SelectedText = "Temporary";
@@ -333,6 +352,14 @@ namespace Wordsmith
             Save(Render((FrameworkElement)dialog.Content), "settings-check.png");
             var shapeSize = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ClickShapeSize");
             Check(shapeSize.Text == "32", "Settings starts with a 32 px click shape size");
+            var spell = FindButton(dialog, "Spell check off");
+            Check(spell != null && !studio.Prefs.SpellCheck, "Spell check is off by default in Ink settings");
+            Click(spell);
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var spellPrefs = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(spellPrefs.SpellCheck && FindButton(dialog, "Spell check on") == spell, "Settings saves the spell check preference in place");
+            }
+            Click(spell);
             var attachments = FindButton(dialog, "Attach shapes on");
             Check(attachments != null && studio.Prefs.SnapShapeAttachments, "Shape attachment snapping is on by default");
             Click(attachments);
@@ -477,22 +504,32 @@ namespace Wordsmith
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
-                "Edit text in place", "Undo and redo", "Mouse-wheel sizing", "Number-step restart", "Custom-shape management",
+                "Edit text in place", "Automatic replacement", "Inline equations", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness",
+                "Number-step restart", "Custom-shape management",
                 "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
-            string drawingTip = ((TextBlock)tips[tips.Length - 3].Children[1]).Text;
+            Func<StackPanel, string> tipText = row => {
+                var description = (TextBlock)row.Children[1];
+                return new TextRange(description.ContentStart, description.ContentEnd).Text;
+            };
+            string drawingTip = tipText(tips[tips.Length - 3]);
             Check(drawingTip == "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
                 "Choose Import to restore it.", "Tips explains how to export and restore an editable PNG");
-            Check(((TextBlock)tips[tips.Length - 2].Children[1]).Text ==
+            Check(tipText(tips[tips.Length - 2]) ==
                 "Right-click the toolbar icon and choose Horizontal toolbar to arrange the tools in a row, or Vertical toolbar to stack them in a column.",
                 "Tips explains how to rotate the toolbar in either direction");
-            Check(((TextBlock)tips.Last().Children[1]).Text ==
+            Check(tipText(tips.Last()) ==
                 "Right-click the toolbar icon and choose Hide toolbar. Click the Wordsmith icon in the system tray to bring the toolbar back.",
                 "Tips explains how to hide the toolbar and restore it from the tray");
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
-                "Esc", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+                "Esc", "Space", "Enter", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+            var menuNames = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<Run>())
+                .Where(run => run.FontWeight == FontWeights.Bold && run.Foreground == ThemeColors.Muted).Select(run => run.Text);
+            Check(menuNames.SequenceEqual(new[] { "Select shapes", "Number steps", "Select shapes", "Math", "Ω", "Tooltips",
+                "Select shapes", "Partial Erase", "Pen", "Smoothness", "Drawing tools", "Number steps", "Shapes", "Export", "Import",
+                "Horizontal toolbar", "Vertical toolbar", "Hide toolbar" }), "Tips shows menu and control names in bold");
             Check(AutomationProperties.GetName(tips[1].Children[1]) ==
                 "With Select shapes active, press Ctrl+A to select all drawings on the canvas.",
                 "The select-all tip exposes its keycap text to assistive technology");
@@ -507,6 +544,35 @@ namespace Wordsmith
             Pump();
             Check(viewer.VerticalOffset > 0 && search.PointToScreen(new Point()) == searchPosition,
                 "The wheel scrolls the tips without moving the search field");
+            search.Text = "replacement";
+            Pump();
+            var replacement = (TextBlock)tips.Single(row => row.IsVisible).Children[1];
+            Check(AutomationProperties.GetName(replacement).Contains(@"\alpha or >= and press Space to get α or ≥"),
+                "Searching for replacement finds the symbol shortcuts and their Space trigger");
+            Check(replacement.Inlines.OfType<Run>().Where(run => run.FontFamily.Source == "Consolas")
+                .Select(run => run.Text).SequenceEqual(new[] { @"\alpha", ">=", "α", "≥" }),
+                "The replacement tip formats both shortcuts and both symbols as inline code");
+            Save(Render((FrameworkElement)dialog.Content), "replacement-tip-check.png");
+            Click(FindButton(dialog, "See all"));
+            var list = (StackPanel)viewer.Content;
+            var cells = list.Children.OfType<UniformGrid>().SelectMany(grid => grid.Children.OfType<DockPanel>()).ToArray();
+            Check(list.Children.OfType<UniformGrid>().Count() == 6 && cells.Length == 136 && cells.All(cell => {
+                int start;
+                string code = ((TextBlock)cell.Children[1]).Text;
+                return MathSymbols.Replacement(code, code.Length, out start) == ((TextBlock)cell.Children[0]).Text && start == 0;
+            }), "See all lists every shortcut and alias with its actual replacement in six categories");
+            Save(Render((FrameworkElement)dialog.Content), "replacements-check.png");
+            var lookup = (TextBox)LogicalTreeHelper.FindLogicalNode(dialog, "ReplacementSearch");
+            lookup.Text = "≥"; Pump();
+            Check(FindText(list, ">=") && FindText(list, @"\ge") && FindText(list, @"\geq") && !FindText(list, @"\alpha"),
+                "Symbol search finds shorthand, commands and aliases across categories");
+            Click(FindButton(dialog, "Back"));
+            Check(search.Text == "replacement" && replacement.IsVisible && FindButton(dialog, "See all") != null,
+                "Back restores the filtered Tips list");
+            search.Text = "inline"; Pump();
+            Check(AutomationProperties.GetName(tips.Single(row => row.IsVisible).Children[1]).Contains(@"$\frac{a}{b}$"),
+                "Tips shows how to enter inline equations in ordinary text");
+            Save(Render((FrameworkElement)dialog.Content), "inline-equations-tip.png");
             search.Text = "export";
             Pump();
             Check(tips.Where(row => row.IsVisible).SequenceEqual(new[] { tips[tips.Length - 3] }),
@@ -535,7 +601,8 @@ namespace Wordsmith
             Check(!FindText(dialog, "Pen width and ink color are remembered when you close the toolbar.") &&
                 !FindText(dialog, "Mouse-wheel sizing"), "Settings omits the ink preference note and leaves wheel sizing to Tips");
             Click(FindButton(dialog, CommandIds.Tips));
-            Check(FindText(dialog, "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active."),
+            Check(tips.Any(row => row.IsVisible && tipText(row) ==
+                "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active."),
                 "The Tips tab shows wheel sizing help");
             dialog.Close();
         }
@@ -603,6 +670,31 @@ namespace Wordsmith
             open();
             if (failure != null) throw new InvalidOperationException("Custom shape editor check failed", failure);
         }
+        private static System.Collections.Generic.List<Drawing.Rectangle> TrackVisibleBounds(Window window)
+        {
+            var bounds = new System.Collections.Generic.List<Drawing.Rectangle>();
+            window.SourceInitialized += delegate {
+                var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+                source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
+                    WindowRect rect;
+                    if (message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
+                        bounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
+                    return IntPtr.Zero;
+                });
+            };
+            return bounds;
+        }
+        private static void VerifyTipsOpening(Studio studio, Forms.Screen screen)
+        {
+            var tips = new Details(studio, CommandIds.Tips) { Owner = studio.Rail };
+            var bounds = TrackVisibleBounds(tips);
+            tips.Show(); Pump();
+            Check(bounds.Count > 0 && screen.WorkingArea.Contains(bounds[0]) && bounds.All(rect => rect == bounds[0]) &&
+                VisualTreeHelper.GetDpi(tips).DpiScaleX == VisualTreeHelper.GetDpi(studio.Rail).DpiScaleX,
+                "Tips opens at its final size and position beside the " + (studio.Rail.Horizontal ? "horizontal" : "vertical") +
+                " toolbar on " + screen.DeviceName + " (visible bounds " + string.Join(", ", bounds) + ")");
+            tips.Close();
+        }
         private static void VerifyShapeEditorMonitors(Studio studio)
         {
             var shape = CustomShape.Create(Guid.NewGuid().ToString("N"), "Monitor check",
@@ -618,20 +710,9 @@ namespace Wordsmith
                     var bottomRight = new Point(area.Right, area.Bottom);
                     double scale = Desktop.MonitorScale(topLeft);
                     var other = screens.FirstOrDefault(s => Desktop.MonitorScale(new Point(s.Bounds.Left, s.Bounds.Top)) != scale);
-                    var openingBounds = new System.Collections.Generic.List<Drawing.Rectangle>();
-                    bool opening = true;
                     var window = new ShapeEditor(studio, shape);
-                    window.SourceInitialized += delegate {
-                        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
-                        source.AddHook(delegate(IntPtr handle, int message, IntPtr w, IntPtr l, ref bool handled) {
-                            WindowRect rect;
-                            if (opening && message == 0x0047 && IsWindowVisible(handle) && GetWindowRect(handle, out rect))
-                                openingBounds.Add(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
-                            return IntPtr.Zero;
-                        });
-                    };
+                    var openingBounds = TrackVisibleBounds(window);
                     WithShapeEditor(() => window.ShowInWorkArea(), (editor, pad, name) => {
-                        opening = false;
                         Check(openingBounds.Count > 0 && openingBounds.All(rect => rect == area),
                             "Edit Custom Shape has full-size native bounds from first show on " + screen.DeviceName +
                             " (visible bounds " + string.Join(", ", openingBounds) + ", work area " + area + ")");
@@ -1656,15 +1737,19 @@ namespace Wordsmith
             Click(FindButton(studio.Rail, CommandIds.Rectangle));
             toggle = (CheckBox)LogicalTreeHelper.FindLogicalNode(PopupButton(CommandIds.Triangle).Parent, "FillShapes");
             Check(toggle.IsEnabled && toggle.IsChecked == true, "Fill stays on when switching from Line to Rectangle");
-            var center = new Point(185, 120);
+            // The virtual desktop's top-left corner can be outside every monitor.
+            var area = Forms.Screen.PrimaryScreen.WorkingArea;
+            var desktop = Forms.SystemInformation.VirtualScreen;
+            int x = area.Left - desktop.Left + 150, y = area.Top - desktop.Top + 90;
+            var center = new Point(x + 35, y + 30);
             var probe = new EllipseGeometry(center, 1, 1);
-            Mouse(hwnd, 0x0201, 1, 150, 90); Mouse(hwnd, 0x0200, 1, 220, 150);
+            Mouse(hwnd, 0x0201, 1, x, y); Mouse(hwnd, 0x0200, 1, x + 70, y + 60);
             var surface = (FrameworkElement)((Canvas)studio.Overlay.Content).Children[0];
             var preview = VisualTreeHelper.GetDrawing(surface).Children.OfType<GeometryDrawing>()
                 .Single(drawing => drawing.Brush is SolidColorBrush && ((SolidColorBrush)drawing.Brush).Color == Colors.Red);
             Check(preview.Brush.Opacity == 1 && preview.Geometry.FillContains(center),
                 "Fill previews the current ink color at full opacity by default");
-            Mouse(hwnd, 0x0202, 0, 220, 150);
+            Mouse(hwnd, 0x0202, 0, x + 70, y + 60);
             var filled = studio.Document.Marks.Single();
             Check(filled.FillColor == Colors.Red && filled.Intersects(probe), "Filled ink includes the shape interior");
             studio.Document.Erase(center, center, 4, true); studio.Document.EndErase();
@@ -1679,7 +1764,7 @@ namespace Wordsmith
             prefs.Save();
             Check(!File.ReadAllText(prefs.StoragePath).Contains("<FillShapes>"), "Preferences omit the session-only Fill option");
             toggle.IsChecked = false;
-            DragOnOverlay(hwnd, 150, 90, 220, 150);
+            DragOnOverlay(hwnd, x, y, x + 70, y + 60);
             var outline = studio.Document.Marks.Single();
             Check(!outline.FillColor.HasValue && !outline.Intersects(probe), "Turning off Fill places an outline");
             studio.Run(CommandIds.Select);
@@ -1697,10 +1782,19 @@ namespace Wordsmith
                         "The fill picker aligns with the top of the selection frame");
                     var root = (Border)picker.Content;
                     var hex = (TextBox)root.FindName("Hex");
+                    Check(picker.ClearRequested && FindButton(picker, "No fill").Background == ThemeColors.Active &&
+                        picker.SelectedColor.A == 0, "An outline opens with No fill selected instead of its stroke color");
                     Click(green);
                     Check(hex.Text == "#29BF69FF", "A fill swatch updates the picker color and shows opaque alpha");
                     CheckPickerControls(root);
+                    var clear = FindButton(picker, "No fill");
+                    var palette = (UniformGrid)green.Parent;
+                    Check(palette.Children.Count == 16 && palette.Children[0] == clear && palette.Children[1] == green &&
+                        FindButton(picker, "#39F334") == null, "The clear swatch replaces the second green and keeps the first green beside it");
                     hex.Text = "#29BF6980";
+                    Click(clear);
+                    Check(picker.ClearRequested && picker.IsVisible && picker.SelectedColor.A == 0,
+                        "The clear swatch previews removal while the fill picker stays open");
                     Click(FindButton(picker, "#0CBBE4"));
                     Click(green);
                     Check(hex.Text == "#29BF6980" && ((TextBlock)root.FindName("AlphaValue")).Text == "50%",
@@ -1714,9 +1808,26 @@ namespace Wordsmith
             var recolored = studio.Document.Marks.Single();
             Check(recolored.Color == Colors.Red && recolored.FillColor == Theme.ColorOf("#8029BF69") &&
                 prefs.Color == "#FF0000", "Right-click Fill changes the interior and preserves the border and current ink color");
-            var screen = Forms.SystemInformation.VirtualScreen;
-            var capture = studio.Compose(null, new Drawing.Rectangle(screen.Left, screen.Top, 250, 160), false);
-            Check(Pixel(capture, (int)center.X, (int)center.Y)[3] == 128, "The fill alpha reaches the canvas and screenshot");
+            var capture = studio.Compose(null, new Drawing.Rectangle(desktop.Left + x, desktop.Top + y, 70, 60), false);
+            Check(Pixel(capture, 35, 30)[3] == 128, "The fill alpha reaches the canvas and screenshot");
+            menu = RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y);
+            bool selectedFill = false;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                selectedFill = !picker.ClearRequested && picker.SelectedColor == recolored.FillColor &&
+                    FindButton(picker, "#29BF69").Background == ThemeColors.Active;
+                var clear = FindButton(picker, "No fill");
+                if (clear == null) picker.Close();
+                else { Click(clear); Click(FindButton(picker, "Apply")); }
+            }), DispatcherPriority.ApplicationIdle);
+            Choose(menu, fillAction);
+            Check(selectedFill, "Reopening Fill selects the applied swatch and restores its opacity");
+            var removed = studio.Document.Marks.Single();
+            Check(!removed.FillColor.HasValue && !removed.WithColor(Colors.Blue).FillColor.HasValue &&
+                !removed.Intersects(new EllipseGeometry(center, 1, 1)), "No fill removes interior ink even after recoloring");
+            studio.Run(CommandIds.Undo);
+            Check(studio.Document.Marks.Single() == recolored, "Undo restores the removed fill");
+            RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y).IsOpen = false;
             studio.SetColor("#FF0000");
             Check(studio.Document.Marks.Single().FillColor == Colors.Red, "Choosing the existing border color still recolors a different fill");
             studio.Run(CommandIds.Undo);
@@ -1806,6 +1917,12 @@ namespace Wordsmith
             var last = new EllipseGeometry(new Point(300, 70), 1, 1);
             Check(mark.FillColor == studio.InkColor && mark.Intersects(first) && !mark.Intersects(last),
                 "Stamping a custom shape uses the saved fill regions at the same scale as its outline");
+            var layers = new InkDocument();
+            var line = Draw(Tool.Line, first.Center, last.Center, 2);
+            layers.Add(line); layers.Add(mark);
+            var selection = new InkSelection(layers);
+            Check(selection.HitAt(first.Center) == mark && selection.HitAt(last.Center) == line,
+                "Only the filled parts of a custom shape block selection of the line behind it");
             studio.FillShapes = true;
             DragOnOverlay(hwnd, 20, 180, 340, 300);
             Check(studio.Document.Marks.Last().Intersects(new EllipseGeometry(new Point(300, 220), 1, 1)),
@@ -1814,6 +1931,123 @@ namespace Wordsmith
             studio.Run(CommandIds.Line);
             studio.Prefs.CustomShapes.Remove(entry);
             studio.Run(CommandIds.Clear);
+        }
+        private static void VerifyPenSmoothness(Studio studio, IntPtr hwnd)
+        {
+            var doc = studio.Document;
+            int width = studio.Prefs.Width;
+            studio.Run(CommandIds.Marker);
+            studio.Run(CommandIds.Cursor);
+            studio.Rail.Activate();
+            Pump();
+            HoverEvent(FindButton(studio.Rail, UiText.Highlighter), WpfMouse.MouseEnterEvent);
+            WaitForUi(Timing.HoverDelay);
+            var option = PopupButton(CommandIds.Pen);
+            var options = (Panel)option.Parent;
+            Check(options.Children.OfType<Button>().Select(AutomationProperties.GetName).SequenceEqual(
+                new[] { CommandIds.Pen, UiText.Highlighter, CommandIds.Text, UiText.NumberSteps }),
+                "Drawing tools lists Pen once, followed by Highlighter, Text, and Number steps");
+            Check(FindText(option, "Ctrl+Shift+3"), "Pen shows its shortcut in Drawing tools");
+            Check(!options.Children.OfType<StackPanel>().Any(), "Drawing tools hides Smoothness before Pen is selected");
+            var drawFlyout = PresentationSource.FromVisual(option);
+            bool overlayActivated = false;
+            EventHandler recordActivation = delegate { overlayActivated = true; };
+            studio.Overlay.Activated += recordActivation;
+            Click(option);
+            studio.Overlay.Activated -= recordActivation;
+            Check(!overlayActivated, "Selecting Pen with the flyout open leaves input off the canvas");
+            Check(studio.Tool == Tool.Pen && FindButton(studio.Rail, CommandIds.Pen).Background == ThemeColors.Active,
+                "Selecting Pen updates the active drawing tool");
+            var selectedOption = PopupButton(CommandIds.Pen);
+            Check(selectedOption != null && PresentationSource.FromVisual(selectedOption) == drawFlyout,
+                "Selecting Pen keeps the same Drawing tools flyout open");
+            var selectedOptions = (Panel)selectedOption.Parent;
+            var controls = selectedOptions.Children.OfType<StackPanel>().Single();
+            var slider = controls.Children.OfType<Slider>().Single();
+            Check(slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 50 && FindText(controls, "50%"),
+                "Pen shows a 0–100% slider with a 50% default");
+            VerifySmoothnessSliderDrag(slider);
+            slider.Value = 100;
+            Check(FindText(controls, "100%"), "The Smoothness label follows the slider");
+            studio.Rail.HideFlyout();
+            studio.Overlay.Activate();
+
+            Wheel(hwnd, 120);
+            Check(studio.Prefs.Width == width + 1, "Pen uses the shared pen width");
+
+            var input = new[] { new Point(130, 120), new Point(142, 122), new Point(156, 120), new Point(156, 145) };
+            Action draw = delegate {
+                Mouse(hwnd, 0x0200, 0, 130, 120); Mouse(hwnd, 0x0201, 1, 130, 120);
+                Mouse(hwnd, 0x0200, 1, 142, 122); Mouse(hwnd, 0x0200, 1, 156, 120);
+                Mouse(hwnd, 0x0202, 0, 156, 145);
+            };
+            draw();
+            var stroke = doc.Marks.Single();
+            Check(stroke.Tool == Tool.Pen && stroke.Points.Count == input.Length && stroke.Points[0] == input[0] &&
+                stroke.Points[1].Y == input[0].Y &&
+                stroke.Points[2] == input[2] && stroke.Points[3] == input[3],
+                "Pen reduces wobble while keeping sharp corners and endpoints");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
+            Check(doc.Marks.Count == 0 && studio.Tool == Tool.Pen, "Ctrl+Z removes the whole smoothed stroke");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x59, 0x00150001));
+            Check(doc.Marks.Single() == stroke, "Ctrl+Y restores the smoothed stroke");
+
+            DragOnOverlay(hwnd, 180, 125, 180, 125);
+            Check(doc.Marks.Last().Points.SequenceEqual(new[] { new Point(180, 125) }), "Pen preserves pen dots");
+            using (var stream = new MemoryStream()) {
+                DrawingPng.Export(doc, studio.Now, 240, 200).Save(stream);
+                stream.Position = 0;
+                var restored = DrawingPng.Read(stream, 240, 200).Marks[0];
+                Check(restored.Tool == Tool.Pen && restored.Points.SequenceEqual(stroke.Points),
+                    "Editable PNGs restore smoothed strokes as ordinary pen ink");
+            }
+
+            Click(FindButton(studio.Rail, CommandIds.Pen));
+            selectedOptions = (Panel)PopupButton(CommandIds.Pen).Parent;
+            slider = selectedOptions.Children.OfType<StackPanel>().Single().Children.OfType<Slider>().Single();
+            Check(slider.Value == 100, "The Smoothness slider keeps its value on reopen");
+            slider.Value = 0;
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(saved.PenSmoothness == 0, "Smoothness is saved in preferences");
+            }
+            studio.Rail.HideFlyout();
+            draw();
+            Check(doc.Marks.Last().Points.SequenceEqual(input), "Pen at 0% keeps the original points");
+            studio.Prefs.PenSmoothness = Defaults.PenSmoothness;
+            studio.SavePreferences();
+
+            studio.Run(CommandIds.Clear);
+            studio.Run(CommandIds.Size + width);
+        }
+        private static void VerifySmoothnessSliderDrag(Slider slider)
+        {
+            var track = (Track)slider.Template.FindName("PART_Track", slider);
+            var rail = (Border)slider.Template.FindName("Rail", slider);
+            var source = (HwndSource)PresentationSource.FromVisual(slider);
+            var root = (Visual)source.RootVisual;
+            Point clientOrigin = root.PointToScreen(new Point());
+            Func<double, Vector> position = fraction => {
+                double x = track.Thumb.ActualWidth / 2 + fraction * (track.ActualWidth - track.Thumb.ActualWidth);
+                return track.PointToScreen(new Point(x, track.ActualHeight / 2)) - clientOrigin;
+            };
+            Vector start = position(.21), end = position(.79);
+            Check(slider.TickFrequency == 5 && slider.SmallChange == 5 && slider.IsSnapToTickEnabled,
+                "The Smoothness slider moves in five-point steps");
+            // Let the layered popup paint its new controls, then route synthetic input to its
+            // window on the private desktop. The slider must still capture the mouse on click.
+            WaitForUi(TimeSpan.Zero);
+            SetCapture(source.Handle);
+            Mouse(source.Handle, 0x0200, 0, (int)start.X, (int)start.Y);
+            Check(slider.IsMouseOver && !slider.IsMouseCaptured, "The pointer reaches Smoothness before the drag starts");
+            Mouse(source.Handle, 0x0201, 1, (int)start.X, (int)start.Y);
+            Check(slider.Value == 20 && slider.IsMouseCaptured, "Clicking the Smoothness track jumps to the nearest step and starts a drag");
+            Check(rail.Background == ThemeColors.Edge, "Clicking or focusing the slider keeps its neutral track");
+            Mouse(source.Handle, 0x0200, 1, (int)end.X, (int)end.Y);
+            Check(slider.Value == 80, "Dragging directly from the Smoothness track follows the pointer");
+            Mouse(source.Handle, 0x0202, 0, (int)end.X, (int)end.Y);
+            Mouse(source.Handle, 0x0200, 0, (int)start.X, (int)start.Y);
+            Check(slider.Value == 80 && !slider.IsMouseCaptured, "Releasing the Smoothness track ends the drag");
         }
         private static void VerifyNumberSteps(Studio studio, IntPtr hwnd)
         {
@@ -1827,9 +2061,16 @@ namespace Wordsmith
                 "Number steps appears directly below Text in Drawing tools");
             Check(FindText(PopupButton(CommandIds.Text), "Ctrl+Shift+X"), "Text shows Ctrl+Shift+X in Drawing tools");
             Check(FindText(option, "Ctrl+Shift+N"), "Number steps shows Ctrl+Shift+N in Drawing tools");
+            var drawFlyout = PresentationSource.FromVisual(option);
             Click(option);
             Check(studio.Tool == Tool.NumberSteps && FindButton(studio.Rail, UiText.NumberSteps) != null,
                 "Selecting Number steps updates the active drawing tool");
+            var restart = PopupButton(string.Format(UiText.RestartSteps, studio.NumberStepsRestartNumber));
+            Check(restart != null && PresentationSource.FromVisual(restart) == drawFlyout,
+                "Selecting Number steps keeps the same Drawing tools flyout open and shows its controls");
+            Click(PopupButton(UiText.Highlighter));
+            Check(studio.Tool == Tool.Marker && PopupButton(CommandIds.Pen) == null, "Selecting Highlighter closes the Drawing tools flyout");
+            studio.Run(CommandIds.NumberSteps);
 
             // Route synthetic hover messages to the surface on the private, non-input desktop.
             var surface = ((Canvas)studio.Overlay.Content).Children[0];
@@ -2223,13 +2464,14 @@ namespace Wordsmith
             VerifySelectAllShortcut(studio, hwnd);
             VerifySelectionMenuDpi(studio, hwnd);
             VerifySelectionTolerance(studio, hwnd);
+            VerifyTransparentSelection();
             var rect = Draw(Tool.Rectangle, new Point(20,20), new Point(50,60), 2);
             var ellipse = Draw(Tool.Ellipse, new Point(30,30), new Point(70,65), 2);
             var crossing = Draw(Tool.Line, new Point(75,45), new Point(110,45), 2);
             doc.Add(rect); doc.Add(ellipse); doc.Add(crossing);
             DragOnOverlay(hwnd, 40,45, 50,55);
             Check(doc.Marks[0] == rect && doc.Marks[1].Points[0] == new Point(40,40) && doc.Marks[2] == crossing,
-                "Clicking inside overlapping shapes moves the frontmost shape");
+                "Overlapping empty interiors still select the frontmost shape when there is no ink behind them");
             studio.Run("Undo");
             DragOnOverlay(hwnd, 85,80, 10,10);
             DragOnOverlay(hwnd, 67,23, 79,43);
@@ -2388,6 +2630,27 @@ namespace Wordsmith
             Check(doc.Marks[0] == first && doc.NextStepNumber == 3, "Undo restores the badge without restarting the sequence");
             doc.Clear();
             doc.SetNextStepNumber(next);
+
+            var note = new Mark { Tool = Tool.Text, Caption = "Hi", Width = 4, WrapWidth = 100, Color = Colors.Gold };
+            note.Move(new Point(100, 150));
+            doc.Add(note); doc.Add(target);
+            WithModifier(0x12, 0xA4, delegate {
+                Mouse(hwnd, 0x0201, 1, 175, 162);
+                Mouse(hwnd, 0x0200, 1, 211, 218);
+                Check(guideCount() == 2, "Alt-dragging the empty part of a text box shows both rectangle guides");
+                Mouse(hwnd, 0x0202, 0, 211, 218);
+            });
+            var alignedNote = doc.Marks[0];
+            Check(alignedNote.VisibleBounds.Right == target.VisibleBounds.Left &&
+                alignedNote.VisibleBounds.Top == target.VisibleBounds.Top && alignedNote.Placement == new Matrix(1, 0, 0, 1, 39, 59) &&
+                guideCount() == 0, "The full unfilled text box snaps to rectangle edges and keeps its size");
+            doc.Clear();
+            doc.Add(moving); doc.Add(alignedNote);
+            WithModifier(0x12, 0xA5, () => DragOnOverlay(hwnd, 165, 165, 181, 165));
+            Rect box = doc.Marks[0].VisibleBounds;
+            Check(box.Left + box.Width / 2 == alignedNote.VisibleBounds.Left + note.WrapWidth / 2 &&
+                box.Top == moving.VisibleBounds.Top, "A rectangle snaps to the center of the moved text box");
+            doc.Clear();
         }
         private static void VerifyAltShapeCenterAlignment(Studio studio, IntPtr hwnd)
         {
@@ -2619,6 +2882,36 @@ namespace Wordsmith
                 studio.Run("Clear");
             }
         }
+        private static void VerifyTransparentSelection()
+        {
+            var doc = new InkDocument();
+            var selection = new InkSelection(doc);
+            var center = new Point(100, 100);
+            var circle = Draw(Tool.Ellipse, new Point(75, 75), new Point(125, 125), 4).WithFillColor(Colors.Blue);
+            var box = Draw(Tool.Rectangle, new Point(20, 20), new Point(180, 180), 4);
+            doc.Add(circle); doc.Add(box);
+            Check(selection.HitAt(center) == circle && selection.HitAt(new Point(40, 40)) == box,
+                "An unfilled rectangle lets clicks reach the circle but stays selectable in empty space");
+
+            var outer = Draw(Tool.Rectangle, new Point(10, 10), new Point(190, 190), 4).WithFillColor(Colors.Transparent);
+            doc.Add(outer);
+            Check(selection.HitAt(center) == circle && selection.HitAt(new Point(40, 40)) == outer,
+                "Clicks pass through multiple empty and zero-alpha fills to the first ink");
+            Check(selection.HitAt(new Point(10, 100)) == outer && selection.HitAt(new Point(20, 100)) == box,
+                "Each outline remains selectable through transparent interiors");
+            selection.SelectMark(outer);
+            selection.Fill(selection.FillTargets(), Color.FromArgb(1, 0, 0, 255));
+            Check(selection.HitAt(center) == doc.Marks.Last(), "Even the smallest nonzero fill alpha blocks clicks");
+            selection.Fill(selection.FillTargets(), Colors.Transparent);
+            selection.Begin(center);
+            selection.Complete(new Point(110, 100), false, false, 0);
+            Check(doc.Marks.Last().Points[0] == new Point(20, 10) && doc.Marks[0] == circle,
+                "Dragging over the circle moves the selected transparent rectangle");
+            selection.Begin(center);
+            selection.Complete(center, false, false, 0);
+            Check(selection.LayerLabel == "Layer 1 of 3" && doc.Marks[0] == circle,
+                "A click switches to the circle without reordering the layers");
+        }
         private static void VerifySelectionTolerance(Studio studio, IntPtr hwnd)
         {
             foreach (var kind in new[] { Tool.Line, Tool.Arrow, Tool.Custom }) {
@@ -2696,7 +2989,8 @@ namespace Wordsmith
             Check((rotated[0].Points[0] - new Point(280, 160)).Length < .01 && (rotated[1].Points[0] - new Point(260, 240)).Length < .01 &&
                 rotated[1].Intersects(ink) && !rotated[1].Intersects(gap), "Rotating a group about its center carries the partial erasure with the ink");
             var interior = new Point(258, 175);
-            Check(rotated[0].HitTest(interior, new EllipseGeometry(interior, 2, 2)), "The interior of a rotated rectangle stays selectable");
+            Check(rotated[0].HitTest(interior, new EllipseGeometry(interior, 2, 2)) != SelectionHit.None,
+                "The interior of a rotated rectangle stays selectable");
             DragOnOverlay(hwnd, 260, 289, 260, 320);
             bounds = Rect.Union(doc.Marks[0].VisibleBounds, doc.Marks[1].VisibleBounds);
             Check(Math.Abs(bounds.Width - 44) < .01 && Math.Abs(bounds.Height - 155) < .01,
@@ -3150,6 +3444,7 @@ namespace Wordsmith
             settings.Show(); Pump();
             foreach (var screen in Forms.Screen.AllScreens) {
                 Desktop.Place(rail, screen.WorkingArea.Left + 24, screen.WorkingArea.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                VerifyTipsOpening(studio, screen);
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
                 // Straddle the midpoint when possible, leaving room for Settings on narrow displays.
@@ -3178,6 +3473,8 @@ namespace Wordsmith
                         "Open Settings follows the visible edge on the " + side);
                     var colorPicker = new InkColorPicker(rail, Colors.White);
                     colorPicker.Show(); Pump();
+                    Check(FindButton(colorPicker, "No fill") == null && FindButton(colorPicker, "No background") == null,
+                        "The main ink picker has no background removal action");
                     Check(onSide(colorPicker), "The color picker opens to the " + side);
                     colorPicker.Close();
                 }
@@ -3207,6 +3504,7 @@ namespace Wordsmith
             foreach (var screen in Forms.Screen.AllScreens) {
                 var area = screen.WorkingArea;
                 Desktop.Place(rail, area.Left + 24, area.Top + 12); Pump(); rail.KeepOnScreen(); Pump();
+                VerifyTipsOpening(studio, screen);
                 openMenu();
                 grip.ContextMenu.IsOpen = false; Pump();
                 var corner = rail.PointToScreen(new Point(rail.ActualWidth, rail.ActualHeight));
@@ -3270,13 +3568,17 @@ namespace Wordsmith
             var colors = (Panel)palette.Parent;
             var folding = (Border)((Panel)colors.Parent).Parent;
             double fullHeight = studio.Rail.ActualHeight;
-            Click(eye);
-            Check(folding.HasAnimatedProperties, "Collapsing animates the controls below the eye");
+            // Click() pumps to ApplicationIdle, which can outlast the entire animation.
+            // Check that the click attached the animation before yielding to WPF.
+            Action<string> checkSlide = direction => {
+                eye.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(folding.HasAnimatedProperties, direction + " animates the controls below the eye");
+            };
+            checkSlide("Collapsing");
             WaitForUi(Timing.CollapseDuration);
             Check(!palette.IsVisible && !FindButton(studio.Rail, "Quick color 1").IsVisible &&
                 eye.IsVisible && studio.Rail.ActualHeight < fullHeight, "Collapsed toolbar hides the palette and quick colors");
-            Click(eye);
-            Check(folding.HasAnimatedProperties, "Expanding animates the controls below the eye");
+            checkSlide("Expanding");
             Click(eye); Click(eye); WaitForUi(Timing.CollapseDuration);
             Check(palette.IsVisible && Math.Abs(studio.Rail.ActualHeight-fullHeight) < 2, "Rapid toggles finish fully expanded");
             VerifyCustomColor(studio, false);
@@ -3812,6 +4114,12 @@ namespace Wordsmith
             }
             return null;
         }
+        private static ScrollViewer MenuScroll(Button row)
+        {
+            DependencyObject node = row;
+            while (node != null && !(node is ScrollViewer)) node = VisualTreeHelper.GetParent(node);
+            return (ScrollViewer)node;
+        }
         private static double HintEdge(string option, string hint, bool right)
         {
             var row = (Panel)PopupButton(option).Content;
@@ -4115,6 +4423,836 @@ namespace Wordsmith
                 samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
                 "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
         }
+        private static void VerifySpelling(Studio studio, IntPtr hwnd, TextBox edit)
+        {
+            var overlay = studio.Overlay;
+            var button = FindButton(overlay, UiText.SpellCheck);
+            Check(!studio.Prefs.SpellCheck && edit.ContextMenu == null && button != null,
+                "Spell check is opt-in and leaves the standard editor menu alone when off");
+            Check(WindowsSpelling.Language('م', "en-US") == "ar-SA" && WindowsSpelling.Language('ש', "en-US") == "he-IL" &&
+                WindowsSpelling.Language('m', "he-IL") == "en-US" && WindowsSpelling.Language('m', "en-GB") == "en-GB",
+                "Spelling follows the keyboard and switches scripts for mixed English, Arabic and Hebrew");
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Plain"));
+            edit.Text = "mispelled test mispelled";
+            Click(button);
+            var layer = AdornerLayer.GetAdornerLayer(edit);
+            Check(layer != null && layer.GetAdorners(edit) != null, "Spell check attaches editor-only feedback");
+            var marks = layer.GetAdorners(edit).OfType<SpellingMarks>().Single();
+            WaitForSpelling(marks);
+            Check(marks.Issues.Count == 2 && marks.Issues[0].Start == 0 && marks.Issues[1].Start == 15 &&
+                marks.Issues[0].Word == "mispelled", "Windows finds both misspellings");
+            Check(VisualTreeHelper.GetDrawing(marks) != null && !studio.Prefs.SpellCheck, "The temporary check draws marks without changing Settings");
+
+            edit.Text = "mispelled $mispelled$ mispelled";
+            Check(marks.Issues.Count == 2 && marks.Issues[1].Start == 22,
+                "Inline math skips spelling while preserving offsets in surrounding prose");
+            edit.Select(10, 1); edit.SelectedText = "";
+            edit.CaretIndex = edit.Text.Length;
+            Check(marks.Issues.Count == 3 && marks.Issues[1].Start == 10,
+                "Deleting an opening delimiter restores spelling when the caret leaves the exposed word");
+            edit.Text = "mispelled test mispelled";
+
+            var prefix = new string(' ', 5000);
+            string sample = prefix + "left,can’t.tail";
+            int start = prefix.Length + 8, end = start + 1;
+            WindowsSpelling.ExpandRange(sample, ref start, ref end);
+            Check(start == prefix.Length + 5 && end == sample.IndexOf('.') &&
+                WindowsSpelling.Words(sample, start, end).Single().Value == "can’t",
+                "A local spelling scan includes apostrophes without reading adjacent words");
+
+            sample = "left,word_2.tail";
+            start = end = 7;
+            WindowsSpelling.ExpandRange(sample, ref start, ref end);
+            Check(start == 5 && end == 11 && !WindowsSpelling.Words(sample, start, end).Any(),
+                "Editing an identifier keeps digits and underscores in the local scan");
+
+            var before = marks.Issues[0];
+            var after = marks.Issues[1];
+            edit.Select(12, 0);
+            edit.SelectedText = "x";
+            Check(marks.Issues.Count == 2 && marks.Issues[0] == before && before.Start == 0 &&
+                marks.Issues[1] == after && after.Start == 16,
+                "Typing inside a middle word preserves earlier marks and shifts later ones in place");
+            edit.Select(12, 1);
+            edit.SelectedText = "";
+            Check(marks.Issues.Count == 2 && marks.Issues[0] == before && marks.Issues[1] == after && after.Start == 15,
+                "Deleting a character shifts later spelling marks back without rebuilding them");
+
+            edit.Text = "mispelledmispelled";
+            edit.Select(9, 0);
+            edit.SelectedText = " ";
+            Check(marks.Issues.Count == 2 && marks.Issues[0].Start == 0 && marks.Issues[1].Start == 10,
+                "Splitting a word restores both cached errors");
+            edit.Select(9, 1);
+            edit.SelectedText = "";
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == edit.Text,
+                "Joining two errors replaces both marks with the merged word");
+            edit.Select(edit.Text.Length, 0);
+            edit.SelectedText = " ";
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == "mispelledmispelled",
+                "A space preserves a visible wave while the correction is pending");
+            edit.Text = "test speling  speling";
+            edit.Select(0, 0);
+            edit.SelectedText = "a ";
+            edit.Select(7, 8);
+            edit.SelectedText = "";
+            WaitForSpelling(marks);
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == "speling" && marks.Issues[0].Start == 8,
+                "A pending spelling result follows the surviving occurrence through insertion and deletion");
+            edit.Text = "mispelled test mispelled";
+            Pump();
+            var underlineButton = FindButton(overlay, "Underline (Ctrl+U)");
+            Click(underlineButton);
+            Check(edit.TextDecorations.Contains(TextDecorations.Underline[0]) &&
+                !VisualTreeHelper.GetDrawing(marks).Bounds.IsEmpty && edit.IsKeyboardFocused,
+                "Underline preserves spelling waves without a focus change");
+            var waveBounds = VisualTreeHelper.GetDrawing(marks).Bounds;
+            overlay.Focus(); Pump(); edit.Focus(); Pump();
+            Check(VisualTreeHelper.GetDrawing(marks).Bounds == waveBounds,
+                "The spelling wave has the same bounds before and after refocusing an underlined draft");
+            Click(underlineButton);
+            Action<int> openAt = position => {
+                var rect = edit.GetRectFromCharacterIndex(position);
+                var p = edit.TranslatePoint(new Point(rect.Left, rect.Top + rect.Height / 2), (Canvas)overlay.Content);
+                RightClickOverlay(studio, hwnd, (int)p.X, (int)p.Y);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (!edit.ContextMenu.IsOpen && clock.Elapsed.TotalSeconds < 2) WaitForUi(TimeSpan.FromMilliseconds(20));
+                Check(edit.ContextMenu.IsOpen && !edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "Checking spelling…"),
+                    "The spelling menu opens without a loading row");
+            };
+            Action open = delegate {
+                openAt(3);
+                Check(edit.ContextMenu.Items.OfType<MenuItem>().Any(i => (string)i.Header == "misspelled"),
+                    "Right-click on the marked word offers a correction");
+            };
+            edit.Text = "";
+            Action<string> type = text => {
+                foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            type("hellllo");
+            WaitForUi(TimeSpan.FromMilliseconds(400));
+            Check(edit.Text == "hellllo" && marks.Issues.Count == 0, "An unfinished word is not checked during a typing pause");
+            type(" ");
+            WaitForSpelling(marks);
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Word == "hellllo", "Space checks the completed word");
+            type("hellllo");
+            WaitForUi(TimeSpan.FromMilliseconds(400));
+            Check(marks.Issues.Count == 1, "Typing a second copy leaves the first error visible and defers the new word");
+            var firstWord = edit.GetRectFromCharacterIndex(2);
+            var click = edit.TranslatePoint(new Point(firstWord.Left, firstWord.Top + firstWord.Height / 2), (Canvas)overlay.Content);
+            DragOnOverlay(hwnd, (int)click.X, (int)click.Y, (int)click.X, (int)click.Y);
+            Check(marks.Issues.Count == 2, "Clicking elsewhere checks the second occurrence");
+            openAt(2);
+            var firstPopup = edit.ContextMenu.PointToScreen(new Point());
+            edit.ContextMenu.IsOpen = false; Pump();
+            var lookup = studio.Suggestions.For(marks.Issues[0]);
+            Check(lookup == studio.Suggestions.For(marks.Issues[1]), "Both occurrences share the same suggestion request");
+            openAt(10);
+            Check(edit.ContextMenu.PointToScreen(new Point()).X > firstPopup.X,
+                "A cached menu opens by the second occurrence rather than the first");
+            edit.ContextMenu.IsOpen = false; Pump();
+            edit.Select(4, 2);
+            edit.SelectedText = "";
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (marks.Issues.Count != 1 && timer.Elapsed.TotalSeconds < 3) WaitForUi(TimeSpan.FromMilliseconds(20));
+            Check(edit.Text == "hello hellllo" && marks.Issues.Count == 1 && marks.Issues[0].Start == 6,
+                "Correcting a marked word clears only its wave before leaving it");
+            edit.Text = "mispelled test mispelled";
+            WaitForSpelling(marks);
+            open();
+            Save(RenderPopup(edit.ContextMenu), "spelling-menu.png");
+            Choose(edit.ContextMenu, "misspelled");
+            Check(edit.Text == "misspelled test mispelled", "Choosing a suggestion changes only that occurrence");
+            edit.Undo(); Pump();
+            Check(edit.Text == "mispelled test mispelled", "A spelling correction is one editor undo");
+            WaitForSpelling(marks);
+            open(); Choose(edit.ContextMenu, "Ignore");
+            Check(marks.Issues.Count == 1 && marks.Issues[0].Start == 15, "Ignore leaves the second occurrence marked");
+            edit.Text = "test";
+            edit.Text = "mispelled test mispelled";
+            WaitForSpelling(marks);
+            open(); Choose(edit.ContextMenu, "Ignore all");
+            Check(marks.Issues.Count == 0 && studio.Prefs.SpellingWords.Count == 0, "Ignore all is temporary");
+            edit.Text = "mispelled";
+            Click(button);
+            Check(edit.ContextMenu == null && (layer.GetAdorners(edit) ?? new Adorner[0]).Length == 0,
+                "Turning spell check off removes the marks and cancels pending work");
+            studio.Prefs.SpellCheck = true;
+            overlay.FinishText(false);
+            studio.Run("Text"); Pump();
+            DragOnOverlay(hwnd, 25, 25, 25, 25);
+            edit = (TextBox)Keyboard.FocusedElement;
+            layer = AdornerLayer.GetAdornerLayer(edit);
+            Check(edit.ContextMenu != null && layer.GetAdorners(edit) != null, "Enabling the preference checks new drafts");
+            marks = layer.GetAdorners(edit).OfType<SpellingMarks>().Single();
+            edit.Text = "mispelled مرحبا שלום";
+            WaitForSpelling(marks);
+            open(); Choose(edit.ContextMenu, "Add to dictionary");
+            using (var file = File.OpenRead(studio.Prefs.StoragePath)) {
+                var settings = (Preferences)new System.Xml.Serialization.XmlSerializer(typeof(Preferences)).Deserialize(file);
+                Check(settings.SpellingWords.Contains("mispelled") && !marks.Issues.Any(i => i.Word == "mispelled"),
+                    "Adding a word removes its marks and saves it to the app dictionary");
+            }
+            edit.Text = "שלום שלווווווווום مرحبااااااااااا mispelled speling";
+            WaitForSpelling(marks);
+            Check(!marks.Issues.Any(i => i.Word == "mispelled") && marks.Issues.Any(i => i.Word == "speling"),
+                "A saved word stays accepted during mixed-language edits");
+            var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, UiText.SpellCheck) != null);
+            Save(RenderPopup(bar), "spelling-toolbar.png");
+            studio.Prefs.SpellingWords.Clear();
+            studio.Prefs.SpellCheck = false;
+            studio.SavePreferences();
+            overlay.SetSpellCheck(false);
+            edit.Text = "";
+        }
+
+        private static void WaitForSpelling(SpellingMarks marks)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (marks.Issues.Count == 0 && clock.Elapsed.TotalSeconds < 8) WaitForUi(TimeSpan.FromMilliseconds(40));
+        }
+
+        private static void VerifyHighlightMode(Studio studio)
+        {
+            var toggle = FindButton(studio.Overlay, "Highlight mode");
+            var background = FindButton(studio.Overlay, "Background color and opacity");
+            var band = ((Grid)toggle.Content).Children.OfType<Border>().Single();
+            Func<string> mode = () => AutomationProperties.GetItemStatus(toggle);
+            var bar = ((Canvas)studio.Overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Text styles") != null);
+            Func<Color> current = () => ((SolidColorBrush)background.BorderBrush).Color;
+            Action<string, string> pick = (hex, action) => {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    if (hex == null) Click(FindButton(picker, "No background"));
+                    else ((TextBox)((Border)picker.Content).FindName("Hex")).Text = hex;
+                    Click(FindButton(picker, action));
+                }), DispatcherPriority.ApplicationIdle);
+                Click(background);
+            };
+
+            Check((string)((ToolTip)toggle.ToolTip).Content == "Highlight mode" &&
+                mode() == "Off" && toggle.Background == Brushes.Transparent, "H starts off with the Highlight mode tooltip");
+            Save(RenderPopup(bar), "highlight-off.png");
+            Click(toggle);
+            Check(mode() == "Line highlight" && current() == Theme.ColorOf(InkColors.Yellow) &&
+                band.Height < band.Width && band.Background == ThemeColors.Mint, "H starts a yellow line highlight and shows a stripe");
+            Save(RenderPopup(bar), "highlight-line.png");
+            pick("#E28223CC", "Apply");
+            var orange = Color.FromArgb(204, 226, 130, 35);
+            Check(mode() == "Line highlight" && current() == orange, "Applying a color keeps line mode active");
+            pick(null, "Cancel");
+            Check(mode() == "Line highlight" && current() == orange, "Canceling No background preserves line mode");
+            Click(toggle);
+            Check(mode() == "Full background" && current() == orange && band.Height == band.Width,
+                "One click fills the full background with the same color and opacity and shows a square");
+            Save(RenderPopup(bar), "highlight-full.png");
+            Click(toggle);
+            Check(mode() == "Off" && current().A == 0 && toggle.Background == Brushes.Transparent,
+                "The third click turns highlighting off and clears the swatch");
+            Click(toggle);
+            Check(mode() == "Line highlight" && current() == orange, "The next cycle reuses the last color and opacity");
+            pick(null, "Apply");
+            Check(mode() == "Off" && current().A == 0, "No background goes directly from line mode to off");
+
+            pick("#12345680", "Apply");
+            var blue = Color.FromArgb(128, 18, 52, 86);
+            Check(mode() == "Full background" && current() == blue, "Picking a background while off selects full mode");
+            pick("#445566FF", "Cancel");
+            Check(mode() == "Full background" && current() == blue, "Cancel preserves full mode and its color");
+            Click(toggle);
+            Click(toggle);
+            Check(mode() == "Line highlight" && current() == blue, "A full background cycles through off to the same line color");
+            Click(toggle);
+            pick(null, "Apply");
+            Check(mode() == "Off" && current().A == 0, "No background turns full mode off");
+        }
+
+        // CaretIndex can be correct even while WPF still paints the caret at the old offset.
+        private static Visual FindCaretVisual(DependencyObject node)
+        {
+            if (node.GetType().Name == "CaretSubElement") return (Visual)node;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                var caret = FindCaretVisual(VisualTreeHelper.GetChild(node, i));
+                if (caret != null) return caret;
+            }
+            return null;
+        }
+        private static void VerifyFontSearchCaret(TextBox search)
+        {
+            var popup = (HwndSource)PresentationSource.FromVisual(search);
+            Func<double> caretX = () => FindCaretVisual(popup.RootVisual).TransformToVisual(search).Transform(new Point()).X;
+            double start = caretX();
+            Action<string> type = query => {
+                foreach (char c in query) SendMessage(popup.Handle, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            Action<string> checkCleared = gesture => Check(search.IsKeyboardFocused && search.Text.Length == 0 &&
+                search.CaretIndex == 0 && Math.Abs(caretX() - start) < 1,
+                gesture + " returns the visible font search caret to the start");
+            // A correct final position can hide a frame where the text outruns the caret.
+            double firstFrame = double.NaN;
+            EventHandler onFrame = delegate {
+                if (double.IsNaN(firstFrame) && search.Text == "a") firstFrame = caretX();
+            };
+            CompositionTarget.Rendering += onFrame;
+            try { type("a"); }
+            finally { CompositionTarget.Rendering -= onFrame; }
+            Check(Math.Abs(firstFrame - search.GetRectFromCharacterIndex(1).X) < 1,
+                "The font search caret moves on the first frame with the typed letter");
+            type("rial");
+            Check(caretX() > start, "Typing a font name moves the visible caret");
+            WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 8, 0x000E0001));
+            checkCleared("Ctrl+Backspace");
+            type("q");
+            PressKey(popup.Handle, 8, 0x000E0001);
+            checkCleared("Backspace");
+            type("consolas");
+            search.SelectAll();
+            PressKey(popup.Handle, 0x2E, 0x01530001);
+            checkCleared("Delete on selected text");
+            type(new string('w', 48));
+            WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 8, 0x000E0001));
+            checkCleared("Ctrl+Backspace after horizontal scrolling");
+            type("arial");
+            WithModifier(0x11, 0xA2, () => PressKey(popup.Handle, 0x41, 0x001E0001));
+            Check(search.SelectedText == "arial", "Ctrl+A selects the font search query");
+            type("a");
+            Check(search.Text == "a" && search.SelectionLength == 0 && search.CaretIndex == 1 &&
+                Math.Abs(caretX() - search.GetRectFromCharacterIndex(1).X) < 1,
+                "Replacing a selected font query puts the visible caret after the new letter");
+            type("b");
+            Check(search.Text == "ab", "Typing continues after the replacement letter");
+            search.Clear();
+            Pump();
+        }
+        private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
+        {
+            var overlay = studio.Overlay;
+            foreach (var name in new[] { "Font family", "Text styles", "Text direction" }) {
+                var button = FindButton(overlay, name);
+                string choice = name == "Text styles" ? "Plain" :
+                    name == "Font family" ? AnnotationStyle.FontsAvailable.First() : "Right to Left";
+                Click(button);
+                var tip = button.ToolTip as ToolTip;
+                Check(tip != null && ToolTipService.GetBetweenShowDelay(button) == 0 &&
+                    ToolTipService.GetInitialShowDelay(button) == Timing.TooltipDelayMilliseconds &&
+                    PopupButton(choice) != null, name + " has an independent hover delay and opens on click");
+                if (name == "Font family") Check((string)tip.Content == "Font", "Font uses the short tooltip");
+                if (name == "Text direction") Check((string)tip.Content == "Text direction" && FindText(button, " ▾"),
+                    "The direction control includes a dropdown arrow and a short tooltip");
+                if (name == "Text styles") Check(PopupButton(choice).ToolTip == null, "Built-in styles have no tooltip");
+                button.RaiseEvent(new MouseButtonEventArgs(WpfMouse.PrimaryDevice, 0, MouseButton.Left)
+                    { RoutedEvent = WpfMouse.PreviewMouseDownEvent });
+                Click(button);
+                Check(PopupButton(choice) == null && edit.IsKeyboardFocused, name + " closes on a second click");
+            }
+            Click(FindButton(overlay, "Text direction"));
+            var rtl = PopupButton("Right to Left");
+            Save(RenderPopup((StackPanel)rtl.Parent), "text-directions.png");
+            Click(rtl);
+            Check(edit.FlowDirection == FlowDirection.RightToLeft, "The direction menu applies RTL");
+            Click(FindButton(overlay, "Text direction"));
+            Click(PopupButton("Auto"));
+            edit.Text = "First line of text\r\nSecond";
+            VerifyHighlightMode(studio);
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Highlight"));
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
+            Check(edit.TextDecorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S strikes through the current annotation");
+            WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
+            Check(!edit.TextDecorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S toggles strikethrough off");
+            Click(FindButton(overlay, "Bold (Ctrl+B)"));
+            Click(FindButton(overlay, "Numbered list"));
+            Check(edit.FontWeight == FontWeights.Bold && edit.Padding.Left > 10 && edit.Text.StartsWith("First"),
+                "List formatting preserves the editable text and reserves space for markers");
+            var layer = (Canvas)overlay.Content;
+            var bar = layer.Children.OfType<Border>().Single(b => FindButton(b, "Text styles") != null);
+            Save(RenderPopup(bar), "text-toolbar-check.png");
+            int right = (int)Math.Round(Canvas.GetLeft(edit) + edit.ActualWidth);
+            int middle = (int)Math.Round(Canvas.GetTop(edit) + edit.ActualHeight / 2);
+            DragOnOverlay(hwnd, right, middle, 205, middle);
+            Check(edit.TextWrapping == TextWrapping.Wrap && edit.LineCount > 2 && edit.FontSize == Mark.FontSize(9),
+                "Dragging the editing grip wraps lines without changing pen size");
+            edit.Text = "UninterruptedLongWord";
+            Pump();
+            var wrapped = new TextLayout(edit.Text, new AnnotationStyle { List = ParagraphList.Numbers, Bold = true },
+                edit.FontSize, edit.ActualWidth - 2 * EditorLayout.TextInset, new Point());
+            Check(edit.LineCount > 1 && Math.Abs(edit.ActualHeight - 2 * EditorLayout.TextInset - wrapped.Frame.Height) < 2,
+                "Long words wrap to the same height in the editor and on the canvas without ellipsis");
+            edit.Text = "مرحبا بالعالم\r\nالخط الثاني";
+            foreach (string side in new[] { "Left", "Right" }) {
+                string title = "Align " + side.ToLowerInvariant();
+                var tip = (ToolTip)FindButton(overlay, title).ToolTip;
+                Check((string)tip.Content == title + " (" + side + " Ctrl+Shift)", title + " shows its keyboard hint");
+            }
+            Click(FindButton(overlay, "Align right"));
+            Check(edit.FlowDirection == FlowDirection.RightToLeft, "The inline editor detects Arabic while typing");
+            Click(FindButton(overlay, "Font family"));
+            var search = Keyboard.FocusedElement as TextBox;
+            Check(search != null && search.Name == "FontSearch", "The font menu focuses its search field");
+            VerifyFontSearchCaret(search);
+            var firstFont = AnnotationStyle.FontsAvailable.First();
+            var lastFont = AnnotationStyle.FontsAvailable.Last();
+            var results = MenuScroll(PopupButton(firstFont));
+            double rowX = PopupButton(firstFont).PointToScreen(new Point()).X;
+            double searchX = search.PointToScreen(new Point()).X;
+            Check(results.ScrollableHeight > 0 && PopupButton(lastFont) == null,
+                "Opening the font menu leaves offscreen fonts unbuilt");
+            results.ScrollToEnd();
+            Pump();
+            Check(PopupButton(lastFont) != null && search.IsKeyboardFocused,
+                "Scrolling reaches the last font without moving focus out of search");
+            search.Text = "oNSOla";
+            Pump();
+            Check(PopupButton("Consolas").IsVisible && PopupButton("Segoe UI") == null,
+                "Font search filters on a case-insensitive substring");
+            Check(results.ScrollableHeight == 0 && PopupButton("Consolas").PointToScreen(new Point()).X == rowX &&
+                search.PointToScreen(new Point()).X == searchX, "Filtering to one font keeps the search field and font row aligned");
+            search.Text = "no such font xyz";
+            Pump();
+            Check(FindText(results, "No matching fonts") && PopupButton("Consolas") == null,
+                "A search with no results clears the previous font rows");
+            search.Clear();
+            Pump();
+            Check(results.ScrollableHeight > 0 && results.VerticalOffset == 0 &&
+                PopupButton(firstFont).PointToScreen(new Point()).X == rowX,
+                "Restoring the full font list keeps the row in place");
+            search.Text = "oNSOla";
+            Pump();
+            Click(PopupButton("Consolas"));
+            Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
+            Click(FindButton(overlay, "Font family"));
+            search = (TextBox)Keyboard.FocusedElement;
+            search.Text = "Consolas";
+            Pump();
+            search.Text = "Segoe UI";
+            PressKey(((HwndSource)PresentationSource.FromVisual(search)).Handle, 0x0D, 0x001C0001);
+            Check(edit.FontFamily.Source == "Segoe UI", "Enter applies the latest font query before results redraw");
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Save current formatting"));
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
+            using (var stream = File.OpenRead(studio.Prefs.StoragePath)) {
+                var saved = ((Preferences)serializer.Deserialize(stream)).TextPresets.Single();
+                Check(saved.Style.Bold && saved.Style.List == ParagraphList.Numbers &&
+                    saved.Style.Highlight && saved.Style.Background == Theme.ColorOf(InkColors.Yellow),
+                    "Saved custom text styles preserve formatting and colors in preferences");
+            }
+            Click(FindButton(overlay, "Italic (Ctrl+I)"));
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Replace with current formatting"));
+            var foreground = FindButton(overlay, "Text color and opacity");
+            var background = FindButton(overlay, "Background color and opacity");
+            var fillPath = layer.Children.OfType<Canvas>().SelectMany(c => c.Children.OfType<System.Windows.Shapes.Path>())
+                .First(p => BrushColor(p.Fill) == Theme.ColorOf(InkColors.Yellow));
+            foreach (var swatch in new[] { foreground, background }) {
+                bool fill = swatch == background;
+                Func<Color?> preview = () => BrushColor(fill ? fillPath.Fill : edit.Foreground);
+                var original = preview();
+                foreach (string action in new[] { "Cancel", "Apply" }) {
+                    bool live = false;
+                    Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                        var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                        Click(FindButton(picker, "#E28223"));
+                        live = preview() == picker.SelectedColor && preview() != original &&
+                            BrushColor(swatch.BorderBrush) == original;
+                        Click(FindButton(picker, action));
+                    }), DispatcherPriority.ApplicationIdle);
+                    Click(swatch);
+                    Check(live && BrushColor(swatch.BorderBrush) == preview() && (preview() == original) == (action == "Cancel"),
+                        (fill ? "Background" : "Text") + " previews only on the canvas until " + action);
+                }
+            }
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Plain"));
+            Click(FindButton(overlay, "Text styles"));
+            Click(PopupButton("Custom 1"));
+            Check(edit.FontStyle == FontStyles.Italic && edit.FontWeight == FontWeights.Bold, "Custom styles are editable and reusable");
+            Click(FindButton(overlay, "Text styles"));
+            Check(PopupButton("Custom 1").ToolTip == null, "Saved style names have no tooltip");
+            Click(PopupButton("Remove custom style"));
+            Check(studio.Prefs.TextPresets.Length == 0 && PopupButton("Custom 1") == null &&
+                PopupButton("Save current formatting") != null, "Deleting a custom style refreshes the open styles menu");
+            Click(FindButton(overlay, "Text styles"));
+            bool cleared = false, selectedBackground = false;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                selectedBackground = FindButton(picker, InkColors.Yellow).Background == ThemeColors.Active;
+                var clear = FindButton(picker, "No background");
+                if (clear == null) picker.Close();
+                else {
+                    Click(clear);
+                    cleared = picker.ClearRequested && picker.IsVisible;
+                    Save(Render((Border)picker.Content), "text-background-check.png");
+                    Click(FindButton(picker, "Apply"));
+                }
+            }), DispatcherPriority.ApplicationIdle);
+            Click(background);
+            Check(selectedBackground, "The background picker opens with the applied highlight selected");
+            Check(cleared && ((SolidColorBrush)background.BorderBrush).Color.A == 0,
+                "No background clears text highlighting and its background color");
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                selectedBackground = picker.ClearRequested && FindButton(picker, "No background").Background == ThemeColors.Active &&
+                    ((SolidColorBrush)background.BorderBrush).Color.A == 0;
+                Click(FindButton(picker, "Cancel"));
+            }), DispatcherPriority.ApplicationIdle);
+            Click(background);
+            Check(selectedBackground, "Cleared text reopens with No background selected and no opaque preview");
+            var grip = layer.Children.OfType<Border>().Single(b => b.Cursor == Cursors.SizeWE);
+            int x = (int)Math.Round(Canvas.GetLeft(grip) + grip.Width / 2);
+            int y = (int)Math.Round(Canvas.GetTop(grip) + grip.Height / 2);
+            DragOnOverlay(hwnd, x, y, x, y);
+            Mouse(hwnd, 0x0203, 1, x, y);
+            Mouse(hwnd, 0x0202, 0, x, y);
+            Check(edit.TextWrapping == TextWrapping.NoWrap, "Double-clicking the grip restores automatic width");
+        }
+
+        private static void VerifyEquations(Studio studio, IntPtr hwnd)
+        {
+            var style = new AnnotationStyle { Equation = true };
+            const string quadratic = @"x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}";
+            Func<string, string> geometry = source => {
+                var layout = new TextLayout(source, style, 32, 0, new Point());
+                if (layout.EquationError != null) throw new InvalidOperationException(layout.EquationError);
+                return PathGeometry.CreateFromGeometry(layout.Letters).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            };
+            Check(geometry(@"\alpha >= \beta") == geometry(@"\alpha \geq \beta") &&
+                geometry("a<=b!=c->d+-e") == geometry("a≤b≠c→d±e"),
+                "Equation shorthand renders exactly like named commands and Unicode operators without Space");
+            Check(geometry(@"a<->b<=>c<-d=>e-+f") == geometry("a↔b⇔c←d⇒e∓f") &&
+                geometry(@"\lim_{x->0}\frac{a+-b}{x}") == geometry(@"\lim_{x\to 0}\frac{a\pm b}{x}"),
+                "Longer operators win and shorthand works inside limits and fractions");
+            Check(geometry(@"\text{>=}") != geometry(@"\text{≥}") && geometry("a > = b") != geometry("a>=b"),
+                "Text labels and separated operators remain literal");
+            var page = new StackPanel { Background = ThemeColors.Panel, Width = 520 };
+            foreach (var source in new[] { "x^2 + y^2 = r^2", @"\frac{a}{b}", @"\sqrt{x^2+1}",
+                @"\sum_{i=1}^{n} i", @"\int_0^1 x^2\, dx", quadratic, @"\theta \leq \pi \quad \sqrt[3]{\frac{1}{x_i}}",
+                @"\lim_{x\to 0}\frac{\sin x}{x}=1" }) {
+                var rendered = new TextLayout(source, style, 32, 0, new Point());
+                Check(rendered.EquationError == null && rendered.Letters.IsFrozen && !rendered.Letters.Bounds.IsEmpty &&
+                    rendered.Frame.Contains(rendered.Letters.Bounds), "Equation geometry fits the frame for " + source);
+                page.Children.Add(new System.Windows.Shapes.Path { Data = rendered.Letters, Fill = ThemeColors.Mint,
+                    Margin = new Thickness(18, 7, 18, 7), Height = rendered.Frame.Height });
+            }
+            page.Measure(new Size(520, double.PositiveInfinity));
+            page.Arrange(new Rect(page.DesiredSize));
+            Save(Render(page), "equation-examples.png");
+            foreach (var bad in new[] { @"\frac{a}", @"\unknown", "x^", new string('{', 50) + "x", new string('x', 4097) }) {
+                var fallback = new TextLayout(bad, style, 22, 0, new Point());
+                Check(fallback.EquationError != null && !fallback.Letters.Bounds.IsEmpty, "Malformed equation remains editable as source");
+            }
+
+            studio.Run("Text"); Pump();
+            DragOnOverlay(hwnd, 100, 150, 100, 150);
+            var edit = (TextBox)Keyboard.FocusedElement;
+            var overlay = studio.Overlay;
+            Action<string> type = text => {
+                foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            Action space = delegate {
+                // Use the actual key route. WM_CHAR alone skips WPF's Space command.
+                PostMessage(hwnd, 0x0100, new IntPtr(0x20), new IntPtr(0x00390001));
+                PostMessage(hwnd, 0x0101, new IntPtr(0x20), new IntPtr(unchecked((int)0xC0390001)));
+                Pump();
+            };
+            type(@"\alpha"); space();
+            Check(edit.Text == "α", "Keyboard Space expands a named math shortcut exactly once");
+            type(">="); space();
+            Check(edit.Text == "α≥", "Keyboard Space expands an operator beside another symbol");
+            type(@"\beta"); space(); space();
+            Check(edit.Text == "α≥β ", "A second Space inserts ordinary whitespace");
+            type(@"\unknown"); space();
+            Check(edit.Text == @"α≥β \unknown ", "Unknown shortcuts keep their text and space");
+            edit.Text = @"\theta tail";
+            edit.CaretIndex = 6;
+            space();
+            Check(edit.Text == "θ tail" && edit.CaretIndex == 1, "Keyboard replacement preserves the suffix and caret");
+            edit.Undo(); Pump();
+            Check(edit.Text == @"\theta tail", "One undo restores the keyboard shortcut");
+            edit.Text = "";
+            type(@"\alpha \theta \infty \sqrt -> >= != +- \sum \int ");
+            Check(edit.Text == "αθ∞√→≥≠±∑∫", "Space replaces named symbols and operator shortcuts at the caret");
+            edit.Undo(); Pump();
+            Check(edit.Text == @"αθ∞√→≥≠±∑\int", "Undo restores the original shortcut");
+            edit.Text = "H2O";
+            edit.Select(1, 1);
+            Click(FindButton(overlay, "Subscript"));
+            Check(edit.Text == "H₂O", "Subscript converts selected characters");
+            edit.CaretIndex = edit.Text.Length;
+            Click(FindButton(overlay, "Superscript"));
+            type("23"); space(); type("4");
+            Check(edit.Text == "H₂O²³ 4", "Superscript typing stops at a space");
+            edit.SelectAll();
+            Click(FindButton(overlay, "Symbols"));
+            var symbols = MenuScroll(PopupButton("±"));
+            Save(RenderPopup((FrameworkElement)PresentationSource.FromVisual(symbols).RootVisual), "symbol-picker.png");
+            Check(symbols.ScrollableHeight > 0 && PopupButton("ℂ") == null,
+                "Opening the symbol menu leaves offscreen symbols unbuilt");
+            symbols.ScrollToEnd();
+            Pump();
+            Check(PopupButton("ℂ") != null && FindText(symbols, "Sets and logic"),
+                "Scrolling the symbol menu reaches the last group and symbol");
+            symbols.ScrollToTop();
+            Pump();
+            Click(PopupButton("π"));
+            Check(edit.Text == "π" && edit.IsKeyboardFocused, "A symbol replaces the selection and returns typing focus");
+            Click(FindButton(overlay, UiText.SpellCheck));
+            var math = FindButton(overlay, "Equation mode");
+            Click(math);
+            Check(math.Background == ThemeColors.Active && edit.ContextMenu == null, "Equation source suspends spelling");
+            Click(math);
+            Check(edit.ContextMenu != null && edit.Text == "π", "Returning to ordinary text restores spelling without losing source");
+            Click(math);
+            edit.SelectAll();
+            type(@"\alpha"); space();
+            Check(edit.Text == @"\alpha ", "Equation mode preserves typed LaTeX commands and spaces");
+            edit.Text = "π"; edit.SelectAll();
+            Click(FindButton(overlay, "Fraction"));
+            Check(edit.Text == @"\frac{π}{b}" && edit.SelectedText == "b", "Fraction wraps the selection and selects the denominator");
+            edit.Text = @"\frac{a}"; Pump();
+            var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
+            Check(FindText(bar, "Expected a value or group   ·   Shows as source until corrected"), "Incomplete syntax reports a live error");
+            var panel = ((StackPanel)bar.Child).Children.OfType<Border>().Single();
+            Action<string> setInk = hex => {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    ((TextBox)((Border)picker.Content).FindName("Hex")).Text = hex;
+                    Click(FindButton(picker, "Apply"));
+                }), DispatcherPriority.ApplicationIdle);
+                Click(FindButton(overlay, "Text color and opacity"));
+            };
+            edit.SelectAll();
+            type(@"\alpha >= \beta");
+            Check(edit.Text == @"\alpha >= \beta", "Live math preview preserves typed shorthand in the source");
+            setInk(InkColors.Magenta);
+            Check(panel.Background == ThemeColors.Surface, "Magenta equations use the dark preview");
+            Save(RenderPopup(bar), "equation-magenta.png");
+            setInk(InkColors.Black);
+            Check(panel.Background == ThemeColors.Whiteboard, "Black equations keep a legible light preview");
+            setInk(InkColors.Cyan);
+            Check(panel.Background == ThemeColors.Surface, "Cyan equations return to the dark preview");
+            string shorthand = quadratic.Replace(@"\pm", "+-");
+            edit.Text = shorthand; Pump();
+            Save(RenderPopup(bar), "equation-toolbar.png");
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            var mark = studio.Document.Marks.Last();
+            Check(mark.Style.Equation && mark.Caption == shorthand && mark.TextFrame.Height > Mark.FontSize(mark.Width),
+                "Enter commits the original equation source with the rendered frame");
+            var move = Matrix.Identity;
+            move.Scale(1.2, .85); move.Rotate(12);
+            var transformed = mark.Transformed(move);
+            var doc = new InkDocument();
+            doc.Add(transformed);
+            var plain = new Mark { Tool = Tool.Text, Caption = "x^2", Color = Colors.White, Width = 3 };
+            plain.Move(new Point(45, 30)); doc.Add(plain);
+            using (var stream = new MemoryStream()) {
+                DrawingPng.Export(doc, studio.Now, 850, 600).Save(stream);
+                stream.Position = 0;
+                var saved = DrawingPng.Read(stream, 850, 600).Marks;
+                Check(saved[0].Style.Equation && saved[0].Caption == shorthand && saved[0].Placement == transformed.Placement &&
+                    !saved[1].Style.Equation && saved[1].Caption == "x^2", "Editable PNG preserves transformed equations alongside literal text");
+            }
+            studio.Run(CommandIds.Select); Pump();
+            Point ink = PointOnText(mark);
+            DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
+            edit = Keyboard.FocusedElement as TextBox;
+            Check(edit != null && edit.Text == shorthand && FindButton(overlay, "Equation mode").Background == ThemeColors.Active,
+                "Double-click reopens an equation in source mode");
+            edit.Text = @"\sqrt{2}";
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            studio.Run("Undo");
+            Check(studio.Document.Marks.Last() == mark, "Equation edits undo as a single annotation");
+            studio.Run("Undo");
+
+            studio.Run("Text"); Pump();
+            DragOnOverlay(hwnd, 110, 240, 110, 240);
+            edit = (TextBox)Keyboard.FocusedElement;
+            bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
+            panel = ((StackPanel)bar.Child).Children.OfType<Border>().Single();
+            var preview = (Canvas)((Viewbox)((Grid)panel.Child).Children[0]).Child;
+            var notice = ((Grid)panel.Child).Children.OfType<TextBlock>().Single();
+            edit.Text = "$x^2$"; Pump();
+            var previewOrigin = preview.PointToScreen(new Point());
+            var barSize = bar.RenderSize;
+            edit.Text = "$x^2"; Pump();
+            Check(notice.IsVisible && bar.RenderSize == barSize && preview.PointToScreen(new Point()) == previewOrigin,
+                "Showing the closing dollar hint keeps the toolbar size and preview position fixed");
+            edit.Text = "$x^2$"; Pump();
+            Check(!notice.IsVisible && bar.RenderSize == barSize && preview.PointToScreen(new Point()) == previewOrigin,
+                "Closing inline math clears the hint without moving the preview");
+            edit.Text = "";
+            type("$2x >="); space();
+            Check(edit.Text == "$2x >= ", "An equation beginning with a coefficient keeps its shorthand");
+            edit.Text = "$x$"; edit.CaretIndex = 2;
+            Click(FindButton(overlay, "Superscript"));
+            Check(edit.Text == "$x^{2}$" && edit.SelectedText == "2", "Script buttons insert source groups inside dollar signs");
+            edit.Text = "";
+            type(@"If $\alpha"); space(); type(">="); space();
+            Check(edit.Text == @"If $\alpha >= " && panel.IsVisible, "Inline source previews without expanding commands on Space");
+            type(@"\beta$, then $x=\frac{1}{2}$.");
+            const string mixed = @"If $\alpha >= \beta$, then $x=\frac{1}{2}$.";
+            var expected = new TextLayout(mixed, new AnnotationStyle(), edit.FontSize, 0, new Point());
+            Check(edit.Text == mixed && preview.IsVisible && preview.Width == expected.Frame.Width &&
+                preview.Height == expected.Frame.Height && FindButton(overlay, "Equation mode").Background != ThemeColors.Active,
+                "The live preview combines text and equations without entering standalone Math mode");
+            Save(RenderPopup(bar), "inline-equations-toolbar.png");
+            type(@"\theta"); space();
+            Check(edit.Text == mixed + "θ", "Space resumes symbol replacement after the closing dollar sign");
+            edit.Text = mixed; Pump();
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            mark = studio.Document.Marks.Last();
+            Check(!mark.Style.Equation && mark.Caption == mixed && mark.TextFrame.Width == expected.Frame.Width &&
+                Math.Abs(mark.TextFrame.Height - expected.Frame.Height) < .001,
+                "Enter commits mixed text at the preview size with its source intact");
+            studio.Run(CommandIds.Select); Pump();
+            ink = PointOnText(mark);
+            DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
+            Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
+            edit = Keyboard.FocusedElement as TextBox;
+            Check(edit != null && edit.Text == mixed, "Double-click reopens inline equations with their exact delimiters and commands");
+            edit.Text = "Plain text"; Pump();
+            bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
+            Check(!((StackPanel)bar.Child).Children.OfType<Border>().Single().IsVisible, "Removing the equations hides the preview");
+            PressKey(hwnd, 0x0D, 0x001C0001);
+            studio.Run("Undo");
+            Check(studio.Document.Marks.Last() == mark, "Undo restores the original mixed annotation");
+            studio.Run("Undo");
+        }
+
+        private static void VerifyInlineLayout()
+        {
+            var style = new AnnotationStyle();
+            Func<string, TextLayout> layout = source => new TextLayout(source, style, 24, 0, new Point());
+            Func<string, string> geometry = source => PathGeometry.CreateFromGeometry(layout(source).Letters)
+                .ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Check(geometry(@"If $\alpha>=\beta$, then $a+-b$.") == geometry("If $α≥β$, then $a±b$."),
+                "Inline equations share named commands and shorthand with standalone equations");
+            Check(geometry(@"Save \$5 or \$10") == geometry("Save $5 or $10") &&
+                geometry(@"Cost \$5 and $x^2$.") == geometry(@"Cost $5 and $x^2$."),
+                "Currency and escaped dollars remain literal alongside inline math");
+            Check(geometry(@"Price \$5") == geometry("Price $5") && geometry(@"A \$x^2") == geometry("A $x^2") &&
+                geometry(@"$\unknown$ and $x^2$") == geometry(@"\$\unknown\$ and $x^2$"),
+                "Unclosed and malformed fragments stay literal without hiding valid equations");
+            Check(!InlineMath.Scan("$$a$$").Any() && !InlineMath.Scan("$a\r\nb$").Any(s => s.Closed) &&
+                InlineMath.Scan("$a$$b$").Count(s => s.Closed) == 2, "Inline spans stay on one line and support adjacent equations");
+            const string mixed = @"The solution is $x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$.";
+            var rendered = layout(mixed);
+            var raw = new TextLayout(mixed, style, 24, 0, new Point(), true);
+            Check(rendered.Letters.IsFrozen && rendered.Frame.Contains(rendered.Letters.Bounds) &&
+                rendered.Frame.Width < raw.Frame.Width && rendered.Frame.Height > raw.Frame.Height,
+                "A tall inline fraction uses its rendered height and width while editing keeps the raw source");
+            style.List = ParagraphList.Numbers;
+            style.Background = Colors.DarkSlateGray;
+            style.Highlight = true;
+            var wrapped = new TextLayout(mixed + "\nNext $x^2$", style, 24, 210, new Point(15, 15));
+            Check(wrapped.Markers.Children.Count == 2 && wrapped.Frame.Height > rendered.Frame.Height * 2 &&
+                wrapped.Background.Bounds.Height > rendered.Frame.Height && wrapped.Frame.Contains(wrapped.Letters.Bounds),
+                "Wrapped numbered text keeps equations intact and highlights the resulting lines");
+            style.List = ParagraphList.None;
+            style.Alignment = TextAlignment.Right;
+            var rtl = new TextLayout(@"النتيجة $x=\frac{2}{3}$", style, 24, 450, new Point());
+            Check(rtl.Letters.Bounds.Left > 200 && rtl.Letters.Bounds.Right <= 451 &&
+                rtl.Background.Bounds.Left <= rtl.Letters.Bounds.Left + 1, "RTL prose and its equation share right-aligned highlight bounds");
+            var mark = new Mark { Tool = Tool.Text, Caption = mixed, Width = 4, WrapWidth = 300, Color = Colors.Gold };
+            mark.Move(new Point(20, 20));
+            var transform = Matrix.Identity; transform.Rotate(8);
+            mark = mark.Transformed(transform);
+            var doc = new InkDocument(); doc.Add(mark);
+            using (var data = new MemoryStream()) {
+                DrawingPng.Export(doc, 0, 800, 500).Save(data);
+                data.Position = 0;
+                var saved = DrawingPng.Read(data, 800, 500).Marks.Single();
+                Check(saved.Caption == mixed && !saved.Style.Equation && saved.Placement == transform &&
+                    saved.TextFrame == mark.TextFrame, "Editable PNG preserves inline source, rotation and wrapping");
+            }
+            using (var data = new MemoryStream()) {
+                mark.WriteDrawing(new BinaryWriter(data), null, id => 1, 0, 4);
+                data.Position = 0;
+                var legacy = Mark.ReadDrawing(new BinaryReader(data), null, id => null, 4);
+                Check(legacy.Caption == mixed && legacy.LiteralDollars && legacy.TextFrame != mark.TextFrame,
+                    "Older PNGs retain their literal dollar signs and original layout");
+            }
+        }
+
+        private static void VerifyTextLayout()
+        {
+            VerifyInlineLayout();
+            // Version 1 had neither a text attachment ID nor a style record.
+            using (var data = new MemoryStream()) {
+                var writer = new BinaryWriter(data);
+                writer.Write((byte)Tool.Text); writer.Write(4.0); writer.Write(0x000000ff); writer.Write(false);
+                writer.Write(1); writer.Write(10.0); writer.Write(20.0);
+                foreach (var value in new double[] { 1, 0, 0, 1, 0, 0 }) writer.Write(value);
+                writer.Write(""); writer.Write(0); writer.Write("Old note");
+                data.Position = 0;
+                var old = Mark.ReadDrawing(new BinaryReader(data), null, id => null, 1);
+                Check(old.Caption == "Old note" && old.Style.Direction == ParagraphDirection.Ltr &&
+                    old.AttachmentAnchors.Length == 8 && old.WrapWidth == 0, "Legacy PNG text loads with its original defaults");
+            }
+            var highlighted = new Mark { Tool = Tool.Text, Caption = "Note", Width = 3, Color = Colors.Black };
+            highlighted.Move(new Point(5, 5));
+            highlighted.Style.CycleHighlight(Colors.Orange);
+            var drawing = new InkDocument();
+            drawing.Add(highlighted);
+            using (var data = new MemoryStream()) {
+                DrawingPng.Export(drawing, 0, 150, 100).Save(data);
+                data.Position = 0;
+                var reopened = DrawingPng.Read(data, 150, 100).Marks.Single().Style;
+                Check(reopened.Highlight && reopened.Background == Colors.Orange,
+                    "Editable PNG reopens with the selected line highlight");
+                reopened.CycleHighlight(Colors.Yellow);
+                Check(reopened.HighlightMode == HighlightMode.Background && reopened.Background == Colors.Orange,
+                    "A reopened highlight cycles to the same full background color");
+            }
+            using (var data = new MemoryStream()) {
+                var writer = new BinaryWriter(data);
+                highlighted.WriteDrawing(writer, null, id => 1, 0, 2);
+                writer.Write(new byte[] { 128, 18, 52, 86 }); // Version 3 also stored the previous fill.
+                data.Position = 0;
+                var restored = Mark.ReadDrawing(new BinaryReader(data), null, id => new object(), 3);
+                Check(data.Position == data.Length && restored.Style.Equals(highlighted.Style),
+                    "Version 3 imports keep the visible highlight and skip the obsolete background");
+            }
+            var style = new AnnotationStyle { Background = Colors.Yellow, Highlight = true };
+            var layout = new TextLayout("Long line\nHi", style, 24, 200, new Point());
+            Check(layout.Background.FillContains(new Point(3, 40)) && !layout.Background.FillContains(new Point(90, 40)),
+                "Highlight follows each line instead of filling the frame");
+            style.Highlight = false;
+            var box = new TextLayout("Long line\nHi", style, 24, 200, new Point());
+            Check(box.Background.FillContains(new Point(190, 40)), "Box background covers the full wrap width");
+            Check(style.Flow("123 العربية") == FlowDirection.RightToLeft && style.Flow("Word") == FlowDirection.LeftToRight,
+                "Automatic direction follows the first letter");
+            style.Alignment = TextAlignment.Right;
+            style.List = ParagraphList.Numbers;
+            var rtl = new TextLayout("أهلا\nنص", style, 24, 200, new Point());
+            Check(rtl.Markers.Children.Count == 2 && rtl.Markers.Bounds.Left > 166 && rtl.Letters.Bounds.Left > 60,
+                "Right-aligned Arabic numbers sit in a separate right gutter");
+            var doc = new InkDocument();
+            var note = new Mark { Tool = Tool.Text, Width = 4, Caption = "Hello", Color = Colors.Gold };
+            note.Move(new Point(80, 80));
+            var rotation = Matrix.Identity; rotation.RotateAt(30, 80, 80);
+            note = note.Transformed(rotation);
+            doc.Add(note);
+            var side = note.Placement.Transform(note.AttachmentAnchors[2]);
+            var target = ShapeAttachments.FindAnchor(doc.Marks, side, 0);
+            Check(note.AttachmentAnchors.Length == 8 && target.HasValue && target.Value.Mark == note,
+                "Unfilled text boxes expose the eight rectangle anchors");
+            var line = Draw(Tool.Arrow, side, new Point(350, 50), 3);
+            doc.Add(line, target);
+            var edited = doc.EditText(note, note.Caption, style, Colors.Red, 170);
+            Check(edited != note && edited.TextFrame.Width == 170 &&
+                doc.Marks[1].Endpoint(0) == edited.Placement.Transform(edited.AttachmentAnchors[2]) &&
+                doc.Marks[1].Endpoint(1) == line.Endpoint(1), "Style-only edits move the attached end with the rotated side");
+            doc.Undo(0);
+            Check(doc.Marks[0] == note && doc.Marks[1] == line, "Undo restores text and attached endpoints together");
+        }
+
         private static void VerifyDrawingPng(Studio studio)
         {
             var doc = new InkDocument();
@@ -4125,6 +5263,10 @@ namespace Wordsmith
             doc.Add(arrow, new ShapeAttachments.Anchor(box, arrow.Endpoint(0)));
             doc.GroupSelected(new System.Collections.Generic.HashSet<Mark> { box, arrow });
             var text = new Mark { Tool = Tool.Text, Caption = "First\n\u0646\u0635", Width = 5, Color = Colors.Gold };
+            text.Style = new AnnotationStyle { Font = "Consolas", Bold = true, Italic = true, Strike = true,
+                Underline = true, Background = Color.FromArgb(124, 30, 60, 90), Highlight = true,
+                Alignment = TextAlignment.Center, List = ParagraphList.Bullets, Direction = ParagraphDirection.Ltr };
+            text.WrapWidth = 160;
             text.Move(new Point(190, 25));
             var placement = Matrix.Identity;
             placement.RotateAt(15, 190, 25);
@@ -4162,6 +5304,8 @@ namespace Wordsmith
                 marks[0].GroupId != null && marks[0].GroupId == marks[1].GroupId &&
                 marks[1].StartAttachment.Target == marks[0].AttachmentId && marks[0].AttachmentId != box.AttachmentId,
                 "Import preserves layers, fills, groups and live connectors without expired ink");
+            Check(marks[2].Style.Equals(text.Style) && marks[2].WrapWidth == text.WrapWidth,
+                "Editable PNG preserves formatting, list style, highlight opacity and wrap width");
             Check(marks[2].Caption == text.Caption && marks[2].Placement == placement &&
                 marks[3].Points.SequenceEqual(pen.Points) && !marks[3].Intersects(new EllipseGeometry(new Point(55, 120), 1, 1)) &&
                 marks[3].Intersects(new EllipseGeometry(new Point(30, 120), 1, 1)),

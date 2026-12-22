@@ -17,7 +17,7 @@ if ($WindowsMetadata) {
     $arguments += '/define:STORE', "/reference:$WindowsMetadata", "/reference:$runtimeFacade",
         "/reference:$framework\System.Runtime.WindowsRuntime.dll"
 }
-foreach ($resource in 'VerticalScroll.xaml','InkColorPicker.xaml','ShapeMenu.xaml') {
+foreach ($resource in 'VerticalScroll.xaml','InkColorPicker.xaml','ShapeMenu.xaml','MenuSlider.xaml') {
     $arguments += '/resource:' + (Join-Path $PSScriptRoot "assets\$resource") + ',' + $resource
 }
 $sources = @(Get-ChildItem "$PSScriptRoot\src\*.cs" | ForEach-Object { $_.FullName })

@@ -35,16 +35,30 @@ namespace Wordsmith
         internal event Action<string[]> QuickColorsApplied;
         internal string CustomColor { get { return custom.Color; } }
 
-        internal InkPalette(Color color) : this(null, null, color) { }
+        internal InkPalette(Color color, string clearLabel = null) : this(null, null, color, clearLabel) { }
 
-        internal InkPalette(string[] quickColors, string recentCustomColor, Color inkColor)
+        internal InkPalette(string[] quickColors, string recentCustomColor, Color inkColor, string clearLabel = null)
         {
             this.inkColor = inkColor;
             saved = quickColors;
             pins = quickColors == null ? null : (string[])quickColors.Clone();
 
             var grid = new UniformGrid { Columns = ToolbarLayout.PaletteColumns };
-            foreach (string color in ToolPresets.Palette) grid.Children.Add(AddSwatch(color, color).Button);
+            if (clearLabel != null) {
+                var clear = AddSwatch(clearLabel, null);
+                clear.Button.Visibility = Visibility.Visible;
+                var content = (Grid)clear.Button.Content;
+                content.Children.Add(new Border { Height = 2, Margin = new Thickness(1, 0, 1, 0),
+                    VerticalAlignment = VerticalAlignment.Center, Background = ThemeColors.Ink,
+                    RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(-45) });
+                clear.Button.Click += delegate { ColorChosen(null); };
+                grid.Children.Add(clear.Button);
+            }
+            for (int i = 0; i < ToolPresets.Palette.Length; i++) {
+                if (clearLabel != null && i == 1) continue;
+                string color = ToolPresets.Palette[i];
+                grid.Children.Add(AddSwatch(color, color).Button);
+            }
             Children.Add(grid);
             if (pins == null) { Refresh(); return; }
 
@@ -142,7 +156,8 @@ namespace Wordsmith
         private void Refresh()
         {
             foreach (var swatch in swatches) {
-                swatch.Button.Background = swatch.Color != null && Theme.ColorOf(swatch.Color) == inkColor ? ThemeColors.Active : Brushes.Transparent;
+                bool active = swatch.Color == null ? pins == null && inkColor.A == 0 : Theme.ColorOf(swatch.Color) == inkColor;
+                swatch.Button.Background = active ? ThemeColors.Active : Brushes.Transparent;
                 if (pins != null) {
                     int slot = swatch.Color == null ? -1 : Array.IndexOf(pins, swatch.Color);
                     swatch.Tick.Visibility = slot >= 0 ? Visibility.Visible : Visibility.Hidden;

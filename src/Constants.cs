@@ -12,7 +12,6 @@ namespace Wordsmith
         internal static readonly FontFamily Family = new FontFamily(FamilyName);
         internal static readonly FontWeight Regular = FontWeights.Normal;
         internal static readonly FontWeight Emphasis = FontWeights.SemiBold;
-        internal static readonly Typeface AnnotationFace = new Typeface(Family, FontStyles.Normal, Regular, FontStretches.Normal);
         internal const ClearTypeHint Smoothing = ClearTypeHint.Enabled;
         internal const TextFormattingMode MenuLabelFormatting = TextFormattingMode.Display;
 
@@ -116,6 +115,7 @@ namespace Wordsmith
     internal static class Defaults
     {
         internal const int PenWidth = 4;
+        internal const int PenSmoothness = 50;
         internal const int ClickShapeSize = 32;
         internal const int FadeIndex = 1;
         internal const bool FadeEnabled = false;
@@ -150,6 +150,11 @@ namespace Wordsmith
         internal const double MinimumMarkerWidth = 10;
         internal const double MarkerWidthFactor = 3;
         internal const double MinimumMoveSquared = .20;
+        internal const int MaximumPenSmoothness = 100;
+        internal const int PenSmoothnessStep = 5;
+        internal const double PenSmoothingMaxShift = 2;
+        internal const double PenSmoothingCornerDistance = 1.5;
+        internal const double PenSmoothingCornerAngle = 60;
         internal const double SpotlightBorder = 1.5;
         internal const double SpotlightRadius = 24;
         internal const double SelectionHitRadius = 6;
@@ -158,6 +163,12 @@ namespace Wordsmith
         internal const double MinimumPointerRadius = 1;
         internal const double PointerOuterStroke = 2.5;
         internal const double PointerInnerStroke = 1;
+
+        internal static int SnapPenSmoothness(double value)
+        {
+            double strength = Math.Max(0, Math.Min(MaximumPenSmoothness, value));
+            return (int)Math.Round(strength / PenSmoothnessStep, MidpointRounding.AwayFromZero) * PenSmoothnessStep;
+        }
     }
 
     internal static class Timing
@@ -299,7 +310,7 @@ namespace Wordsmith
 
     internal static class AppInfo
     {
-        internal const string ReleaseVersion = "1.1.8";
+        internal const string ReleaseVersion = "1.1.9";
         internal const string Name = "Wordsmith";
         internal const string Description = "Windows desktop annotation toolbar";
         internal const string Version = ReleaseVersion + ".0";
@@ -468,9 +479,11 @@ namespace Wordsmith
         internal const string InkVisibility = "Ink visibility";
         internal const string HighlightedCursor = "Highlighted cursor";
         internal const string DrawingTools = "Drawing tools";
+        internal const string Smoothness = "Smoothness";
         internal const string NumberSteps = "Number steps";
         internal const string NextNumber = "Next number";
         internal const string RestartSteps = "Restart at {0}";
+        internal const string SpellCheck = "Spell check";
         internal const string RestartNumberStepsAtZero = "Restart Number steps at 0";
         internal const string SnapShapeAttachments = "Attach shapes";
         internal const string Shapes = "Shapes";
@@ -562,6 +575,7 @@ namespace Wordsmith
         internal const string SaveCapture = "Opens the PNG save dialog.";
         internal const string SaveAndCopyCapture = "Copies to the clipboard and opens the save dialog.";
         internal const string CopyCapture = "Copies the screenshot to the clipboard.";
+        internal const string SpellCheck = "Underline spelling errors while editing text. Right-click an underlined word for suggestions from Windows.";
         internal const string RestartNumberStepsAtZero = "Start Number steps at 0 when Wordsmith opens, when you click Restart, or when you right-click the canvas with Number steps active. Turn this off to start at 1.";
         internal const string SnapShapeAttachments = "Attach line and arrow ends to other shapes by snapping them to a shape’s anchor points. The shapes stay connected when you move either one.";
         internal const string ClickShapeSize = "Size of a shape placed with one click ({0} to {1} px).";

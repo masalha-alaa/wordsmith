@@ -20,6 +20,7 @@ namespace Wordsmith
         private readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         private readonly Dictionary<string, TabContent> tabContents = new Dictionary<string, TabContent>();
         private string selectedPage;
+        private Action returnToTips;
         private Button recording;
         private string editingCommand;
         private TextBlock editFeedback;
@@ -40,8 +41,9 @@ namespace Wordsmith
             this.studio = studio;
             Title = AppInfo.Name; Icon = Theme.Logo; Width = DetailsLayout.Width; Height = DetailsLayout.Height;
             WindowStartupLocation = WindowStartupLocation.Manual;
+            // Loaded runs after Windows can already show the default size and location.
+            SourceInitialized += delegate { ShowNearRail(); };
             Loaded += delegate {
-                ShowNearRail();
                 studio.Rail.LocationChanged += RailMoved;
                 studio.Rail.SizeChanged += RailResized;
                 studio.Rail.DpiChanged += RailDpiChanged;
@@ -103,10 +105,13 @@ namespace Wordsmith
         private void RailDpiChanged(object sender, DpiChangedEventArgs e) { ShowNearRail(); }
         private void ShowNearRail()
         {
-            Desktop.PlaceAtSettingsPosition(this, studio.Rail);
+            var rail = studio.Rail;
+            Height = rail.Horizontal ? DetailsLayout.Height : rail.MenuButtonBottom ?? Height;
+            Desktop.PlaceAtSettingsPosition(this, rail);
         }
         internal void Select(string page)
         {
+            returnToTips = null;
             CloseShortcutHint();
             StopRecording();
             shortcutTimer.Stop();
@@ -167,6 +172,10 @@ namespace Wordsmith
             ScreenshotOutputSetting(body);
             body.Children.Add(Heading(UiText.Ink));
             ClickShapeSizeSetting(body);
+            Toggle(body, UiText.SpellCheck, HelpText.SpellCheck, studio.Prefs.SpellCheck, v => {
+                studio.Prefs.SpellCheck = v;
+                studio.Overlay.SetSpellCheck(v);
+            });
             Toggle(body, UiText.SnapShapeAttachments, HelpText.SnapShapeAttachments, studio.Prefs.SnapShapeAttachments, v => {
                 studio.Prefs.SnapShapeAttachments = v;
                 studio.Overlay.RefreshMode();
@@ -210,31 +219,110 @@ namespace Wordsmith
             Tip(body, "Temporary selection", "Hold ", new KeyCap(ShortcutText.Control),
                 new Run(" while using a drawing tool or a shape tool to select ink temporarily. Release "), new KeyCap(ShortcutText.Control),
                 new Run(" to resume drawing."));
-            Tip(body, "Select all shapes", "With Select shapes active, press ", new KeyCap(InternalShortcuts.SelectAll.Gesture),
-                new Run(" to select all drawings on the canvas."));
+            Tip(body, "Select all shapes", "With ", MenuName(Studio.TitleOf(CommandIds.Select)), new Run(" active, press "),
+                new KeyCap(InternalShortcuts.SelectAll.Gesture), new Run(" to select all drawings on the canvas."));
             Tip(body, "Shape alignment", "Hold ", new KeyCap(ShortcutText.Alt),
-                new Run(" while dragging selected shapes or Number steps badges to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
+                new Run(" while dragging selected shapes, text boxes, or "), MenuName(UiText.NumberSteps),
+                new Run(" badges to snap an edge or centerline to a nearby edge or centerline. Dashed mint guides show the alignment."));
             Tip(body, "Proportional scaling", "Hold ", new KeyCap(ShortcutText.Shift),
                 new Run(" while placing a shape to apply proportional scaling and snap lines and arrows in " +
                     ShapeSettings.AngleStepDegrees + "\u00B0 steps."));
             Tip(body, "Recolor existing ink", "Select ink, then choose a color to apply it to the selection.");
             Tip(body, "Selection context menu", "Right-click inside a selection for more editing tools.");
-            Tip(body, "Edit text in place", "With Select shapes active, double-click a text annotation to edit it. Press ",
+            Tip(body, "Edit text in place", "With ", MenuName(Studio.TitleOf(CommandIds.Select)),
+                new Run(" active, double-click a text annotation to edit it. Press "),
                 new KeyCap("Enter"), new Run(" to save, "), new KeyCap("Shift+Enter"), new Run(" for a new line, or "),
-                new KeyCap("Esc"), new Run(" to cancel."));
+                new KeyCap("Esc"), new Run(" to cancel. Drag the mint handle to wrap text or double-click it to restore automatic width."));
+            var replacement = Tip(body, "Automatic replacement", "In regular text, type mathematical shortcuts like ", InlineCode(@"\alpha"), new Run(" or "),
+                InlineCode(">="), new Run(" and press "), new KeyCap("Space"), new Run(" to get "),
+                InlineCode("α"), new Run(" or "), InlineCode("≥"), new Run(". In "), MenuName("Math"),
+                new Run(" mode, symbols appear as you type and the source stays unchanged. " +
+                    "You can discover more shortcuts by hovering over symbols in the "), MenuName("Ω"),
+                new Run(" menu with the "), MenuName(UiText.Tooltips), new Run(" setting enabled."));
+            var seeAll = TipButton("See all");
+            seeAll.HorizontalAlignment = HorizontalAlignment.Left;
+            seeAll.Margin = new Thickness(0, 6, 0, 0);
+            seeAll.Click += delegate { ShowReplacements(tab, seeAll); };
+            replacement.Children.Add(seeAll);
+            Tip(body, "Inline equations", "In regular text, put an equation between dollar signs, like ",
+                InlineCode(@"The slope is $\frac{a}{b}$."), new Run(" The toolbar previews the result as you type. Press "),
+                new KeyCap("Enter"), new Run(" to place it. Double-click with "), MenuName(Studio.TitleOf(CommandIds.Select)),
+                new Run(" to edit the source. Type "), InlineCode(@"\$"), new Run(" for a literal dollar sign."));
             Tip(body, "Undo and redo", "While using a drawing, shape, or eraser tool, press ", new KeyCap(InternalShortcuts.Undo.Gesture),
                 new Run(" to undo and "), new KeyCap(InternalShortcuts.Redo.Gesture), new Run(" or "),
                 new KeyCap(InternalShortcuts.RedoAlternate.Gesture), new Run(" to redo."));
-            Tip(body, "Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or Partial Erase is active.");
-            Tip(body, "Number-step restart", "Right-click the canvas while Number steps is active to restart numbering.");
-            Tip(body, "Custom-shape management", "Right-click a saved shape in Shapes to edit or delete it.");
-            Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose Export to save an editable PNG without the background. " +
-                "Choose Import to restore it.");
-            Tip(body, "Rotate toolbar", "Right-click the toolbar icon and choose " + UiText.HorizontalToolbar +
-                " to arrange the tools in a row, or " + UiText.VerticalToolbar + " to stack them in a column.");
-            Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose " + UiText.HideToolbar +
-                ". Click the Wordsmith icon in the system tray to bring the toolbar back.");
+            Tip(body, "Mouse-wheel sizing", "Roll the mouse wheel to adjust the shared pen size while a drawing tool, a shape tool, or ",
+                MenuName("Partial Erase"), new Run(" is active."));
+            Tip(body, "Pen smoothness", "With ", MenuName(CommandIds.Pen), new Run(" active, adjust "),
+                MenuName(UiText.Smoothness), new Run(" in "), MenuName(UiText.DrawingTools),
+                new Run(". Wordsmith smooths each new stroke when you lift the pen. At 0%, it keeps the stroke as drawn. " +
+                    "Higher settings make larger corrections but may make some strokes look wavier."));
+            Tip(body, "Number-step restart", "Right-click the canvas while ", MenuName(UiText.NumberSteps),
+                new Run(" is active to restart numbering."));
+            Tip(body, "Custom-shape management", "Right-click a saved shape in ", MenuName(UiText.Shapes),
+                new Run(" to edit or delete it."));
+            Tip(body, "Import and export PNG drawings", "Right-click the toolbar icon and choose ", MenuName(CommandIds.Export),
+                new Run(" to save an editable PNG without the background. Choose "), MenuName(CommandIds.Import), new Run(" to restore it."));
+            Tip(body, "Rotate toolbar", "Right-click the toolbar icon and choose ", MenuName(UiText.HorizontalToolbar),
+                new Run(" to arrange the tools in a row, or "), MenuName(UiText.VerticalToolbar), new Run(" to stack them in a column."));
+            Tip(body, "Hide toolbar in the tray", "Right-click the toolbar icon and choose ", MenuName(UiText.HideToolbar),
+                new Run(". Click the Wordsmith icon in the system tray to bring the toolbar back."));
             tab.Search = AddTipSearch(tab);
+        }
+        private static Button TipButton(string text)
+        {
+            var button = Theme.Button(Theme.Label(text, AppFonts.Shortcut, ThemeColors.Mint, true), text, ThemeColors.Active);
+            button.Padding = DetailsLayout.TabPadding;
+            return button;
+        }
+        private void ShowReplacements(TabContent tips, Button seeAll)
+        {
+            double offset = scroll.VerticalOffset;
+            var list = new TabContent(true);
+            var back = TipButton("Back");
+            returnToTips = delegate {
+                returnToTips = null;
+                pinnedHeader.Child = tips.Header;
+                scroll.Content = tips.Body;
+                seeAll.Focus();
+                scroll.ScrollToVerticalOffset(offset);
+            };
+            back.Click += delegate { returnToTips(); };
+            list.Header.Children.Add(Heading("Automatic replacement", back));
+            var groups = MathSymbols.ReplacementGroups().ToArray();
+            Action<string> filter = query => {
+                list.Body.Children.Clear();
+                foreach (var group in groups) {
+                    bool category = group.Title.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var grid = new UniformGrid { Columns = 2, Margin = DetailsLayout.ParagraphMargin };
+                    foreach (var entry in group.Items) {
+                        if (!category && entry.Key.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+                            !entry.Value.Contains(query)) continue;
+                        var cell = new DockPanel { Margin = new Thickness(0, 2, 6, 2), Background = ThemeColors.Panel };
+                        var result = Theme.Label(entry.Value, 18, ThemeColors.Ink);
+                        result.FontFamily = new FontFamily("Cambria Math");
+                        result.TextAlignment = TextAlignment.Center;
+                        result.Width = 34;
+                        result.Margin = new Thickness(0, 3, 0, 3);
+                        DockPanel.SetDock(result, Dock.Right);
+                        cell.Children.Add(result);
+                        var code = Theme.Label(entry.Key, AppFonts.Shortcut, ThemeColors.Mint);
+                        code.FontFamily = new FontFamily("Consolas");
+                        code.Margin = new Thickness(8, 0, 0, 0);
+                        cell.Children.Add(code);
+                        grid.Children.Add(cell);
+                    }
+                    if (grid.Children.Count == 0) continue;
+                    list.Body.Children.Add(Heading(group.Title));
+                    list.Body.Children.Add(grid);
+                }
+                if (list.Body.Children.Count == 0) Paragraph(list.Body, "No matching replacements.");
+                scroll.ScrollToTop();
+            };
+            list.Search = AddSearch(list.Header, "ReplacementSearch", "Search replacements", "Clear replacement search", filter);
+            pinnedHeader.Child = list.Header;
+            scroll.Content = list.Body;
+            filter("");
         }
         private void BuildAbout(StackPanel body)
         {
@@ -506,7 +594,7 @@ namespace Wordsmith
                 ((TextBlock)button.Content).Foreground = color;
                 if (hint == null) button.ToolTip = null;
                 else if (button.ToolTip == null || !Equals(((ToolTip)button.ToolTip).Content, hint))
-                    button.ToolTip = ShortcutToolTip(hint);
+                    button.ToolTip = Theme.HoverTip(hint);
             }
             if (IsActive) shortcutTimer.Start();
         }
@@ -526,7 +614,11 @@ namespace Wordsmith
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (recording == null) {
-                if (key == Key.Escape) { e.Handled = true; Close(); }
+                if (key == Key.Escape) {
+                    e.Handled = true;
+                    if (returnToTips != null) returnToTips();
+                    else Close();
+                }
                 return;
             }
             e.Handled = true;
@@ -543,16 +635,11 @@ namespace Wordsmith
                 editFeedback.BringIntoView();
             }
         }
-        private static ToolTip ShortcutToolTip(string text)
-        {
-            return new ToolTip { Content = text, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
-                Foreground = ThemeColors.Ink, FontFamily = AppFonts.Family, FontSize = AppFonts.TooltipDetail };
-        }
         private Button ShortcutIcon(string icon, string name)
         {
             var button = Theme.Button(Theme.Glyph(icon, ThemeColors.Muted, DetailsLayout.ShortcutIconSize), name, Brushes.Transparent);
             button.Width = button.Height = DetailsLayout.ShortcutIconButtonSize;
-            var tip = ShortcutToolTip(name);
+            var tip = Theme.HoverTip(name);
             tip.Placement = PlacementMode.Mouse;
             tip.PlacementTarget = button;
             button.ToolTip = tip;
@@ -606,7 +693,7 @@ namespace Wordsmith
             var p = Theme.Label(text, AppFonts.Body, ThemeColors.Muted); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = AppFonts.BodyLineHeight;
             p.Margin = DetailsLayout.ParagraphMargin; body.Children.Add(p);
         }
-        private static void Tip(StackPanel body, string name, string description, params Inline[] continuation)
+        private static StackPanel Tip(StackPanel body, string name, string description, params Inline[] continuation)
         {
             var labels = LabeledDescription(name, description);
             if (continuation.Length != 0) {
@@ -617,6 +704,17 @@ namespace Wordsmith
             }
             labels.Margin = DetailsLayout.ToggleRowMargin;
             body.Children.Add(labels);
+            return labels;
+        }
+        private static Run MenuName(string text)
+        {
+            return new Run(text) { FontWeight = FontWeights.Bold };
+        }
+        private static Run InlineCode(string text)
+        {
+            return new Run(text) {
+                FontFamily = new FontFamily("Consolas"), Foreground = ThemeColors.Mint, Background = ThemeColors.Hover
+            };
         }
         private sealed class KeyCap : InlineUIContainer
         {

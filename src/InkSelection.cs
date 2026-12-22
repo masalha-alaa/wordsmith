@@ -103,7 +103,14 @@ namespace Wordsmith
         internal Mark HitAt(Point point)
         {
             var probe = new EllipseGeometry(point, InkSettings.SelectionHitRadius, InkSettings.SelectionHitRadius);
-            return document.Marks.FindLast(mark => mark.HitTest(point, probe));
+            Mark fallback = null;
+            for (int i = document.Marks.Count - 1; i >= 0; i--) {
+                var mark = document.Marks[i];
+                var hit = mark.HitTest(point, probe);
+                if (hit == SelectionHit.Ink) return mark;
+                if (hit == SelectionHit.EmptyInterior && fallback == null) fallback = mark;
+            }
+            return fallback;
         }
         internal bool CanPaste { get { return copied.Length != 0; } }
         internal bool CanUngroup
@@ -127,7 +134,7 @@ namespace Wordsmith
         {
             return selected.Any(mark => mark.CanFill) ? new HashSet<Mark>(selected) : null;
         }
-        internal void Fill(HashSet<Mark> targets, Color color)
+        internal void Fill(HashSet<Mark> targets, Color? color)
         {
             var updated = document.FillSelected(targets, color);
             if (!selected.Overlaps(targets)) return;
@@ -236,7 +243,7 @@ namespace Wordsmith
         }
         private static bool CanAlign(Mark mark)
         {
-            return mark.Tool == Tool.NumberSteps || Studio.IsShapeTool(mark.Tool);
+            return mark.Tool == Tool.Text || mark.Tool == Tool.NumberSteps || Studio.IsShapeTool(mark.Tool);
         }
         private bool SelectedInkAdjusted { get { return adjustments != null && selected.Any(adjustments.ContainsKey); } }
         private void UpdateAttachments(bool snap, double now)
