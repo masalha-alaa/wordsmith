@@ -68,3 +68,14 @@
 ## 1.1.8
 
 - Fixed a startup issue that caused **Settings** to open too far from the vertical toolbar.
+
+## 1.1.9
+
+- Format text with fonts, bold, italic, underline, strikethrough, alignment, text direction, and lists. Highlight individual lines or fill the whole text box. Save up to five custom styles.
+- Drag the mint handle to wrap text or double-click it to restore automatic width. Hold **Alt** while dragging to align text boxes with other drawings. Attached lines and arrows follow the text as it reflows.
+- Turn on **Spell check** under **Settings → Ink** or for a single edit. Right-click an underlined word for suggestions from Windows, ignore it, or add it to your dictionary.
+- Insert symbols, superscripts, and subscripts. Type a shortcut such as `\alpha` and press **Space** to get α. Search the full list under **Tips → Automatic replacement → See all**.
+- Preview LaTeX equations as you type. Put inline equations between dollar signs or choose **∑ Math** for a standalone equation. Editable PNGs preserve the original equation source and text formatting.
+- Adjust **Smoothness** under **Drawing tools** with **Pen** selected. Set it to 0% to keep strokes exactly as drawn.
+- Click through unfilled or fully transparent shapes to select drawings behind them. Choose **No fill** to remove a fill without changing the outline.
+- Font and symbol menus open faster. Fixed caret placement during font searches and a jump when opening **Tips** on different displays.
