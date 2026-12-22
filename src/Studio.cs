@@ -22,6 +22,7 @@ namespace Wordsmith
     internal sealed class Studio
     {
         internal readonly Preferences Prefs;
+        internal readonly SpellingSuggestions Suggestions = new SpellingSuggestions();
         internal readonly InkDocument Document = new InkDocument();
         internal readonly Toolbar Rail;
         internal readonly Overlay Overlay;
@@ -31,6 +32,7 @@ namespace Wordsmith
         internal Board Board = Defaults.Surface;
         internal bool Visible = Defaults.Visible;
         internal bool FillShapes;
+        internal Color LastHighlightColor = Theme.ColorOf(InkColors.Yellow);
         internal Color InkColor { get { return Theme.ColorOf(Prefs.Color); } }
         private readonly Stopwatch clock = Stopwatch.StartNew();
         internal double Now { get { return clock.Elapsed.TotalSeconds; } }
@@ -394,6 +396,13 @@ namespace Wordsmith
             details.PreviewMouseDown += delegate { Overlay.CommitTextEdit(); };
             details.Closed += delegate { details = null; SavePreferences(); };
             details.Show();
+        }
+        internal bool ShowTextPicker(InkColorPicker picker)
+        {
+            modalDialogOpen = true;
+            RegisterKeys();
+            try { return picker.ShowDialog() == true; }
+            finally { modalDialogOpen = false; RegisterKeys(); }
         }
         internal void SavePreferences()
         {

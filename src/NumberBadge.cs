@@ -38,9 +38,7 @@ namespace Wordsmith
             opacity *= color.A / (double)byte.MaxValue;
             if (opacity <= 0) return;
             color.A = byte.MaxValue;
-            // ScRGB channels are linear. This threshold selects the higher contrast against the fill.
-            double luminance = .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
-            var foreground = luminance < .179 ? Brushes.White : Brushes.Black;
+            var foreground = Theme.Luminance(color) < .179 ? Brushes.White : Brushes.Black;
             var rim = new SolidColorBrush(foreground.Color) { Opacity = .28 };
             if (opacity < 1) dc.PushOpacity(opacity);
             dc.DrawGeometry(new SolidColorBrush(color), null, outline);

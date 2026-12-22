@@ -22,6 +22,11 @@ namespace Wordsmith
             color = Color.FromArgb(alpha, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
             return true;
         }
+        internal static double Luminance(Color color)
+        {
+            // ScRGB channels are already linear.
+            return .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
+        }
         internal static string HexColor(Color color)
         {
             string rgb = string.Format(CultureInfo.InvariantCulture, "{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B);
@@ -43,6 +48,11 @@ namespace Wordsmith
                 return frame;
             }
         }
+        internal static ToolTip HoverTip(string text)
+        {
+            return new ToolTip { Content = text, Background = ThemeColors.Panel, BorderBrush = ThemeColors.Edge,
+                Foreground = ThemeColors.Ink, FontFamily = AppFonts.Family, FontSize = AppFonts.TooltipDetail };
+        }
         public static TextBlock Label(string value, double size, Brush color, bool bold = false)
         {
             var label = new TextBlock { Text = value, FontFamily = AppFonts.Family, FontSize = size, Foreground = color,
@@ -62,6 +72,12 @@ namespace Wordsmith
             styles["ScrollThumb"] = ThemeColors.Edge;
             styles["ScrollHover"] = ThemeColors.Muted;
             return styles;
+        }
+        internal static void AddSeparator(ContextMenu menu)
+        {
+            menu.Items.Add(new Separator {
+                Style = (Style)menu.Resources[typeof(Separator)], Background = ThemeColors.Edge
+            });
         }
         internal static ContextMenu ContextMenu()
         {
@@ -154,14 +170,15 @@ namespace Wordsmith
             checkbox.Template = template;
             return checkbox;
         }
-        public static Button Button(UIElement content, string name, Brush normal, bool outlined = false)
+        public static Button Button(UIElement content, string name, Brush normal, bool outlined = false,
+            ControlTemplate template = null)
         {
             var button = new Button { Content = content, Background = normal, Foreground = ThemeColors.Ink,
                 BorderBrush = outlined ? ThemeColors.Edge : Brushes.Transparent,
                 BorderThickness = new Thickness(outlined ? ControlLayout.BorderWidth : 0), Cursor = System.Windows.Input.Cursors.Hand,
                 Padding = new Thickness(0) };
             System.Windows.Automation.AutomationProperties.SetName(button, name);
-            button.Template = ButtonTemplate(typeof(Button));
+            button.Template = template ?? ButtonTemplate(typeof(Button));
             return button;
         }
         internal static RadioButton Segment(string name)
@@ -181,7 +198,7 @@ namespace Wordsmith
             option.Unchecked += delegate { label.Foreground = ThemeColors.Muted; };
             return option;
         }
-        private static ControlTemplate ButtonTemplate(System.Type targetType)
+        internal static ControlTemplate ButtonTemplate(System.Type targetType)
         {
             var frame = new FrameworkElementFactory(typeof(Border), ControlLayout.ButtonFrame);
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(ControlLayout.ButtonRadius));

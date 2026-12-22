@@ -27,7 +27,7 @@ namespace Wordsmith
         internal object AttachmentId { get { return attachmentId ?? (attachmentId = new object()); } }
         internal bool IsConnector { get { return Tool == Tool.Line || Tool == Tool.Arrow; } }
         internal bool HasAttachments { get { return !StartAttachment.IsFree || !EndAttachment.IsFree; } }
-        internal bool IsAttachmentTarget { get { return ShapeDrag.IsClosedShape(Tool) || Tool == Tool.Custom; } }
+        internal bool IsAttachmentTarget { get { return ShapeDrag.IsClosedShape(Tool) || Tool == Tool.Custom || Tool == Tool.Text; } }
         // Membership runs from the innermost group to the outermost and is shared by undo snapshots.
         private object[] groups = Array.Empty<object>();
         public IReadOnlyList<Point> Points { get { return placement.Value.IsIdentity ? points : points.ConvertAll(placement.Transform); } }
@@ -35,6 +35,11 @@ namespace Wordsmith
         internal Matrix Placement { get { return placement.Value; } }
         internal object GroupId { get { return groups.LastOrDefault(); } }
         public string Caption;
+        internal bool LiteralDollars;
+        internal AnnotationStyle Style;
+        internal double WrapWidth;
+        private TextLayout layout;
+        internal Rect TextFrame { get { Outline(); return layout.Frame; } }
         internal int StepNumber;
         public double CompletedAt;
         public double Lifetime;
@@ -123,7 +128,7 @@ namespace Wordsmith
         {
             get {
                 if (anchors != null) return anchors;
-                if (!IsAttachmentTarget || points.Count < 2 || points[0] == points[1]) return Array.Empty<Point>();
+                if (!IsAttachmentTarget || (Tool != Tool.Text && (points.Count < 2 || points[0] == points[1]))) return Array.Empty<Point>();
                 if (Tool == Tool.Custom) {
                     var stamp = CustomShape.Placement(CustomOutline, points[0], points[1]);
                     return anchors = stamp.HasValue && ShapeTemplate != null
@@ -131,7 +136,7 @@ namespace Wordsmith
                 }
                 if (Tool == Tool.Triangle)
                     return anchors = ShapeDrag.PolygonAnchors(ShapeDrag.TriangleVertices(points[0], points[1])).ToArray();
-                var bounds = new Rect(points[0], points[1]);
+                var bounds = Tool == Tool.Text ? TextFrame : new Rect(points[0], points[1]);
                 var center = bounds.TopLeft + new Vector(bounds.Width / 2, bounds.Height / 2);
                 double diagonal = Tool == Tool.Ellipse ? Math.Sqrt(.5) : 1;
                 double x = bounds.Width / 2, y = bounds.Height / 2;
@@ -226,9 +231,8 @@ namespace Wordsmith
             Point start = points[0], end = points[points.Count - 1];
             fillOnly = false;
             if (Tool == Tool.Text) {
-                var text = new FormattedText(Caption ?? "", System.Globalization.CultureInfo.CurrentUICulture,
-                    FlowDirection.LeftToRight, AppFonts.AnnotationFace, FontSize(Width), Brushes.White, AppFonts.GeometryPixelsPerDip);
-                geometry = text.BuildGeometry(start);
+                layout = new TextLayout(Caption ?? "", Style, FontSize(Width), WrapWidth, start, literalDollars: LiteralDollars);
+                geometry = layout.Letters;
                 fillOnly = true;
             } else if (Tool == Tool.NumberSteps) {
                 numberBadge = new NumberBadge(StepNumber, Width);
@@ -292,6 +296,8 @@ namespace Wordsmith
             Geometry path = Outline();
             if (!placement.Value.IsIdentity) dc.PushTransform(placement);
             if (eraseClip != null) dc.PushClip(eraseClip);
+            if (layout != null && layout.Background != null)
+                dc.DrawGeometry(new SolidColorBrush(Style.Background) { Opacity = alpha }, null, layout.Background);
             if (numberBadge != null) numberBadge.Draw(dc, path, points[0], Color, alpha);
             else {
                 var brush = new SolidColorBrush(Color) { Opacity = alpha };
@@ -311,6 +317,8 @@ namespace Wordsmith
                 inkArea = fillOnly ? path : path.GetWidenedPathGeometry(Stroke(Brushes.Black));
                 if (!fillOnly && FillColor.HasValue)
                     inkArea = Geometry.Combine(inkArea, PaintedFill(path), GeometryCombineMode.Union, null);
+                if (layout != null && layout.Background != null)
+                    inkArea = Geometry.Combine(inkArea, layout.Background, GeometryCombineMode.Union, null);
                 inkArea.Freeze();
             }
             return inkArea;
@@ -335,6 +343,8 @@ namespace Wordsmith
         }
         internal Rect BoundsUnder(Matrix worldToFrame)
         {
+            if (Tool == Tool.Text && eraseClip == null)
+                return Map(new RectangleGeometry(Rect.Union(TextFrame, InkArea().Bounds)), placement.Value * worldToFrame).Bounds;
             Geometry visible = eraseClip == null ? InkArea() : Geometry.Combine(InkArea(), eraseClip, GeometryCombineMode.Intersect, null);
             return Map(visible, placement.Value * worldToFrame).Bounds;
         }
@@ -358,6 +368,8 @@ namespace Wordsmith
             // InkArea includes even a transparent fill so that erasures survive later recoloring.
             bool transparentFill = FillColor.HasValue && FillColor.Value.A == 0;
             if (IntersectsInk(probe, transparentFill)) return SelectionHit.Ink;
+            if (Tool == Tool.Text && eraseClip == null && TextFrame.Contains(placement.Inverse.Transform(point)))
+                return SelectionHit.EmptyInterior;
             if (CanFill) {
                 var local = placement.Inverse.Transform(point);
                 if (eraseClip == null || eraseClip.FillContains(local)) {
@@ -397,25 +409,30 @@ namespace Wordsmith
             if (copy.FillColor.HasValue) copy.FillColor = color;
             return copy;
         }
-        internal Mark WithFillColor(Color color)
+        internal Mark WithFillColor(Color? color)
         {
             if (FillColor == color || !CanFill) return this;
             var copy = (Mark)MemberwiseClone();
             copy.FillColor = color;
-            if (!FillColor.HasValue) {
-                if (Tool == Tool.Custom) copy.customFill = ShapeTemplate.FillRegion(true);
+            if (!FillColor.HasValue || !color.HasValue) {
+                if (Tool == Tool.Custom) {
+                    copy.customFill = color.HasValue ? ShapeTemplate.FillRegion(true) : null;
+                    copy.placedFill = null;
+                }
                 copy.inkArea = null;
                 copy.visibleBounds = null;
             }
             return copy;
         }
-        internal Mark WithCaption(string caption)
+        internal Mark WithCaption(string caption, AnnotationStyle style, Color color, double wrapWidth)
         {
             var copy = (Mark)MemberwiseClone();
             copy.Caption = caption;
-            copy.geometry = null;
-            copy.inkArea = null;
-            copy.visibleBounds = null;
+            copy.LiteralDollars = LiteralDollars && caption == Caption && !style.Equation;
+            copy.Style = style;
+            copy.Color = color;
+            copy.WrapWidth = wrapWidth;
+            copy.InvalidateOutline();
             // Erasures on the old letters do not apply to the replacement text.
             copy.eraseClip = null;
             return copy;
@@ -497,13 +514,34 @@ namespace Wordsmith
         }
         internal Mark EditText(Mark original, string caption)
         {
+            return EditText(original, caption, original.Style, original.Color, original.WrapWidth);
+        }
+        internal Mark EditText(Mark original, string caption, AnnotationStyle style, Color color, double wrapWidth)
+        {
             int index = Marks.IndexOf(original);
             if (index < 0) return null;
-            if (caption == original.Caption || string.IsNullOrWhiteSpace(caption)) return original;
-            var edited = original.WithCaption(caption);
+            if (string.IsNullOrWhiteSpace(caption) || (caption == original.Caption && style.Equals(original.Style) &&
+                color == original.Color && wrapWidth == original.WrapWidth)) return original;
+            var edited = original.WithCaption(caption, style, color, wrapWidth);
             Record(new List<Mark>(Marks));
             Marks[index] = edited;
+            // Keep the same corner or side through reflow, including rotated boxes.
+            for (int i = 0; i < Marks.Count; i++) {
+                var line = Marks[i];
+                if (!line.IsConnector || !line.HasAttachments) continue;
+                Marks[i] = line.WithConnectorEndpoints(ReflowEnd(line, 0, original, edited),
+                    ReflowEnd(line, 1, original, edited), line.StartAttachment, line.EndAttachment);
+            }
             return edited;
+        }
+        private static Point ReflowEnd(Mark line, int end, Mark original, Mark edited)
+        {
+            Point point = line.Endpoint(end);
+            if (line.AttachmentAt(end).Target != original.AttachmentId) return point;
+            var anchors = original.AttachmentAnchors;
+            int index = Enumerable.Range(0, anchors.Length)
+                .OrderBy(i => (original.Placement.Transform(anchors[i]) - point).LengthSquared).First();
+            return edited.Placement.Transform(edited.AttachmentAnchors[index]);
         }
         public HashSet<Mark> AddCopies(IEnumerable<Mark> originals, Vector offset, double now)
         {
@@ -626,7 +664,7 @@ namespace Wordsmith
         {
             return ReplaceSelected(selected, mark => mark.WithColor(color));
         }
-        internal HashSet<Mark> FillSelected(HashSet<Mark> selected, Color color)
+        internal HashSet<Mark> FillSelected(HashSet<Mark> selected, Color? color)
         {
             return ReplaceSelected(selected, mark => mark.WithFillColor(color));
         }

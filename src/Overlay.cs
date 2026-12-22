@@ -29,6 +29,7 @@ namespace Wordsmith
         private Point pointer, drawingStart;
         private ShapeAttachments.Anchor? drawingAnchor, drawingStartAnchor, drawingEndAnchor;
         private TextBox editor;
+        private TextEditor formatting;
         private Mark textMark;
         private bool editingExistingText;
         internal Overlay(Studio studio)
@@ -63,7 +64,7 @@ namespace Wordsmith
             PreviewKeyDown += ModifierChanged; PreviewKeyUp += ModifierChanged;
             PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) {
-                    if (editor != null) FinishText(false);
+                    if (editor != null) { if (!formatting.DismissMenu()) FinishText(false); }
                     else if (preview != null) { preview = null; FinishGesture(); }
                     else if (selection.Active || selection.HasSelection) { selection.Clear(); FinishGesture(); }
                     else studio.Run(CommandIds.Cursor);
@@ -135,6 +136,10 @@ namespace Wordsmith
             if (selection.Active) FinishGesture();
             selection.Recolor(color);
         }
+        internal void SetSpellCheck(bool enabled)
+        {
+            if (formatting != null) formatting.SetSpellCheck(enabled);
+        }
         internal bool HasTextEditor { get { return editor != null; } }
         private bool DesktopInputEnabled { get { return studio.Tool != Tool.Cursor && studio.Tool != Tool.Spotlight; } }
         internal bool Passive { get { return !studio.Visible || (studio.Board == Board.Desktop && !DesktopInputEnabled); } }
@@ -191,33 +196,33 @@ namespace Wordsmith
             if (inside) {
                 layerLabel.Header = selection.LayerLabel;
                 selectionMenu.Items.Add(layerLabel);
-                AddSelectionSeparator();
+                Theme.AddSeparator(selectionMenu);
                 AddSelectionAction("Copy", selection.Copy);
                 AddSelectionAction("Duplicate", delegate { selection.Duplicate(studio.Now); });
             }
             if (selection.CanPaste) AddSelectionAction("Paste", delegate { selection.Paste(point, studio.Now); });
             if (inside) {
-                AddSelectionSeparator();
+                Theme.AddSeparator(selectionMenu);
                 AddSelectionAction("Bring forward", delegate { selection.MoveLayer(true); }, selection.CanMoveLayer(true));
                 AddSelectionAction("Bring backward", delegate { selection.MoveLayer(false); }, selection.CanMoveLayer(false));
                 if (selection.HasMultipleMarks) {
-                    AddSelectionSeparator();
+                    Theme.AddSeparator(selectionMenu);
                     if (selection.CanUngroup) AddSelectionAction("Ungroup", selection.Ungroup);
                     else AddSelectionAction("Group", selection.Group);
                 }
                 var fillTargets = selection.FillTargets();
                 if (fillTargets != null) {
-                    AddSelectionSeparator();
+                    Theme.AddSeparator(selectionMenu);
                     Rect bounds = selection.Bounds;
                     var screenBounds = new Rect(surface.PointToScreen(bounds.TopLeft), surface.PointToScreen(bounds.BottomRight));
                     AddSelectionAction("Fill\u2026", delegate { PickFillColor(fillTargets, screenBounds); });
                 }
                 var mark = selection.SelectedText;
                 if (mark != null) {
-                    AddSelectionSeparator();
+                    Theme.AddSeparator(selectionMenu);
                     AddSelectionAction("Edit text", delegate { EditText(mark); });
                 }
-                AddSelectionSeparator();
+                Theme.AddSeparator(selectionMenu);
                 AddSelectionAction(CommandIds.Delete, selection.Delete, gesture: SelectionDeleteShortcut.Gesture);
             }
             if (selectionMenu.Items.Count == 0) { e.Handled = true; return; }
@@ -232,8 +237,9 @@ namespace Wordsmith
             selectionMenu.IsOpen = false;
             var mark = targets.FirstOrDefault(item => item.FillColor.HasValue) ?? targets.First(item => item.CanFill);
             var color = mark.FillColor ?? Color.FromRgb(mark.Color.R, mark.Color.G, mark.Color.B);
-            var picker = new InkColorPicker(studio.Rail, color, screenBounds);
-            if (ShowColorPicker(picker, targets)) selection.Fill(targets, picker.SelectedColor);
+            var picker = new InkColorPicker(studio.Rail, color, screenBounds, clearLabel: "No fill",
+                initiallyClear: !mark.FillColor.HasValue);
+            if (ShowColorPicker(picker, targets)) selection.Fill(targets, picker.ClearRequested ? (Color?)null : picker.SelectedColor);
         }
         internal bool ShowColorPicker(InkColorPicker picker, HashSet<Mark> fillTargets = null)
         {
@@ -263,12 +269,6 @@ namespace Wordsmith
         {
             if (colorPreview.Advance(((RenderingEventArgs)e).RenderingTime, studio.Now)) Redraw();
             if (!colorPreview.NeedsFrames) CompositionTarget.Rendering -= AdvanceColorPreview;
-        }
-        private void AddSelectionSeparator()
-        {
-            selectionMenu.Items.Add(new Separator {
-                Style = (Style)selectionMenu.Resources[typeof(Separator)], Background = ThemeColors.Edge
-            });
         }
         private void AddSelectionAction(string label, Action action, bool enabled = true, string gesture = "")
         {
@@ -423,22 +423,17 @@ namespace Wordsmith
             textMark = mark;
             editingExistingText = existing;
             Point origin = mark.TextOrigin;
-            var boxOrigin = origin - new Vector(EditorLayout.TextInset, EditorLayout.TextInset);
-            var transform = mark.Placement;
-            Vector offset = transform.Transform(boxOrigin) - boxOrigin;
-            transform.OffsetX = offset.X; transform.OffsetY = offset.Y;
-            editor = new TextBox { AcceptsReturn = true, FontFamily = AppFonts.Family, FontSize = Mark.FontSize(textMark.Width),
-                Text = mark.Caption ?? "", RenderTransform = new MatrixTransform(transform), Cursor = Cursors.IBeam,
-                MinWidth = EditorLayout.MinimumWidth, MinHeight = EditorLayout.MinimumHeight, Foreground = new SolidColorBrush(textMark.Color), CaretBrush = ThemeColors.Mint,
-                Background = ThemeColors.Surface, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
-                Padding = new Thickness(EditorLayout.Padding), SelectionBrush = ThemeColors.Active, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                MaxWidth = Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width-origin.X), MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height-origin.Y) };
-            if (existing) editor.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-            Canvas.SetLeft(editor, boxOrigin.X); Canvas.SetTop(editor, boxOrigin.Y);
+            editor = new TextBox {
+                AcceptsReturn = true, Text = mark.Caption ?? "", FontSize = Mark.FontSize(mark.Width),
+                Cursor = Cursors.IBeam, CaretBrush = ThemeColors.Mint, SelectionBrush = ThemeColors.Active,
+                Background = Brushes.Transparent, BorderBrush = ThemeColors.Mint, BorderThickness = ControlLayout.Border,
+                MinHeight = EditorLayout.MinimumHeight, MaxHeight = Math.Max(EditorLayout.MinimumAvailableHeight, layer.Height - origin.Y),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
             editor.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; FinishText(true); }
             };
-            layer.Children.Add(editor);
+            formatting = new TextEditor(studio, layer, editor, mark);
             Activate(); editor.Focus(); Keyboard.Focus(editor);
             editor.CaretIndex = editor.Text.Length;
         }
@@ -448,11 +443,19 @@ namespace Wordsmith
             if (editor == null) return;
             string caption = editor.Text;
             bool restoreFocus = editor.IsKeyboardFocusWithin;
-            layer.Children.Remove(editor); editor = null;
+            formatting.Close();
+            editor = null;
             if (commit && editingExistingText) {
-                var edited = studio.Document.EditText(textMark, caption);
+                var edited = studio.Document.EditText(textMark, caption, formatting.Style, formatting.Color, formatting.WrapWidth);
                 if (Selecting) selection.SelectMark(edited);
-            } else if (commit && !string.IsNullOrWhiteSpace(caption)) { textMark.Caption = caption; Commit(textMark); }
+            } else if (commit && !string.IsNullOrWhiteSpace(caption)) {
+                textMark.Caption = caption;
+                textMark.Style = formatting.Style;
+                textMark.Color = formatting.Color;
+                textMark.WrapWidth = formatting.WrapWidth;
+                Commit(textMark);
+            }
+            formatting = null;
             editingExistingText = false;
             if (restoreFocus && IsActive) Focus();
             textMark = null; Redraw();

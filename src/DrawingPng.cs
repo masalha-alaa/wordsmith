@@ -14,7 +14,7 @@ namespace Wordsmith
     {
         // A standard PNG text entry keeps the preview readable in ordinary image viewers.
         private const string Query = "/tEXt/{str=Wordsmith}";
-        private const int Version = 1;
+        private const int MaxReadableVersion = 5;
         private const int MaxBytes = 32 * 1024 * 1024;
         private const int MaxMarks = 50000;
 
@@ -40,7 +40,12 @@ namespace Wordsmith
             var metadata = new BitmapMetadata("png");
             using (var data = new MemoryStream()) {
                 using (var writer = new BinaryWriter(data, System.Text.Encoding.UTF8, true)) {
-                    writer.Write(Version);
+                    // Keep drawings without text readable in earlier builds.
+                    int version = marks.Any(m => m.Tool == Tool.Text && !m.Style.Equation && !m.LiteralDollars &&
+                        InlineMath.HasMarkup(m.Caption)) ? 5 :
+                        marks.Any(m => m.Tool == Tool.Text && m.Style.Equation) ? 4 :
+                        marks.Any(m => m.Tool == Tool.Text) ? 2 : 1;
+                    writer.Write(version);
                     writer.Write(document.NextStepNumber);
                     // Store only templates used on this canvas, once per distinct stamp design.
                     var shapes = marks.Where(m => m.Tool == Tool.Custom).Select(m => m.ShapeTemplate).Distinct().ToList();
@@ -58,7 +63,7 @@ namespace Wordsmith
                     };
                     writer.Write(marks.Count);
                     foreach (var mark in marks) {
-                        mark.WriteDrawing(writer, shapes, id, now);
+                        mark.WriteDrawing(writer, shapes, id, now, version);
                         if (data.Length > MaxBytes) throw new InvalidDataException("This drawing is too large to export.");
                     }
                 }
@@ -100,7 +105,8 @@ namespace Wordsmith
 
         private static InkDocument ReadDrawing(BinaryReader reader, double scale)
         {
-            if (reader.ReadInt32() != Version) throw new InvalidDataException();
+            int version = reader.ReadInt32();
+            if (version < 1 || version > MaxReadableVersion) throw new InvalidDataException();
             var drawing = new InkDocument();
             drawing.SetNextStepNumber(reader.ReadInt32());
             int shapeCount = reader.ReadInt32();
@@ -126,7 +132,7 @@ namespace Wordsmith
             var fit = Matrix.Identity;
             fit.Scale(scale, scale);
             for (int i = 0; i < count; i++) {
-                var mark = Mark.ReadDrawing(reader, shapes, resolve);
+                var mark = Mark.ReadDrawing(reader, shapes, resolve, version);
                 drawing.Marks.Add(fit.IsIdentity ? mark : mark.Transformed(fit));
             }
             if (reader.BaseStream.Position != reader.BaseStream.Length) throw new InvalidDataException();
@@ -146,7 +152,7 @@ namespace Wordsmith
         }
 
         // Save original coordinates and the separate placement so text and connectors stay editable.
-        internal void WriteDrawing(BinaryWriter writer, List<CustomShape> shapes, Func<object, int> id, double now)
+        internal void WriteDrawing(BinaryWriter writer, List<CustomShape> shapes, Func<object, int> id, double now, int version)
         {
             var transform = Placement;
             if (!transform.HasInverse || groups.Length > MaxGroupDepth)
@@ -169,7 +175,18 @@ namespace Wordsmith
                 writer.Write(id(StartAttachment.Target)); writer.Write(id(StartAttachment.Joint));
                 writer.Write(id(EndAttachment.Target)); writer.Write(id(EndAttachment.Joint));
             }
-            if (Tool == Tool.Text) writer.Write(Caption);
+            if (Tool == Tool.Text) {
+                writer.Write(Caption);
+                writer.Write(Style.Font ?? "");
+                writer.Write(Style.Bold); writer.Write(Style.Italic);
+                writer.Write(Style.Underline); writer.Write(Style.Strike);
+                writer.Write((byte)Style.Alignment); writer.Write((byte)Style.Direction);
+                writer.Write((byte)Style.List); writer.Write(Style.Highlight);
+                WriteColor(writer, Style.Background, Alpha(now));
+                writer.Write(Coordinate(WrapWidth));
+                if (version >= 4) writer.Write(Style.Equation);
+                if (version >= 5) writer.Write(LiteralDollars);
+            }
             if (Tool == Tool.NumberSteps) writer.Write(StepNumber);
             if (Tool == Tool.Custom) {
                 writer.Write(shapes.IndexOf(ShapeTemplate));
@@ -187,14 +204,14 @@ namespace Wordsmith
         {
             return Color.FromArgb(reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), reader.ReadByte());
         }
-        internal static Mark ReadDrawing(BinaryReader reader, List<CustomShape> shapes, Func<int, object> resolve)
+        internal static Mark ReadDrawing(BinaryReader reader, List<CustomShape> shapes, Func<int, object> resolve, int version)
         {
             var mark = new Mark { Tool = (Tool)reader.ReadByte(), Width = reader.ReadDouble(), Color = ReadColor(reader) };
             if (!(mark.Width > 0 && mark.Width <= InkSettings.MaximumWidth * InkSettings.MarkerWidthFactor) ||
                 (!mark.IsConnector && !mark.IsAttachmentTarget && mark.Tool != Tool.Pen && mark.Tool != Tool.Marker &&
                 mark.Tool != Tool.Text && mark.Tool != Tool.NumberSteps)) throw new InvalidDataException();
             if (reader.ReadBoolean()) {
-                if (!mark.IsAttachmentTarget) throw new InvalidDataException();
+                if (!mark.IsAttachmentTarget || mark.Tool == Tool.Text) throw new InvalidDataException();
                 mark.FillColor = ReadColor(reader);
             }
             int count = reader.ReadInt32();
@@ -216,12 +233,33 @@ namespace Wordsmith
             if (depth < 0 || depth > MaxGroupDepth) throw new InvalidDataException();
             mark.groups = new object[depth];
             for (int i = 0; i < depth; i++) mark.groups[i] = resolve(reader.ReadInt32());
-            if (mark.IsAttachmentTarget) mark.attachmentId = resolve(reader.ReadInt32());
+            if (mark.IsAttachmentTarget && (mark.Tool != Tool.Text || version >= 2)) mark.attachmentId = resolve(reader.ReadInt32());
             if (mark.IsConnector) {
                 mark.StartAttachment = new EndpointAttachment(resolve(reader.ReadInt32()), resolve(reader.ReadInt32()));
                 mark.EndAttachment = new EndpointAttachment(resolve(reader.ReadInt32()), resolve(reader.ReadInt32()));
             }
-            if (mark.Tool == Tool.Text) mark.Caption = reader.ReadString();
+            if (mark.Tool == Tool.Text) {
+                mark.Caption = reader.ReadString();
+                if (version >= 2) {
+                    var font = reader.ReadString();
+                    mark.Style = new AnnotationStyle {
+                        Font = font.Length == 0 ? null : font,
+                        Bold = reader.ReadBoolean(), Italic = reader.ReadBoolean(),
+                        Underline = reader.ReadBoolean(), Strike = reader.ReadBoolean(),
+                        Alignment = (TextAlignment)reader.ReadByte(), Direction = (ParagraphDirection)reader.ReadByte(),
+                        List = (ParagraphList)reader.ReadByte(), Highlight = reader.ReadBoolean(), Background = ReadColor(reader)
+                    };
+                    mark.WrapWidth = Coordinate(reader.ReadDouble());
+                    if (version >= 4) mark.Style.Equation = reader.ReadBoolean();
+                    if (version == 3) ReadColor(reader); // Discard the former pre-highlight background.
+                    if (mark.WrapWidth < 0 || mark.Style.Alignment > TextAlignment.Center ||
+                        mark.Style.Direction > ParagraphDirection.Rtl || mark.Style.List > ParagraphList.Numbers)
+                        throw new InvalidDataException();
+                } else mark.Style.Direction = ParagraphDirection.Ltr;
+                // Earlier builds displayed dollar signs verbatim, even around valid TeX.
+                mark.LiteralDollars = version >= 5 ? reader.ReadBoolean() :
+                    !mark.Style.Equation && InlineMath.HasMarkup(mark.Caption);
+            }
             if (mark.Tool == Tool.NumberSteps) {
                 mark.StepNumber = reader.ReadInt32();
                 if (mark.StepNumber < 0 || mark.StepNumber > InkDocument.MaximumStepNumber) throw new InvalidDataException();

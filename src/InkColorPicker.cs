@@ -16,14 +16,15 @@ namespace Wordsmith
         private readonly InkPalette swatches;
         private readonly Border hueMarker, fieldMarker, alphaMarker;
         private double hue, saturation, brightness;
-        private byte alpha;
+        private byte alpha, previousAlpha;
         private bool updating;
+        internal bool ClearRequested { get; private set; }
         internal Color SelectedColor { get; private set; }
         internal event Action<Color> ColorPicked;
 
-        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null)
+        internal InkColorPicker(Toolbar rail, Color initial, Rect? selectionBounds = null, string title = null, string clearLabel = null, bool initiallyClear = false)
         {
-            Owner = rail; Title = selectionBounds.HasValue ? "Fill color" : "Custom color";
+            Owner = rail; Title = title ?? (selectionBounds.HasValue ? "Fill color" : "Custom color");
             WindowStartupLocation = WindowStartupLocation.Manual;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true; Background = Brushes.Transparent;
@@ -39,10 +40,11 @@ namespace Wordsmith
             Content = root;
             ((TextBlock)root.FindName("PickerTitle")).Text = Title;
             if (selectionBounds.HasValue) {
-                swatches = new InkPalette(initial) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
+                swatches = new InkPalette(initial, clearLabel) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
                 swatches.ColorChosen += value => {
+                    if (value == null) { SelectClear(); return; }
                     var color = Theme.ColorOf(value);
-                    color.A = alpha;
+                    color.A = ClearRequested ? previousAlpha : alpha;
                     SetColor(color, null);
                 };
                 ((ContentPresenter)root.FindName("Swatches")).Content = swatches;
@@ -75,6 +77,7 @@ namespace Wordsmith
                 target.SizeChanged += delegate { PositionMarkers(); };
             }
             SetColor(initial, null);
+            if (initiallyClear) SelectClear();
             Loaded += delegate {
                 if (selectionBounds.HasValue) Desktop.PlaceBesideSelection(this, selectionBounds.Value);
                 else Desktop.PlaceAtToolbarEnd(this, rail);
@@ -113,7 +116,7 @@ namespace Wordsmith
                 if (!byte.TryParse(red.Text, out r) || !byte.TryParse(green.Text, out g) || !byte.TryParse(blue.Text, out b)) {
                     Invalid("Enter RGB values from 0 to 255."); return;
                 }
-                color = Color.FromArgb(alpha, r, g, b);
+                color = Color.FromArgb(ClearRequested ? previousAlpha : alpha, r, g, b);
             }
             SetColor(color, (TextBox)sender);
         }
@@ -135,6 +138,12 @@ namespace Wordsmith
             apply.IsEnabled = false; apply.Opacity = .5;
             error.Text = message; error.Visibility = Visibility.Visible;
         }
+        private void SelectClear()
+        {
+            if (!ClearRequested) previousAlpha = alpha == 0 ? byte.MaxValue : alpha;
+            alpha = 0;
+            Refresh(Color.FromArgb(0, SelectedColor.R, SelectedColor.G, SelectedColor.B), null, true);
+        }
         private void SetColor(Color color, TextBox source)
         {
             int high = Math.Max(color.R, Math.Max(color.G, color.B));
@@ -145,8 +154,9 @@ namespace Wordsmith
             alpha = color.A;
             Refresh(color, source);
         }
-        private void Refresh(Color color, TextBox source)
+        private void Refresh(Color color, TextBox source, bool clear = false)
         {
+            ClearRequested = clear;
             updating = true;
             SelectedColor = color;
             if (hex != source) hex.Text = DisplayHex(color);
@@ -160,7 +170,7 @@ namespace Wordsmith
             var opaque = Color.FromRgb(color.R, color.G, color.B);
             alphaGradient.Background = new LinearGradientBrush(Color.FromArgb(0, color.R, color.G, color.B), opaque, 0);
             alphaValue.Text = Math.Round(alpha * (100.0 / byte.MaxValue)) + "%";
-            if (swatches != null) swatches.Highlight(opaque);
+            if (swatches != null) swatches.Highlight(clear ? Colors.Transparent : opaque);
             PositionMarkers();
             if (ColorPicked != null) ColorPicked(color);
         }
@@ -181,6 +191,7 @@ namespace Wordsmith
             if (target == hueStrip) hue = 360 * x;
             else if (target == alphaStrip) alpha = (byte)Math.Round(x * byte.MaxValue);
             else { saturation = x; brightness = 1 - Desktop.Clamp(p.Y / target.ActualHeight, 0, 1); }
+            if (ClearRequested && target != alphaStrip) alpha = previousAlpha;
             Refresh(FromHsv(hue, saturation, brightness, alpha), null);
         }
         private void Adjust(object sender, KeyEventArgs e)
@@ -194,6 +205,7 @@ namespace Wordsmith
                 alpha = (byte)Math.Round(Desktop.Clamp(percent + dx + dy, 0, 100) * byte.MaxValue / 100);
             }
             else { saturation = Desktop.Clamp(saturation + dx * .01, 0, 1); brightness = Desktop.Clamp(brightness + dy * .01, 0, 1); }
+            if (ClearRequested && sender != alphaStrip) alpha = previousAlpha;
             Refresh(FromHsv(hue, saturation, brightness, alpha), null); e.Handled = true;
         }
         private static Color FromHsv(double hue, double s, double v, byte alpha = byte.MaxValue)
