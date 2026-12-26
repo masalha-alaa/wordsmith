@@ -42,6 +42,7 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hwnd);
         [StructLayout(LayoutKind.Sequential)] private struct WindowRect { internal int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WindowRect rect);
@@ -134,6 +135,7 @@ namespace Wordsmith
             Check((GetWindowLong(hwnd, -20) & 0x20) != 0, "Cursor passes mouse input through the layered overlay");
             Check(studio.Rail.Icon != null && Theme.Logo.PixelWidth == 256, "Embedded high-resolution icon loads");
             VerifyTextLayout();
+            VerifyRichLayout();
             VerifyDrawingPng(studio);
             VerifyScreenshotOutputSettings(studio);
             VerifyCopyNotice(studio);
@@ -221,17 +223,20 @@ namespace Wordsmith
             studio.Run("Undo");
             studio.Run("Undo");
             VerifyEquations(studio, hwnd);
+            VerifyAutomaticTextWidth(studio, hwnd);
             studio.Run("Size8"); studio.Run("Text");
             var railHandle = new WindowInteropHelper(studio.Rail).Handle;
             Wheel(hwnd, 120);
             Check(studio.Prefs.Width == 9 && AutomationProperties.GetItemStatus(FindButton(studio.Rail, "Pen size")) == "9 px",
                 "The Text tool adjusts the shared pen size with the wheel while idle");
             DragOnOverlay(hwnd, 25, 25, 25, 25);
-            var edit = Keyboard.FocusedElement as TextBox;
+            var edit = Keyboard.FocusedElement as AnnotationBox;
             Check(edit != null && edit.FontSize == Mark.FontSize(9), "Text tool opens the inline editor at the wheel-adjusted size");
             Wheel(hwnd, 120); Wheel(railHandle, 120);
             Check(studio.Prefs.Width == 9 && edit.FontSize == Mark.FontSize(9) && !studio.Wheel(120),
                 "Wheel input is available to the editor and leaves the shared size alone while a text box is open");
+            VerifyMixedEditing(studio, hwnd, edit);
+            VerifyListDeletion(studio, hwnd, edit);
             VerifyFormattingBar(studio, hwnd, edit);
             VerifySpelling(studio, hwnd, edit);
             PressKey(hwnd, 0x1B, 0x00010001);
@@ -244,7 +249,7 @@ namespace Wordsmith
                 FindButton(studio.Overlay, "Highlight mode").ToolTip == null,
                 "The inline text toolbar respects disabled tooltips");
             studio.Prefs.Tooltips = true;
-            edit = (TextBox)Keyboard.FocusedElement;
+            edit = (AnnotationBox)Keyboard.FocusedElement;
             edit.Text = "Live note";
             edit.SelectAll(); edit.SelectedText = "Temporary";
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
@@ -504,7 +509,7 @@ namespace Wordsmith
             var tips = ((StackPanel)viewer.Content).Children.OfType<StackPanel>().ToArray();
             Check(tips.Select(row => ((TextBlock)row.Children[0]).Text).SequenceEqual(new[] { "Temporary selection",
                 "Select all shapes", "Shape alignment", "Proportional scaling", "Recolor existing ink", "Selection context menu",
-                "Edit text in place", "Automatic replacement", "Inline equations", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness",
+                "Edit text in place", "Mixed formatting", "Automatic replacement", "Inline equations", "Undo and redo", "Mouse-wheel sizing", "Pen smoothness",
                 "Number-step restart", "Custom-shape management",
                 "Import and export PNG drawings", "Rotate toolbar", "Hide toolbar in the tray" }),
                 "Tips lists the topics in order");
@@ -524,7 +529,7 @@ namespace Wordsmith
             var keyCaps = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<InlineUIContainer>())
                 .Select(inline => ((TextBlock)((Border)inline.Child).Child).Text);
             Check(keyCaps.SequenceEqual(new[] { "Ctrl", "Ctrl", "Ctrl+A", "Alt", "Shift", "Enter", "Shift+Enter",
-                "Esc", "Space", "Enter", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
+                "Esc", "Ctrl+A", "Space", "Enter", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z" }), "Tips renders every keyboard shortcut as a keycap");
             var menuNames = tips.SelectMany(row => ((TextBlock)row.Children[1]).Inlines.OfType<Run>())
                 .Where(run => run.FontWeight == FontWeights.Bold && run.Foreground == ThemeColors.Muted).Select(run => run.Text);
             Check(menuNames.SequenceEqual(new[] { "Select shapes", "Number steps", "Select shapes", "Math", "Ω", "Tooltips",
@@ -2265,6 +2270,8 @@ namespace Wordsmith
             var doc = studio.Document;
             var rail = new WindowInteropHelper(studio.Rail).Handle;
             studio.Run(CommandIds.Pen);
+            // Return keyboard focus to the drawing surface after temporary selection.
+            studio.Overlay.Activate(); studio.Overlay.Focus(); Pump();
             DragOnOverlay(hwnd, 130, 120, 160, 130);
             var stroke = doc.Marks.Single();
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x5A, 0x002C0001));
@@ -3064,12 +3071,12 @@ namespace Wordsmith
                 textMenu.Items[textMenu.Items.Count - 1] == SelectionAction(textMenu, "Delete"),
                 "Edit text and the final Delete command have separate sections");
             Choose(textMenu, "Edit text");
-            var editor = Keyboard.FocusedElement as TextBox;
+            var editor = Keyboard.FocusedElement as AnnotationBox;
             var layer = (Canvas)studio.Overlay.Content;
             var inset = new Point(EditorLayout.TextInset, EditorLayout.TextInset);
             var position = editor == null ? null : editor.TransformToAncestor(layer);
             Check(editor != null && editor.Text == note.Caption && editor.FontSize == Mark.FontSize(note.Width) &&
-                ((SolidColorBrush)editor.Foreground).Color == note.Color &&
+                editor.Typing.Foreground == note.Color &&
                 (position.Transform(inset) - note.Points[0]).Length < .01 &&
                 (position.Transform(inset + new Vector(10, 0)) - position.Transform(inset) - transform.Transform(new Vector(10, 0))).Length < .01 &&
                 (position.Transform(inset + new Vector(0, 10)) - position.Transform(inset) - transform.Transform(new Vector(0, 10))).Length < .01,
@@ -3095,6 +3102,9 @@ namespace Wordsmith
             WithShift(() => PressKey(hwnd, 0x0D, 0x001C0001));
             Check(layer.Children.Contains(editor) && editor.Text.Contains("\n"), "Shift+Enter inserts a line break without saving");
             editor.AppendText("Second line");
+            editor.Select(2, 6);
+            Click(FindButton(studio.Overlay, "Bold (Ctrl+B)"));
+            var formatted = editor.Value;
             PressKey(hwnd, 0x0D, 0x001C0001);
             var edited = doc.Marks[1];
             Check(!layer.Children.Contains(editor) && edited != note && edited.Color == note.Color && edited.Width == note.Width &&
@@ -3110,15 +3120,17 @@ namespace Wordsmith
             DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
-            editor = Keyboard.FocusedElement as TextBox;
+            editor = Keyboard.FocusedElement as AnnotationBox;
             Check(editor != null && editor.Text == edited.Caption, "Double-clicking a text annotation opens it for editing");
+            Check(editor.Value.Same(formatted) && editor.Value.At(3).Style.Bold && !editor.Value.At(9).Style.Bold &&
+                edited.Placement == note.Placement, "Reopening scaled and rotated text retains formatting across document undo and redo");
             editor.Text = "Discard";
             PressKey(hwnd, 0x1B, 0x00010001);
             Check(!layer.Children.Contains(editor) && doc.Marks[1] == edited, "Escape cancels the text edit");
 
             center = edited.VisibleBounds.TopLeft + new Vector(edited.VisibleBounds.Width / 2, edited.VisibleBounds.Height / 2);
             Choose(RightClickOverlay(studio, hwnd, (int)center.X, (int)center.Y), "Edit text");
-            ((TextBox)Keyboard.FocusedElement).Text = "Click to save";
+            ((AnnotationBox)Keyboard.FocusedElement).Text = "Click to save";
             DragOnOverlay(hwnd, 55, 275, 55, 275);
             var menu = RightClickOverlay(studio, hwnd, 55, 275);
             Check(doc.Marks[1].Caption == "Click to save" && menu.IsOpen &&
@@ -4423,7 +4435,7 @@ namespace Wordsmith
                 samples.Skip(1).All(pixels => pixels.Zip(samples[0], (actual, expected) => Math.Abs(actual - expected)).All(delta => delta <= 5)),
                 "Block icons render consistently across rows at " + dpi.DpiScaleX * 100 + "%");
         }
-        private static void VerifySpelling(Studio studio, IntPtr hwnd, TextBox edit)
+        private static void VerifySpelling(Studio studio, IntPtr hwnd, AnnotationBox edit)
         {
             var overlay = studio.Overlay;
             var button = FindButton(overlay, UiText.SpellCheck);
@@ -4504,7 +4516,7 @@ namespace Wordsmith
             Pump();
             var underlineButton = FindButton(overlay, "Underline (Ctrl+U)");
             Click(underlineButton);
-            Check(edit.TextDecorations.Contains(TextDecorations.Underline[0]) &&
+            Check(edit.Typing.Style.Decorations.Contains(TextDecorations.Underline[0]) &&
                 !VisualTreeHelper.GetDrawing(marks).Bounds.IsEmpty && edit.IsKeyboardFocused,
                 "Underline preserves spelling waves without a focus change");
             var waveBounds = VisualTreeHelper.GetDrawing(marks).Bounds;
@@ -4561,10 +4573,17 @@ namespace Wordsmith
                 "Correcting a marked word clears only its wave before leaving it");
             edit.Text = "mispelled test mispelled";
             WaitForSpelling(marks);
+            edit.Select(4, 5);
+            Click(FindButton(overlay, "Bold (Ctrl+B)"));
+            edit.CaretIndex = edit.Text.Length;
+            Check(marks.Issues.Count == 2 && edit.Value.At(5).Style.Bold, "Spelling spans formatted text without splitting a word");
+            Save(RenderOverlayRegion(edit), "mixed-spelling.png");
             open();
             Save(RenderPopup(edit.ContextMenu), "spelling-menu.png");
             Choose(edit.ContextMenu, "misspelled");
             Check(edit.Text == "misspelled test mispelled", "Choosing a suggestion changes only that occurrence");
+            Check(!edit.Value.At(0).Style.Bold && edit.Value.At(5).Style.Bold && !edit.Value.At(16).Style.Bold,
+                "A spelling correction preserves emphasis on unchanged letters and other occurrences");
             edit.Undo(); Pump();
             Check(edit.Text == "mispelled test mispelled", "A spelling correction is one editor undo");
             WaitForSpelling(marks);
@@ -4583,7 +4602,7 @@ namespace Wordsmith
             overlay.FinishText(false);
             studio.Run("Text"); Pump();
             DragOnOverlay(hwnd, 25, 25, 25, 25);
-            edit = (TextBox)Keyboard.FocusedElement;
+            edit = (AnnotationBox)Keyboard.FocusedElement;
             layer = AdornerLayer.GetAdornerLayer(edit);
             Check(edit.ContextMenu != null && layer.GetAdorners(edit) != null, "Enabling the preference checks new drafts");
             marks = layer.GetAdorners(edit).OfType<SpellingMarks>().Single();
@@ -4600,7 +4619,7 @@ namespace Wordsmith
             Check(!marks.Issues.Any(i => i.Word == "mispelled") && marks.Issues.Any(i => i.Word == "speling"),
                 "A saved word stays accepted during mixed-language edits");
             var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, UiText.SpellCheck) != null);
-            Save(RenderPopup(bar), "spelling-toolbar.png");
+            Save(RenderOverlayRegion(bar), "spelling-toolbar.png");
             studio.Prefs.SpellingWords.Clear();
             studio.Prefs.SpellCheck = false;
             studio.SavePreferences();
@@ -4634,11 +4653,11 @@ namespace Wordsmith
 
             Check((string)((ToolTip)toggle.ToolTip).Content == "Highlight mode" &&
                 mode() == "Off" && toggle.Background == Brushes.Transparent, "H starts off with the Highlight mode tooltip");
-            Save(RenderPopup(bar), "highlight-off.png");
+            Save(RenderOverlayRegion(bar), "highlight-off.png");
             Click(toggle);
             Check(mode() == "Line highlight" && current() == Theme.ColorOf(InkColors.Yellow) &&
                 band.Height < band.Width && band.Background == ThemeColors.Mint, "H starts a yellow line highlight and shows a stripe");
-            Save(RenderPopup(bar), "highlight-line.png");
+            Save(RenderOverlayRegion(bar), "highlight-line.png");
             pick("#E28223CC", "Apply");
             var orange = Color.FromArgb(204, 226, 130, 35);
             Check(mode() == "Line highlight" && current() == orange, "Applying a color keeps line mode active");
@@ -4647,7 +4666,7 @@ namespace Wordsmith
             Click(toggle);
             Check(mode() == "Full background" && current() == orange && band.Height == band.Width,
                 "One click fills the full background with the same color and opacity and shows a square");
-            Save(RenderPopup(bar), "highlight-full.png");
+            Save(RenderOverlayRegion(bar), "highlight-full.png");
             Click(toggle);
             Check(mode() == "Off" && current().A == 0 && toggle.Background == Brushes.Transparent,
                 "The third click turns highlighting off and clears the swatch");
@@ -4727,7 +4746,284 @@ namespace Wordsmith
             search.Clear();
             Pump();
         }
-        private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, TextBox edit)
+        // Include list markers, box fill and spelling adorners in the capture.
+        private static BitmapSource RenderOverlayRegion(FrameworkElement control)
+        {
+            Pump();
+            var window = Window.GetWindow(control);
+            var area = new Rect(control.TranslatePoint(new Point(), window), control.RenderSize);
+            area.Inflate(6, 6);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) {
+                dc.DrawRectangle(ThemeColors.Surface, null, new Rect(area.Size));
+                dc.DrawRectangle(new VisualBrush(window) { Viewbox = area, ViewboxUnits = BrushMappingMode.Absolute },
+                    null, new Rect(area.Size));
+            }
+            var image = new RenderTargetBitmap((int)Math.Ceiling(area.Width), (int)Math.Ceiling(area.Height),
+                96, 96, PixelFormats.Pbgra32);
+            image.Render(visual);
+            return image;
+        }
+
+        private static void VerifyAutomaticTextWidth(Studio studio, IntPtr hwnd)
+        {
+            studio.Run("Size3");
+            studio.Run("Text");
+            Pump();
+            DragOnOverlay(hwnd, 100, 150, 100, 150);
+            var edit = (AnnotationBox)Keyboard.FocusedElement;
+            double width = edit.ActualWidth, height = edit.ActualHeight;
+            var origin = edit.GetRectFromCharacterIndex(0).TopLeft;
+            // Inspect each intermediate layout. The last letter alone can hide
+            // a word that wrapped for one keystroke before the box grew.
+            foreach (char c in "hello world") {
+                SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+                var last = edit.GetRectFromCharacterIndex(edit.Text.Length - 1, true);
+                Check(edit.ActualHeight == height && last.Top == origin.Y &&
+                    edit.GetRectFromCharacterIndex(0).TopLeft == origin,
+                    "Automatic width keeps the line and its origin stable after typing " + edit.Text);
+            }
+            Check(edit.ActualWidth > width && edit.Text == "hello world", "The editor grows past its initial width");
+            PressKey(hwnd, 0x1B, 0x00010001);
+        }
+
+        private static void VerifyListDeletion(Studio studio, IntPtr hwnd, AnnotationBox edit)
+        {
+            Action backspace = () => PressKey(hwnd, 0x08, 0x000E0001);
+            foreach (var list in new[] { ParagraphList.Bullets, ParagraphList.Numbers }) {
+                var button = FindButton(studio.Overlay, list == ParagraphList.Bullets ? "Bulleted list" : "Numbered list");
+                edit.Text = "One\r\nTwo";
+                edit.SelectAll();
+                Click(button);
+                edit.Select(5, 2);
+                Click(FindButton(studio.Overlay, "Bold (Ctrl+B)"));
+                edit.CaretIndex = 5;
+                Pump();
+                var original = edit.Value;
+                backspace();
+                Check(edit.Text == original.Text && edit.CaretIndex == 5 && edit.Value.At(0).Style.List == list &&
+                    edit.Value.At(5).Style.Bold && edit.Value.At(7).Style.List == ParagraphList.None &&
+                    edit.Document.Blocks.LastBlock.Margin == new Thickness(0) && AutomationProperties.GetItemStatus(button) == "Off",
+                    list + " Backspace removes only the current marker and indent, preserving styled text");
+                edit.Undo(); Pump();
+                Check(edit.Value.Same(original) && edit.CaretIndex == 5 && AutomationProperties.GetItemStatus(button) == "On",
+                    list + " undo restores the marker in one step");
+                var other = list == ParagraphList.Bullets ? ParagraphList.Numbers : ParagraphList.Bullets;
+                Click(FindButton(studio.Overlay, other == ParagraphList.Bullets ? "Bulleted list" : "Numbered list"));
+                edit.Select(0, 5);
+                PressDelete(hwnd);
+                Check(edit.Text == "Two" && edit.Typing.Style.List == other && edit.Value.At(0).Style.Bold,
+                    list + " deleting a complete item keeps the next paragraph's own list and formatting");
+                edit.Undo();
+                edit.Undo();
+                edit.CaretIndex = edit.Text.Length;
+                WithShift(() => PressKey(hwnd, 0x0D, 0x001C0001));
+                backspace();
+                Check(edit.Text == original.Text + "\r\n" && edit.Typing.Style.List == ParagraphList.None &&
+                    edit.Value.At(5).Style.List == list, list + " Backspace exits an empty item without joining lines");
+                edit.Undo(); Pump();
+                PressDelete(hwnd);
+                Check(edit.Text == original.Text + "\r\n" && edit.Typing.Style.List == ParagraphList.None,
+                    list + " Delete clears an empty marker");
+                backspace();
+                Check(edit.Text == original.Text && edit.Typing.Style.List == list,
+                    list + " a subsequent Backspace removes the line break normally");
+                edit.CaretIndex = 0;
+                PressDelete(hwnd);
+                Check(edit.Text.StartsWith("ne") && edit.Typing.Style.List == list,
+                    list + " forward Delete still removes the next letter");
+                WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x41, 0x001E0001));
+                PressDelete(hwnd);
+                Check(edit.Text.Length == 0 && edit.Typing.Style.List == ParagraphList.None,
+                    list + " deleting the entire list leaves no marker");
+                Click(button);
+                backspace();
+                Check(edit.Typing.Style.List == ParagraphList.None && edit.Text == "",
+                    list + " Backspace clears a marker in a new empty text box");
+            }
+        }
+
+        private static void VerifyMixedEditing(Studio studio, IntPtr hwnd, AnnotationBox edit)
+        {
+            var previousHighlight = studio.LastHighlightColor;
+            var overlay = studio.Overlay;
+            Action<string> click = name => Click(FindButton(overlay, name));
+            Action<string> type = text => {
+                foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
+                Pump();
+            };
+            edit.Text = "Quick brown fox";
+            edit.Select(0, 5);
+            click("Bold (Ctrl+B)");
+            click("Underline (Ctrl+U)");
+            Check(edit.SelectedText == "Quick" && edit.Value.At(2).Style.Bold && edit.Value.At(2).Style.Underline &&
+                !edit.Value.At(5).Style.Bold, "Emphasis preserves the selection and stops at its boundary");
+            edit.Select(6, 5);
+            click("Italic (Ctrl+I)");
+            click("Font family");
+            var search = (TextBox)Keyboard.FocusedElement;
+            search.Text = "Consolas"; Pump();
+            Click(PopupButton("Consolas"));
+            Check(edit.SelectedText == "brown" && edit.Value.At(8).Style.Font == "Consolas" && edit.Value.At(8).Style.Italic &&
+                !edit.Value.At(4).Style.Italic, "Font selection and italic apply only to the selected word");
+            edit.Select(0, 11);
+            var bold = FindButton(overlay, "Bold (Ctrl+B)");
+            Check(AutomationProperties.GetItemStatus(bold) == "Mixed" && FindText(FindButton(overlay, "Font family"), "Mixed ▾"),
+                "The toolbar indicates mixed font families and emphasis");
+            var bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Text styles") != null);
+            Save(RenderOverlayRegion(bar), "mixed-toolbar.png");
+            Click(bold);
+            Check(edit.Value.At(9).Style.Bold && edit.Value.At(9).Style.Italic && !edit.Value.At(12).Style.Bold,
+                "A mixed toggle enables that property while preserving other formatting");
+            edit.Undo(); Pump();
+            Check(!edit.Value.At(9).Style.Bold && edit.SelectedText == "Quick brown", "Undo restores formatting and selection");
+            edit.Redo(); Pump();
+            Check(edit.Value.At(9).Style.Bold, "Redo reapplies a formatting change");
+            edit.Undo();
+            edit.Select(12, 3);
+            click("Highlight mode");
+            Check(edit.Value.At(13).Style.Highlight && !edit.Value.At(8).Style.Highlight, "Highlight is restricted to selected text");
+            click("Text styles");
+            Click(PopupButton("Highlight"));
+            Check(edit.Value.At(13).Foreground == Colors.Black && edit.Value.At(9).Style.Italic,
+                "A style preset changes selected characters without replacing the adjacent style");
+            edit.CaretIndex = 5;
+            click("Strikethrough");
+            type("ly");
+            Check(edit.Text == "Quickly brown fox" && edit.Value.At(5).Style.Strike &&
+                !edit.Value.At(4).Style.Strike && edit.Value.At(9).Style.Italic, "A caret toggle affects new characters and shifts subsequent runs");
+            edit.CaretIndex = edit.Text.Length;
+            Save(RenderOverlayRegion(edit), "mixed-character.png");
+            Action<string, string> pick = (name, hex) => {
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+                    var picker = Application.Current.Windows.OfType<InkColorPicker>().Single();
+                    ((TextBox)((Border)picker.Content).FindName("Hex")).Text = hex;
+                    Click(FindButton(picker, "Apply"));
+                }), DispatcherPriority.ApplicationIdle);
+                click(name);
+            };
+            edit.Select(8, 5);
+            var beforeColor = edit.Value;
+            pick("Text color and opacity", "#FFAE55CC");
+            Check(edit.Value.At(8).Foreground == Color.FromArgb(204, 255, 174, 85) && edit.Value.At(12).Style.Italic &&
+                edit.Value.At(13).Foreground == beforeColor.At(13).Foreground && edit.SelectedText == "brown",
+                "Text color and opacity affect just the selected range");
+            edit.CaretIndex = 1;
+            pick("Background color and opacity", "#223344AA");
+            Check(edit.Value.Paper == Color.FromArgb(170,34,51,68) && edit.Value.At(15).Style.Highlight,
+                "A box background preserves independently highlighted ranges");
+            Save(RenderOverlayRegion(edit), "mixed-colors.png");
+            edit.Undo();
+            edit.Undo();
+            Check(edit.Value.Same(beforeColor) && edit.SelectedText == "brown", "Each applied color has one undo step");
+            edit.SelectAll();
+            var data = edit.CopyData();
+            var saved = edit.Value;
+            edit.Text = "";
+            edit.PasteData(data); Pump();
+            Check(edit.Value.Same(saved) && data.GetDataPresent(DataFormats.Rtf) &&
+                data.GetData(DataFormats.UnicodeText) as string == saved.Text, "Copy and paste preserve mixed runs with RTF and plain text fallbacks");
+            edit.Undo();
+            Check(edit.Text == "", "One undo removes a formatted paste");
+            edit.Redo();
+            edit.Select(8, 5);
+            edit.PasteData(new DataObject(DataFormats.UnicodeText, "red"));
+            Check(edit.Text == "Quickly red fox" && edit.Value.At(8).Style.Italic && edit.Value.At(13).Style.Highlight,
+                "Plain paste adopts the insertion format and preserves adjacent runs");
+
+            var external = new DataObject();
+            external.SetText("one two");
+            external.SetData(DataFormats.Rtf, @"{\rtf1\ansi one \b two\b0}");
+            edit.SelectAll();
+            edit.PasteData(external);
+            Check(edit.Text == "one two" && !edit.Value.At(0).Style.Bold && edit.Value.At(5).Style.Bold,
+                "Pasting RTF imports supported emphasis from another application");
+            external.SetData(DataFormats.Rtf, @"{\rtf1\ansi{\pict 00}}");
+            external.SetText("plain text");
+            edit.SelectAll();
+            edit.PasteData(external);
+            Check(edit.Text == "plain text" && edit.Value.Count == 1, "Unsupported clipboard objects fall back to plain text");
+            click("Text styles");
+            Click(PopupButton("Plain"));
+            edit.Text = "aaaaaa";
+            edit.Select(2, 2);
+            click("Bold (Ctrl+B)");
+            edit.CaretIndex = 0;
+            click("Bold (Ctrl+B)");
+            type("a");
+            Check(edit.Value.At(0).Style.Bold && !edit.Value.At(1).Style.Bold && edit.Value.At(3).Style.Bold &&
+                !edit.Value.At(5).Style.Bold, "Typing among repeated characters shifts formatting at the actual insertion point");
+            edit.CaretIndex = 3;
+            PressKey(hwnd, 0x08, 0x000E0001);
+            Check(edit.Text == "aaaaaa" && edit.CaretIndex == 2 && !edit.Value.At(1).Style.Bold &&
+                edit.Value.At(2).Style.Bold && edit.Value.At(3).Style.Bold && !edit.Value.At(4).Style.Bold,
+                "Backspace at a style boundary removes only the preceding character");
+            PressDelete(hwnd);
+            Check(edit.Text == "aaaaa" && edit.Value.At(2).Style.Bold && !edit.Value.At(3).Style.Bold,
+                "Delete at a style boundary removes only the following character");
+            edit.Select(1, 3);
+            type("b");
+            Check(edit.Text == "aba" && edit.Value.At(0).Style.Bold && !edit.Value.At(1).Style.Bold && edit.Value.Count == 2,
+                "Typing across mixed formatting coalesces matching neighbors");
+            click("Text styles");
+            Click(PopupButton("Plain"));
+            edit.Text = "First item\r\nSecond item\r\nمرحبا بالعالم";
+            edit.Select(0, edit.Text.IndexOf("مرحبا", StringComparison.Ordinal));
+            click("Numbered list");
+            Check(edit.Value.At(0).Style.List == ParagraphList.Numbers && edit.Value.At(16).Style.List == ParagraphList.Numbers &&
+                edit.Value.At(edit.Text.Length).Style.List == ParagraphList.None, "Paragraph selection excludes a trailing untouched paragraph");
+            edit.CaretIndex = edit.Text.Length;
+            click("Align right");
+            click("Bulleted list");
+            Check(edit.Document.Blocks.LastBlock.FlowDirection == FlowDirection.RightToLeft &&
+                edit.Document.Blocks.FirstBlock.FlowDirection == FlowDirection.LeftToRight &&
+                edit.Value.At(0).Style.Alignment == TextAlignment.Left, "Bidirectional paragraphs keep separate list, direction and alignment settings");
+            WithShift(() => PressKey(hwnd, 0x0D, 0x001C0001));
+            type("test");
+            Check(edit.Text.EndsWith("\r\ntest") && edit.Value.At(edit.Text.Length).Style.List == ParagraphList.Bullets,
+                "Shift+Enter inherits the current paragraph list");
+            edit.Select(0, 5);
+            click("Bold (Ctrl+B)");
+            edit.CaretIndex = edit.Text.Length;
+            Save(RenderOverlayRegion(edit), "mixed-paragraphs.png");
+            edit.SelectAll();
+            var paragraphs = edit.CopyData();
+            saved = edit.Value;
+            edit.Text = "";
+            edit.PasteData(paragraphs);
+            Check(edit.Value.Same(saved), "Multi-paragraph paste preserves list and RTL formatting");
+            WithShift(() => PressKey(hwnd, 0x0D, 0x001C0001));
+            click("Numbered list");
+            edit.SelectAll();
+            var trailing = edit.CopyData();
+            saved = edit.Value;
+            edit.Text = "";
+            edit.PasteData(trailing);
+            Check(edit.Value.Same(saved) && edit.Typing.Style.List == ParagraphList.Numbers,
+                "A pasted empty final paragraph keeps its own list style");
+            click("Text styles");
+            Click(PopupButton("Plain"));
+            edit.Text = @"Area $A=\pi r^2$ and x";
+            edit.Select(0, 4);
+            click("Bold (Ctrl+B)");
+            edit.Select(9, 2);
+            click("Highlight mode");
+            Check(edit.SelectedText == "pi" && edit.Value.At(15).Style.Highlight,
+                "Formatting part of an inline equation targets the formula as a unit and keeps the selection");
+            click("Text styles");
+            Click(PopupButton("Highlight"));
+            edit.CaretIndex = edit.Text.Length;
+            Save(RenderOverlayRegion(bar), "mixed-equations.png");
+            Check(edit.Text.Contains(@"\pi") && edit.Value.At(5).Style.Highlight && !edit.Value.At(18).Style.Highlight,
+                "Formatting an inline formula preserves its original source and surrounding styles");
+            click("Text styles");
+            Click(PopupButton("Plain"));
+            edit.Text = "";
+            studio.LastHighlightColor = previousHighlight;
+        }
+
+        private static void VerifyFormattingBar(Studio studio, IntPtr hwnd, AnnotationBox edit)
         {
             var overlay = studio.Overlay;
             foreach (var name in new[] { "Font family", "Text styles", "Text direction" }) {
@@ -4752,7 +5048,7 @@ namespace Wordsmith
             var rtl = PopupButton("Right to Left");
             Save(RenderPopup((StackPanel)rtl.Parent), "text-directions.png");
             Click(rtl);
-            Check(edit.FlowDirection == FlowDirection.RightToLeft, "The direction menu applies RTL");
+            Check(edit.Document.Blocks.FirstBlock.FlowDirection == FlowDirection.RightToLeft, "The direction menu applies RTL");
             Click(FindButton(overlay, "Text direction"));
             Click(PopupButton("Auto"));
             edit.Text = "First line of text\r\nSecond";
@@ -4760,26 +5056,26 @@ namespace Wordsmith
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Highlight"));
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
-            Check(edit.TextDecorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S strikes through the current annotation");
+            Check(edit.Typing.Style.Decorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S strikes through the current annotation");
             WithModifier(0x11, 0xA2, () => PressKey(hwnd, 0x53, 0x001F0001));
-            Check(!edit.TextDecorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S toggles strikethrough off");
+            Check(!edit.Typing.Style.Decorations.Contains(TextDecorations.Strikethrough[0]), "Ctrl+S toggles strikethrough off");
             Click(FindButton(overlay, "Bold (Ctrl+B)"));
             Click(FindButton(overlay, "Numbered list"));
-            Check(edit.FontWeight == FontWeights.Bold && edit.Padding.Left > 10 && edit.Text.StartsWith("First"),
+            Check(edit.Typing.Style.Weight == FontWeights.Bold && edit.Document.Blocks.FirstBlock.Margin.Left > 10 && edit.Text.StartsWith("First"),
                 "List formatting preserves the editable text and reserves space for markers");
             var layer = (Canvas)overlay.Content;
             var bar = layer.Children.OfType<Border>().Single(b => FindButton(b, "Text styles") != null);
-            Save(RenderPopup(bar), "text-toolbar-check.png");
+            Save(RenderOverlayRegion(bar), "text-toolbar-check.png");
             int right = (int)Math.Round(Canvas.GetLeft(edit) + edit.ActualWidth);
             int middle = (int)Math.Round(Canvas.GetTop(edit) + edit.ActualHeight / 2);
             DragOnOverlay(hwnd, right, middle, 205, middle);
-            Check(edit.TextWrapping == TextWrapping.Wrap && edit.LineCount > 2 && edit.FontSize == Mark.FontSize(9),
+            Check(edit.GetRectFromCharacterIndex(edit.Text.Length).Top > edit.GetRectFromCharacterIndex(0).Bottom && edit.FontSize == Mark.FontSize(9),
                 "Dragging the editing grip wraps lines without changing pen size");
             edit.Text = "UninterruptedLongWord";
             Pump();
             var wrapped = new TextLayout(edit.Text, new AnnotationStyle { List = ParagraphList.Numbers, Bold = true },
                 edit.FontSize, edit.ActualWidth - 2 * EditorLayout.TextInset, new Point());
-            Check(edit.LineCount > 1 && Math.Abs(edit.ActualHeight - 2 * EditorLayout.TextInset - wrapped.Frame.Height) < 2,
+            Check(edit.GetRectFromCharacterIndex(edit.Text.Length).Top > edit.GetRectFromCharacterIndex(0).Top && Math.Abs(edit.ActualHeight - 2 * EditorLayout.TextInset - wrapped.Frame.Height) < 2,
                 "Long words wrap to the same height in the editor and on the canvas without ellipsis");
             edit.Text = "مرحبا بالعالم\r\nالخط الثاني";
             foreach (string side in new[] { "Left", "Right" }) {
@@ -4788,7 +5084,7 @@ namespace Wordsmith
                 Check((string)tip.Content == title + " (" + side + " Ctrl+Shift)", title + " shows its keyboard hint");
             }
             Click(FindButton(overlay, "Align right"));
-            Check(edit.FlowDirection == FlowDirection.RightToLeft, "The inline editor detects Arabic while typing");
+            Check(edit.Document.Blocks.FirstBlock.FlowDirection == FlowDirection.RightToLeft, "The inline editor detects Arabic while typing");
             Click(FindButton(overlay, "Font family"));
             var search = Keyboard.FocusedElement as TextBox;
             Check(search != null && search.Name == "FontSearch", "The font menu focuses its search field");
@@ -4822,14 +5118,14 @@ namespace Wordsmith
             search.Text = "oNSOla";
             Pump();
             Click(PopupButton("Consolas"));
-            Check(edit.FontFamily.Source == "Consolas", "The font chooser applies the selected family");
+            Check(edit.Typing.Style.Family.Source == "Consolas", "The font chooser applies the selected family");
             Click(FindButton(overlay, "Font family"));
             search = (TextBox)Keyboard.FocusedElement;
             search.Text = "Consolas";
             Pump();
             search.Text = "Segoe UI";
             PressKey(((HwndSource)PresentationSource.FromVisual(search)).Handle, 0x0D, 0x001C0001);
-            Check(edit.FontFamily.Source == "Segoe UI", "Enter applies the latest font query before results redraw");
+            Check(edit.Typing.Style.Family.Source == "Segoe UI", "Enter applies the latest font query before results redraw");
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Save current formatting"));
             var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Preferences));
@@ -4844,11 +5140,13 @@ namespace Wordsmith
             Click(PopupButton("Replace with current formatting"));
             var foreground = FindButton(overlay, "Text color and opacity");
             var background = FindButton(overlay, "Background color and opacity");
-            var fillPath = layer.Children.OfType<Canvas>().SelectMany(c => c.Children.OfType<System.Windows.Shapes.Path>())
-                .First(p => BrushColor(p.Fill) == Theme.ColorOf(InkColors.Yellow));
+            edit.SelectAll();
             foreach (var swatch in new[] { foreground, background }) {
                 bool fill = swatch == background;
-                Func<Color?> preview = () => BrushColor(fill ? fillPath.Fill : edit.Foreground);
+                Func<Color?> preview = () => {
+                    var run = (Run)((Paragraph)edit.Document.Blocks.FirstBlock).Inlines.FirstInline;
+                    return BrushColor(fill ? run.Background : run.Foreground);
+                };
                 var original = preview();
                 foreach (string action in new[] { "Cancel", "Apply" }) {
                     bool live = false;
@@ -4868,7 +5166,7 @@ namespace Wordsmith
             Click(PopupButton("Plain"));
             Click(FindButton(overlay, "Text styles"));
             Click(PopupButton("Custom 1"));
-            Check(edit.FontStyle == FontStyles.Italic && edit.FontWeight == FontWeights.Bold, "Custom styles are editable and reusable");
+            Check(edit.Typing.Style.Slant == FontStyles.Italic && edit.Typing.Style.Weight == FontWeights.Bold, "Custom styles are editable and reusable");
             Click(FindButton(overlay, "Text styles"));
             Check(PopupButton("Custom 1").ToolTip == null, "Saved style names have no tooltip");
             Click(PopupButton("Remove custom style"));
@@ -4906,7 +5204,8 @@ namespace Wordsmith
             DragOnOverlay(hwnd, x, y, x, y);
             Mouse(hwnd, 0x0203, 1, x, y);
             Mouse(hwnd, 0x0202, 0, x, y);
-            Check(edit.TextWrapping == TextWrapping.NoWrap, "Double-clicking the grip restores automatic width");
+            edit.Text = new string('W', 30); Pump();
+            Check(edit.Width > 400 && edit.GetRectFromCharacterIndex(0).Top == edit.GetRectFromCharacterIndex(29).Top, "Double-clicking the grip restores automatic width");
         }
 
         private static void VerifyEquations(Studio studio, IntPtr hwnd)
@@ -4946,7 +5245,7 @@ namespace Wordsmith
 
             studio.Run("Text"); Pump();
             DragOnOverlay(hwnd, 100, 150, 100, 150);
-            var edit = (TextBox)Keyboard.FocusedElement;
+            var edit = (AnnotationBox)Keyboard.FocusedElement;
             var overlay = studio.Overlay;
             Action<string> type = text => {
                 foreach (char c in text) SendMessage(hwnd, 0x0102, new IntPtr(c), new IntPtr(1));
@@ -4980,11 +5279,11 @@ namespace Wordsmith
             edit.Text = "H2O";
             edit.Select(1, 1);
             Click(FindButton(overlay, "Subscript"));
-            Check(edit.Text == "H₂O", "Subscript converts selected characters");
+            Check(edit.Text == "H2O" && edit.Value.At(1).Style.Script == ScriptMode.Subscript, "Subscript formats the selected source character");
             edit.CaretIndex = edit.Text.Length;
             Click(FindButton(overlay, "Superscript"));
             type("23"); space(); type("4");
-            Check(edit.Text == "H₂O²³ 4", "Superscript typing stops at a space");
+            Check(edit.Text == "H2O23 4" && edit.Value.At(3).Style.Script == ScriptMode.Superscript && edit.Value.At(6).Style.Script == ScriptMode.Normal, "Superscript typing stops at a space");
             edit.SelectAll();
             Click(FindButton(overlay, "Symbols"));
             var symbols = MenuScroll(PopupButton("±"));
@@ -5029,14 +5328,14 @@ namespace Wordsmith
             Check(edit.Text == @"\alpha >= \beta", "Live math preview preserves typed shorthand in the source");
             setInk(InkColors.Magenta);
             Check(panel.Background == ThemeColors.Surface, "Magenta equations use the dark preview");
-            Save(RenderPopup(bar), "equation-magenta.png");
+            Save(RenderOverlayRegion(bar), "equation-magenta.png");
             setInk(InkColors.Black);
             Check(panel.Background == ThemeColors.Whiteboard, "Black equations keep a legible light preview");
             setInk(InkColors.Cyan);
             Check(panel.Background == ThemeColors.Surface, "Cyan equations return to the dark preview");
             string shorthand = quadratic.Replace(@"\pm", "+-");
             edit.Text = shorthand; Pump();
-            Save(RenderPopup(bar), "equation-toolbar.png");
+            Save(RenderOverlayRegion(bar), "equation-toolbar.png");
             PressKey(hwnd, 0x0D, 0x001C0001);
             var mark = studio.Document.Marks.Last();
             Check(mark.Style.Equation && mark.Caption == shorthand && mark.TextFrame.Height > Mark.FontSize(mark.Width),
@@ -5060,7 +5359,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
-            edit = Keyboard.FocusedElement as TextBox;
+            edit = Keyboard.FocusedElement as AnnotationBox;
             Check(edit != null && edit.Text == shorthand && FindButton(overlay, "Equation mode").Background == ThemeColors.Active,
                 "Double-click reopens an equation in source mode");
             edit.Text = @"\sqrt{2}";
@@ -5071,7 +5370,7 @@ namespace Wordsmith
 
             studio.Run("Text"); Pump();
             DragOnOverlay(hwnd, 110, 240, 110, 240);
-            edit = (TextBox)Keyboard.FocusedElement;
+            edit = (AnnotationBox)Keyboard.FocusedElement;
             bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
             panel = ((StackPanel)bar.Child).Children.OfType<Border>().Single();
             var preview = (Canvas)((Viewbox)((Grid)panel.Child).Children[0]).Child;
@@ -5100,7 +5399,7 @@ namespace Wordsmith
             Check(edit.Text == mixed && preview.IsVisible && preview.Width == expected.Frame.Width &&
                 preview.Height == expected.Frame.Height && FindButton(overlay, "Equation mode").Background != ThemeColors.Active,
                 "The live preview combines text and equations without entering standalone Math mode");
-            Save(RenderPopup(bar), "inline-equations-toolbar.png");
+            Save(RenderOverlayRegion(bar), "inline-equations-toolbar.png");
             type(@"\theta"); space();
             Check(edit.Text == mixed + "θ", "Space resumes symbol replacement after the closing dollar sign");
             edit.Text = mixed; Pump();
@@ -5114,7 +5413,7 @@ namespace Wordsmith
             DragOnOverlay(hwnd, (int)ink.X, (int)ink.Y, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0203, 1, (int)ink.X, (int)ink.Y);
             Mouse(hwnd, 0x0202, 0, (int)ink.X, (int)ink.Y);
-            edit = Keyboard.FocusedElement as TextBox;
+            edit = Keyboard.FocusedElement as AnnotationBox;
             Check(edit != null && edit.Text == mixed, "Double-click reopens inline equations with their exact delimiters and commands");
             edit.Text = "Plain text"; Pump();
             bar = ((Canvas)overlay.Content).Children.OfType<Border>().Single(b => FindButton(b, "Equation mode") != null);
@@ -5178,6 +5477,46 @@ namespace Wordsmith
                 Check(legacy.Caption == mixed && legacy.LiteralDollars && legacy.TextFrame != mark.TextFrame,
                     "Older PNGs retain their literal dollar signs and original layout");
             }
+        }
+
+        private static void VerifyRichLayout()
+        {
+            var normal = new TextPreset { Foreground = Colors.White };
+            string text = "The quick brown fox jumps\r\nWater H2O and energy $E=mc^2$\r\nمرحبا بالعالم";
+            var plain = RichCaption.Plain(text, normal);
+            var rich = plain.WithPaper(Theme.ColorOf("#202830"))
+                .Change(4, 9, p => { p.Style.Bold = true; p.Foreground = Colors.Cyan; return p; })
+                .Change(10, 15, p => { p.Style.Italic = true; p.Style.Underline = true; p.Foreground = Colors.Orange; return p; })
+                .Change(16, 19, p => { p.Style.Highlight = true; p.Style.Background = Colors.Gold; p.Foreground = Colors.Black; return p; })
+                .Change(20, 25, p => { p.Style.Strike = true; return p; })
+                .Change(34, 35, p => { p.Style.Script = ScriptMode.Subscript; return p; })
+                .Change(text.IndexOf('$'), text.LastIndexOf('$') + 1, p => { p.Foreground = Colors.SpringGreen; return p; })
+                .Change(text.LastIndexOf('\n') + 1, text.Length + 1, p => {
+                    p.Style.Alignment = TextAlignment.Right; p.Style.List = ParagraphList.Numbers; return p;
+                });
+            Check(plain.Count == 1 && rich.At(5).Style.Bold && !rich.At(9).Style.Bold &&
+                rich.Change(0, text.Length + 1, p => normal).Count == 1, "Style intervals coalesce without mutating previous snapshots");
+            var shifted = rich.Replace(6, 0, RichCaption.Plain("X", rich.At(5)), rich.At(5));
+            Check(shifted.Count == rich.Count && shifted.At(9).Style.Bold && shifted.At(11).Style.Italic &&
+                shifted.Replace(6, 1, RichCaption.Plain("", normal), normal).Same(rich), "A local insertion shifts later formatting and deletion restores it");
+            var doc = new InkDocument();
+            var mark = new Mark { Tool = Tool.Text, Color = Colors.White, Caption = text, Rich = rich, Width = 8, WrapWidth = 530 };
+            mark.Move(new Point(12, 12));
+            doc.Add(mark);
+            var layout = new TextLayout(rich, Mark.FontSize(8), 530, new Point());
+            Check(layout.Painted.IsFrozen && layout.Letters.IsFrozen && !layout.Letters.Bounds.IsEmpty &&
+                layout.Markers.Children.Count == 1 && layout.InlineNotice == null, "Mixed text has frozen colored ink, selectable outlines, inline math and list markers");
+            using (var file = new MemoryStream()) {
+                var exported = DrawingPng.Export(doc, 0, 560, (int)layout.Frame.Height + 24);
+                exported.Save(file);
+                Save(exported.Frames[0], "mixed-layout.png");
+                file.Position = 0;
+                var restored = DrawingPng.Read(file, 560, (int)layout.Frame.Height + 24).Marks.Single();
+                Check(restored.Rich.Same(rich) && restored.TextFrame == mark.TextFrame, "Editable PNG preserves all ranges, colors and text bounds");
+            }
+            var recolored = mark.WithColor(Colors.HotPink);
+            Check(recolored.Rich.At(5).Foreground == Colors.HotPink && recolored.Rich.At(5).Style.Bold &&
+                mark.Rich.At(5).Foreground == Colors.Cyan, "Whole-object ink changes preserve character emphasis and old snapshots");
         }
 
         private static void VerifyTextLayout()
@@ -5410,13 +5749,16 @@ namespace Wordsmith
         }
         private static bool SubmitFileName(IntPtr dialog, string path)
         {
+            // Windows can create the native dialog before its shell controls are ready.
+            if (!IsWindowVisible(dialog) || !IsWindowEnabled(dialog)) return false;
             bool submitted = false;
             EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
+                if (!IsWindowVisible(child) || !IsWindowEnabled(child)) return true;
                 var name = new System.Text.StringBuilder(32); GetClassName(child,name,32);
                 if (name.ToString() != "Edit") return true;
-                SetText(child,0x000C,IntPtr.Zero,path);
-                PostMessage(dialog,0x0111,new IntPtr(1),IntPtr.Zero);
-                submitted = true; return false;
+                submitted = SetText(child, 0x000C, IntPtr.Zero, path) != IntPtr.Zero &&
+                    PostMessage(dialog, 0x0111, new IntPtr(1), IntPtr.Zero);
+                return false;
             },IntPtr.Zero);
             return submitted;
         }

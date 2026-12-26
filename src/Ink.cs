@@ -37,6 +37,7 @@ namespace Wordsmith
         public string Caption;
         internal bool LiteralDollars;
         internal AnnotationStyle Style;
+        internal RichCaption Rich;
         internal double WrapWidth;
         private TextLayout layout;
         internal Rect TextFrame { get { Outline(); return layout.Frame; } }
@@ -231,7 +232,8 @@ namespace Wordsmith
             Point start = points[0], end = points[points.Count - 1];
             fillOnly = false;
             if (Tool == Tool.Text) {
-                layout = new TextLayout(Caption ?? "", Style, FontSize(Width), WrapWidth, start, literalDollars: LiteralDollars);
+                layout = Rich != null && !Style.Equation ? new TextLayout(Rich, FontSize(Width), WrapWidth, start, literal: LiteralDollars) :
+                    new TextLayout(Caption ?? "", Style, FontSize(Width), WrapWidth, start, literalDollars: LiteralDollars);
                 geometry = layout.Letters;
                 fillOnly = true;
             } else if (Tool == Tool.NumberSteps) {
@@ -297,8 +299,12 @@ namespace Wordsmith
             if (!placement.Value.IsIdentity) dc.PushTransform(placement);
             if (eraseClip != null) dc.PushClip(eraseClip);
             if (layout != null && layout.Background != null)
-                dc.DrawGeometry(new SolidColorBrush(Style.Background) { Opacity = alpha }, null, layout.Background);
-            if (numberBadge != null) numberBadge.Draw(dc, path, points[0], Color, alpha);
+                dc.DrawGeometry(new SolidColorBrush(layout.Painted != null ? Rich.Paper : Style.Background) { Opacity = alpha }, null, layout.Background);
+            if (layout != null && layout.Painted != null) {
+                if (alpha < 1) dc.PushOpacity(alpha);
+                dc.DrawDrawing(layout.Painted);
+                if (alpha < 1) dc.Pop();
+            } else if (numberBadge != null) numberBadge.Draw(dc, path, points[0], Color, alpha);
             else {
                 var brush = new SolidColorBrush(Color) { Opacity = alpha };
                 if (!fillOnly && FillColor.HasValue) {
@@ -403,9 +409,15 @@ namespace Wordsmith
         }
         internal Mark WithColor(Color color)
         {
-            if (Color == color && (!FillColor.HasValue || FillColor.Value == color)) return this;
+            if (Rich == null && Color == color && (!FillColor.HasValue || FillColor.Value == color)) return this;
             var copy = (Mark)MemberwiseClone();
             copy.Color = color;
+            if (Rich != null) {
+                copy.Rich = Rich.Change(0, Caption.Length + 1, p => { p.Foreground = color; return p; });
+                if (Color == color && copy.Rich.Same(Rich)) return this;
+                if (!copy.Rich.NeedsRanges) copy.Rich = null;
+                copy.InvalidateOutline();
+            }
             if (copy.FillColor.HasValue) copy.FillColor = color;
             return copy;
         }
@@ -424,10 +436,11 @@ namespace Wordsmith
             }
             return copy;
         }
-        internal Mark WithCaption(string caption, AnnotationStyle style, Color color, double wrapWidth)
+        internal Mark WithCaption(string caption, AnnotationStyle style, Color color, double wrapWidth, RichCaption rich = null)
         {
             var copy = (Mark)MemberwiseClone();
             copy.Caption = caption;
+            copy.Rich = rich;
             copy.LiteralDollars = LiteralDollars && caption == Caption && !style.Equation;
             copy.Style = style;
             copy.Color = color;
@@ -516,13 +529,14 @@ namespace Wordsmith
         {
             return EditText(original, caption, original.Style, original.Color, original.WrapWidth);
         }
-        internal Mark EditText(Mark original, string caption, AnnotationStyle style, Color color, double wrapWidth)
+        internal Mark EditText(Mark original, string caption, AnnotationStyle style, Color color, double wrapWidth, RichCaption rich = null)
         {
             int index = Marks.IndexOf(original);
             if (index < 0) return null;
             if (string.IsNullOrWhiteSpace(caption) || (caption == original.Caption && style.Equals(original.Style) &&
-                color == original.Color && wrapWidth == original.WrapWidth)) return original;
-            var edited = original.WithCaption(caption, style, color, wrapWidth);
+                color == original.Color && wrapWidth == original.WrapWidth &&
+                (rich == null ? original.Rich == null : rich.Same(original.Rich)))) return original;
+            var edited = original.WithCaption(caption, style, color, wrapWidth, rich);
             Record(new List<Mark>(Marks));
             Marks[index] = edited;
             // Keep the same corner or side through reflow, including rotated boxes.

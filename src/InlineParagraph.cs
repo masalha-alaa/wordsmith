@@ -19,20 +19,43 @@ namespace Wordsmith
         internal string Notice { get; private set; }
         internal bool HasFormula { get { return formulas.Count != 0; } }
 
-        internal InlineParagraph(string source, AnnotationStyle style, double size, FlowDirection flow, bool preview)
+        private readonly List<int> starts = new List<int>();
+        private readonly List<FontProperties> fonts = new List<FontProperties>();
+
+        internal InlineParagraph(string source, AnnotationStyle style, double size, FlowDirection flow, bool preview,
+            RichCaption rich = null, int position = 0, bool literal = false)
         {
-            var font = new FontProperties(style, size);
+            var font = new FontProperties(style, size, true, rich == null ? (Color?)null : rich.At(position).Foreground);
             properties = new Paragraph(font, flow, style.LogicalAlignment(flow));
             // Equation.Layout positions its own rules below tall denominators.
             var formulaFont = style.Underline || style.Strike ? new FontProperties(style, size, false) : font;
             var buffer = new StringBuilder();
             int offset = 0;
-            foreach (var span in InlineMath.Scan(source)) {
+            Action<int, int> append = (from, end) => {
+                if (rich == null) {
+                    buffer.Append(source.Substring(from, end - from).Replace(@"\$", "$"));
+                    return;
+                }
+                while (from < end) {
+                    int index = rich.Index(position + from);
+                    var p = rich[index].Format;
+                    starts.Add(buffer.Length);
+                    fonts.Add(new FontProperties(p.Style, size, true, p.Foreground));
+                    int stop = Math.Min(end, rich.End(index) - position);
+                    while (from < stop) {
+                        if (!literal && source[from] == '\\' && from + 1 < end && source[from + 1] == '$') from++;
+                        buffer.Append(source[from++]);
+                    }
+                }
+            };
+            if (!literal) foreach (var span in InlineMath.Scan(source)) {
                 if (!span.Closed && !preview) continue;
                 string expression = source.Substring(span.Start + 1, span.End - span.Start - (span.Closed ? 2 : 1));
                 try {
-                    var formula = new Formula(expression, style, size, formulaFont);
-                    buffer.Append(source.Substring(offset, span.Start - offset).Replace(@"\$", "$"));
+                    var p = rich == null ? new TextPreset { Style = style } : rich.At(position + span.Start);
+                    var formula = new Formula(expression, p.Style, size, rich == null ? formulaFont :
+                        new FontProperties(p.Style, size, false, p.Foreground));
+                    append(offset, span.Start);
                     formulas.Add(buffer.Length, formula);
                     MinimumWidth = Math.Max(MinimumWidth, formula.Metrics.Width);
                     buffer.Append('\uFFFC');
@@ -43,7 +66,7 @@ namespace Wordsmith
                     Notice = ex.Message + "   ·   Shows as source until corrected";
                 }
             }
-            buffer.Append(source.Substring(offset).Replace(@"\$", "$"));
+            append(offset, source.Length);
             text = buffer.ToString();
         }
 
@@ -52,6 +75,13 @@ namespace Wordsmith
             if (index >= text.Length) return new TextEndOfParagraph(1);
             Formula formula;
             if (formulas.TryGetValue(index, out formula)) return formula;
+            if (starts.Count != 0) {
+                int i = starts.BinarySearch(index);
+                if (i < 0) i = ~i - 1;
+                int limit = i + 1 < starts.Count ? starts[i + 1] : text.Length;
+                int next = text.IndexOf('\uFFFC', index + 1, limit - index - 1);
+                return new TextCharacters(text, index, (next < 0 ? limit : next) - index, fonts[i]);
+            }
             int end = text.IndexOf('\uFFFC', index + 1);
             return new TextCharacters(text, index, (end < 0 ? text.Length : end) - index, properties.DefaultTextRunProperties);
         }
@@ -70,7 +100,7 @@ namespace Wordsmith
         }
 
         internal double Draw(TextFormatter formatter, Point origin, double width, GeometryGroup letters,
-            GeometryGroup highlights, out double baseline)
+            GeometryGroup highlights, out double baseline, DrawingGroup painted = null)
         {
             properties.Wrap = true;
             double y = origin.Y;
@@ -79,7 +109,7 @@ namespace Wordsmith
             bool rtl = properties.FlowDirection == FlowDirection.RightToLeft;
             var drawing = new DrawingGroup();
             using (var dc = drawing.Open()) {
-                while (offset < text.Length) {
+                do {
                     using (var line = formatter.FormatLine(this, offset, width, properties, null)) {
                         if (offset == 0) baseline = line.Baseline;
                         line.Draw(dc, new Point(origin.X, y), InvertAxes.None);
@@ -90,9 +120,10 @@ namespace Wordsmith
                         y += line.Height;
                         offset += line.Length;
                     }
-                }
+                } while (offset < text.Length);
             }
-            AppendInk(drawing, letters);
+            if (painted != null) painted.Children.Add(drawing);
+            if (letters != null) AppendInk(drawing, letters);
             return y - origin.Y;
         }
 
@@ -145,7 +176,9 @@ namespace Wordsmith
             {
                 // The origin is the leading edge. Math itself always reads left to right.
                 dc.PushTransform(new TranslateTransform(origin.X - (rtl ? Metrics.Width : 0), origin.Y - Metrics.Baseline));
-                dc.DrawGeometry(Brushes.White, null, ink);
+                if (font.BackgroundBrush != null)
+                    dc.DrawRectangle(font.BackgroundBrush, null, new Rect(0, 0, Metrics.Width, Metrics.Height));
+                dc.DrawGeometry(font.ForegroundBrush, null, ink);
                 dc.Pop();
             }
         }
@@ -155,18 +188,25 @@ namespace Wordsmith
             private readonly Typeface face;
             private readonly double size;
             private readonly TextDecorationCollection decorations;
-            internal FontProperties(AnnotationStyle style, double size, bool decorate = true)
+            private readonly Brush ink, fill;
+            private readonly BaselineAlignment alignment;
+            internal FontProperties(AnnotationStyle style, double size, bool decorate = true, Color? color = null)
             {
                 face = new Typeface(style.Family, style.Slant, style.Weight, FontStretches.Normal);
-                this.size = size;
+                ink = color.HasValue ? (Brush)new SolidColorBrush(color.Value) : Brushes.White;
+                if (color.HasValue && style.Highlight && style.Background.A != 0) fill = new SolidColorBrush(style.Background);
+                alignment = style.Script == ScriptMode.Normal ? BaselineAlignment.Baseline :
+                    style.Script == ScriptMode.Superscript ? BaselineAlignment.Superscript : BaselineAlignment.Subscript;
+                this.size = size * (style.Script == ScriptMode.Normal ? 1 : .72);
                 decorations = decorate ? style.Decorations : null;
             }
             public override Typeface Typeface { get { return face; } }
             public override double FontRenderingEmSize { get { return size; } }
             public override double FontHintingEmSize { get { return size; } }
             public override TextDecorationCollection TextDecorations { get { return decorations; } }
-            public override Brush ForegroundBrush { get { return Brushes.White; } }
-            public override Brush BackgroundBrush { get { return null; } }
+            public override BaselineAlignment BaselineAlignment { get { return alignment; } }
+            public override Brush ForegroundBrush { get { return ink; } }
+            public override Brush BackgroundBrush { get { return fill; } }
             public override CultureInfo CultureInfo { get { return CultureInfo.CurrentUICulture; } }
             public override TextEffectCollection TextEffects { get { return null; } }
         }

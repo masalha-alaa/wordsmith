@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -12,12 +13,13 @@ namespace Wordsmith
     {
         private readonly Studio studio;
         private readonly Canvas layer;
-        private readonly TextBox input;
+        private readonly AnnotationBox input;
         private readonly string literalCaption;
         private readonly Border bar = Theme.Box(ThemeColors.Panel, 7, 5);
         private readonly Border grip = Theme.Box(ThemeColors.Mint, 3, 0);
         private readonly Canvas preview = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
-        private readonly Path background = new Path(), markers = new Path();
+        private readonly Path background = new Path();
+        private readonly Image markers = new Image();
         private readonly Point origin;
         private readonly Matrix placement;
         private readonly Rect workArea;
@@ -25,11 +27,19 @@ namespace Wordsmith
         private Color color;
         private double wrap;
         private const double Inset = EditorLayout.TextInset;
-        internal AnnotationStyle Style { get { return style; } }
-        internal Color Color { get { return color; } }
+        internal RichCaption Rich { get { return input.Value.NeedsRanges ? input.Value : null; } }
+        internal AnnotationStyle Style {
+            get {
+                var result = input.Value.At(0).Style;
+                result.Equation = input.Equation;
+                if (!result.Highlight) result.Background = input.Value.Paper;
+                return result;
+            }
+        }
+        internal Color Color { get { return input.Value.At(0).Foreground; } }
         internal double WrapWidth { get { return wrap; } }
 
-        internal TextEditor(Studio studio, Canvas layer, TextBox input, Mark mark)
+        internal TextEditor(Studio studio, Canvas layer, AnnotationBox input, Mark mark)
         {
             this.studio = studio;
             this.layer = layer;
@@ -71,28 +81,55 @@ namespace Wordsmith
             SetSpellCheck(studio.Prefs.SpellCheck);
             layer.Children.Add(bar);
             input.SizeChanged += delegate { PositionControls(); };
-            input.TextChanged += delegate { UpdateLayout(); };
+            input.Changed += Sync;
             input.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate {
                 if (spelling != null) spelling.InvalidateVisual();
                 preview.Children[0].RenderTransform = preview.Children[1].RenderTransform =
                     new TranslateTransform(-input.HorizontalOffset, -input.VerticalOffset);
             }));
+            Key alignmentKey = Key.None;
+            input.PreviewKeyUp += delegate(object sender, KeyEventArgs e) {
+                if (alignmentKey == Key.None) return;
+                if (e.Key == alignmentKey || e.Key == Key.LeftCtrl || e.Key == Key.RightCtrl) {
+                    SetAlignment(alignmentKey == Key.LeftShift ? TextAlignment.Left : TextAlignment.Right);
+                    alignmentKey = Key.None;
+                    e.Handled = true;
+                }
+            };
+            input.LostKeyboardFocus += delegate { alignmentKey = Key.None; };
             input.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                alignmentKey = Key.None;
+                if ((e.Key == Key.Back || e.Key == Key.Delete) && Keyboard.Modifiers == ModifierKeys.None &&
+                    DeleteListMarker(e.Key)) {
+                    e.Handled = true;
+                    return;
+                }
                 // WPF can insert a space as an editing command without raising TextInput.
                 if (e.Key == Key.Space && (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0) {
                     e.Handled = MathSpace();
                     return;
                 }
+                if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) != 0) {
+                    input.SelectedText = "\r\n";
+                    e.Handled = true;
+                    return;
+                }
+                if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) {
+                    if (e.Key == Key.LeftShift || e.Key == Key.RightShift) {
+                        alignmentKey = e.Key;
+                        e.Handled = true;
+                    } else if (e.Key == Key.Z) { input.Redo(); e.Handled = true; }
+                    return;
+                }
                 if (Keyboard.Modifiers != ModifierKeys.Control) return;
-                if (e.Key == Key.B) style.Bold = !style.Bold;
-                else if (e.Key == Key.I) style.Italic = !style.Italic;
-                else if (e.Key == Key.S) style.Strike = !style.Strike;
-                else if (e.Key == Key.U) style.Underline = !style.Underline;
+                if (e.Key == Key.B || e.Key == Key.I || e.Key == Key.S || e.Key == Key.U)
+                    Emphasis(e.Key.ToString()[0]);
+                else if (e.Key == Key.Z) input.Undo();
+                else if (e.Key == Key.Y) input.Redo();
                 else return;
                 e.Handled = true;
-                Apply();
             };
-            Apply();
+            Sync();
             PositionControls();
         }
 
@@ -121,43 +158,109 @@ namespace Wordsmith
             Canvas.SetTop(bar, Math.Max(workArea.Top, Math.Min(top, workArea.Bottom - size.Height)));
         }
 
-        private void Apply()
+        // Formatting creates new paragraphs. Ordinary typing keeps existing
+        // blocks, so their unchanged measured widths are safe to reuse.
+        private sealed class LineMeasure
         {
-            input.FontFamily = style.Family;
-            input.FontWeight = style.Weight;
-            input.FontStyle = style.Slant;
-            input.TextDecorations = style.Decorations;
-            ApplyColors();
-            RefreshButtons();
+            internal string Text;
+            internal double Width, Gutter;
+            internal bool Equation;
         }
-
-        private void ApplyColors()
-        {
-            input.Foreground = markers.Fill = new SolidColorBrush(color);
-            background.Fill = new SolidColorBrush(style.Background);
-            UpdateLayout();
-        }
-
         private void UpdateLayout()
         {
-            double width = style.Equation ? 0 : wrap;
-            grip.Visibility = style.Equation ? Visibility.Collapsed : Visibility.Visible;
-            var flow = style.Equation ? FlowDirection.LeftToRight : style.Flow(input.Text);
-            input.FlowDirection = flow;
-            input.TextAlignment = style.LogicalAlignment(flow);
-            var layout = new TextLayout(input.Text, style, input.FontSize, wrap, new Point(), true);
-            // WPF TextBoxView already reserves two pixels on each horizontal edge.
-            input.Padding = new Thickness(layout.Gutter, EditorLayout.Padding, 0, EditorLayout.Padding);
-            input.TextWrapping = width > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            input.MinWidth = width == 0 && (input.Text.Length == 0 || style.Alignment == TextAlignment.Left)
-                ? EditorLayout.MinimumWidth : 0;
+            var value = input.Value;
+            bool math = input.Equation;
+            double width = math ? 0 : wrap;
+            grip.Visibility = math ? Visibility.Collapsed : Visibility.Visible;
+            double size = input.FontSize, gutter = 0;
+            int number = 0, offset = 0;
+            var labels = new System.Collections.Generic.List<FormattedText>();
+            var parts = value.Text.Split('\n');
+            if (!math && (value.Count > 1 || value.At(0).Style.List != ParagraphList.None)) foreach (var part in parts) {
+                var p = value.At(offset);
+                number = p.Style.List == ParagraphList.Numbers ? number + 1 : 0;
+                var label = p.Style.List == ParagraphList.None ? null : TextLayout.Marker(p.Style.List, number, p, size);
+                labels.Add(label);
+                if (label != null) gutter = Math.Max(gutter, Math.Ceiling(label.Width + size * .35));
+                offset += part.Length + 1;
+            }
+            offset = 0;
+            int i = 0;
+            double natural = 1;
+            foreach (Paragraph paragraph in input.Document.Blocks) {
+                string text = parts[i].TrimEnd('\r');
+                var cache = paragraph.Tag as LineMeasure;
+                if (width == 0 && cache != null && cache.Text == text && cache.Equation == math && cache.Gutter == gutter) {
+                    natural = Math.Max(natural, cache.Width);
+                    offset += parts[i++].Length + 1;
+                    continue;
+                }
+                var s = value.At(offset).Style;
+                var flow = math ? FlowDirection.LeftToRight : s.Flow(text);
+                bool list = labels.Count > 0 && labels[i] != null;
+                double reserve = list ? gutter : 0;
+                paragraph.FlowDirection = flow;
+                paragraph.TextAlignment = s.LogicalAlignment(flow);
+                paragraph.Margin = flow == FlowDirection.RightToLeft ? new Thickness(0, 0, reserve, 0) :
+                    new Thickness(reserve, 0, 0, 0);
+                if (width == 0 && text.Length > 0) {
+                    var line = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, flow,
+                        new Typeface(s.Family, s.Slant, s.Weight, FontStretches.Normal), size, Brushes.White,
+                        AppFonts.GeometryPixelsPerDip);
+                    for (int j = value.Index(offset); j < value.Count && value[j].Start < offset + text.Length; j++) {
+                        var run = value[j].Format.Style;
+                        int start = Math.Max(value[j].Start, offset);
+                        int count = Math.Min(value.End(j), offset + text.Length) - start;
+                        if (run.Font != s.Font || run.Bold != s.Bold || run.Italic != s.Italic)
+                            line.SetFontTypeface(new Typeface(run.Family, run.Slant, run.Weight, FontStretches.Normal), start - offset, count);
+                        if (run.Script != ScriptMode.Normal) line.SetFontSize(size * .72, start - offset, count);
+                    }
+                    cache = new LineMeasure { Text = text, Equation = math, Gutter = gutter,
+                        Width = Math.Ceiling(line.WidthIncludingTrailingWhitespace) + reserve };
+                    paragraph.Tag = cache;
+                    natural = Math.Max(natural, cache.Width);
+                }
+                offset += parts[i++].Length + 1;
+            }
+            double page = width > 0 ? Math.Max(size + gutter, width) : natural;
+            if (width == 0 && (value.Text.Length == 0 || value.At(0).Style.Alignment == TextAlignment.Left))
+                page = Math.Max(page, EditorLayout.MinimumWidth - 2 * Inset);
             input.MaxWidth = width > 0 ? double.PositiveInfinity : Math.Max(EditorLayout.MinimumAvailableWidth, layer.Width - origin.X);
-            input.Width = width > 0 ? layout.Frame.Width + 2 * Inset : double.NaN;
-            background.Data = layout.Background;
-            markers.Data = layout.Markers;
+            input.Width = page + 2 * Inset;
+            if (input.Document.PageWidth != page) {
+                input.Document.PageWidth = Math.Min(1000000, page);
+                // Setting PageWidth restores RichTextBox's five-pixel horizontal padding.
+                input.Document.PagePadding = new Thickness(0);
+            }
+            if (value.Paper.A == 0) background.Data = null;
+            else background.Fill = new SolidColorBrush(value.Paper);
+            markers.Source = null;
+            if (gutter > 0 || value.Paper.A != 0) {
+                input.UpdateLayout();
+                if (value.Paper.A != 0) background.Data = new RectangleGeometry(new Rect(0, 0, page, input.ExtentHeight));
+                if (gutter > 0) {
+                    var group = new DrawingGroup();
+                    using (var dc = group.Open()) {
+                        i = 0;
+                        foreach (Paragraph paragraph in input.Document.Blocks) {
+                            var label = labels[i++];
+                            if (label == null) continue;
+                            var pos = paragraph.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+                            if (pos.IsEmpty) continue;
+                            double x = paragraph.FlowDirection == FlowDirection.RightToLeft ?
+                                page - gutter + size * .35 : gutter - label.Width - size * .35;
+                            dc.DrawText(label, new Point(x, pos.Top - Inset + input.VerticalOffset));
+                        }
+                    }
+                    if (!group.Bounds.IsEmpty) {
+                        group.Freeze();
+                        Canvas.SetLeft(markers, group.Bounds.X);
+                        Canvas.SetTop(markers, group.Bounds.Y);
+                        markers.Source = new DrawingImage(group);
+                    }
+                }
+            }
             UpdateEquationPreview();
-            // Text decorations invalidate TextBoxView. Redraw after line metrics
-            // become available again, without waiting for a change of focus.
             if (spelling != null) input.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
                 new Action(spelling.InvalidateVisual));
         }
