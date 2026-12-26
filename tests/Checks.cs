@@ -42,6 +42,7 @@ namespace Wordsmith
         [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hwnd);
         [StructLayout(LayoutKind.Sequential)] private struct WindowRect { internal int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out WindowRect rect);
@@ -5748,13 +5749,16 @@ namespace Wordsmith
         }
         private static bool SubmitFileName(IntPtr dialog, string path)
         {
+            // Windows can create the native dialog before its shell controls are ready.
+            if (!IsWindowVisible(dialog) || !IsWindowEnabled(dialog)) return false;
             bool submitted = false;
             EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
+                if (!IsWindowVisible(child) || !IsWindowEnabled(child)) return true;
                 var name = new System.Text.StringBuilder(32); GetClassName(child,name,32);
                 if (name.ToString() != "Edit") return true;
-                SetText(child,0x000C,IntPtr.Zero,path);
-                PostMessage(dialog,0x0111,new IntPtr(1),IntPtr.Zero);
-                submitted = true; return false;
+                submitted = SetText(child, 0x000C, IntPtr.Zero, path) != IntPtr.Zero &&
+                    PostMessage(dialog, 0x0111, new IntPtr(1), IntPtr.Zero);
+                return false;
             },IntPtr.Zero);
             return submitted;
         }

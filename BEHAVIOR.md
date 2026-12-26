@@ -24,6 +24,7 @@
 - Anchor menus and dialogs to the visible toolbar edge. Transparent window padding once left a large gap beside Settings on first launch.
 - Open toolbar popups toward the current monitor's center when possible. Check both orientations near screen edges and keep the full panel inside the work area.
 - Use the clicked monitor's DPI for canvas menus. Keep pointer input, ink and captures aligned in physical pixels across mixed-DPI displays.
+- In UI checks, wait for the native Open or Save dialog and its filename field to become visible and enabled. Submitting a path during startup could make Windows use Pictures as the parent folder for an absolute path.
 
 ## Hover, menus and focus
 
