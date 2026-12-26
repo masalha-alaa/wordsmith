@@ -79,3 +79,12 @@
 - Adjust **Smoothness** under **Drawing tools** with **Pen** selected. Set it to 0% to keep strokes exactly as drawn.
 - Click through unfilled or fully transparent shapes to select drawings behind them. Choose **No fill** to remove a fill without changing the outline.
 - Font and symbol menus open faster. Fixed caret placement during font searches and a jump when opening **Tips** on different displays.
+
+## 1.1.10
+
+- Format selected words or characters with their own font, emphasis, color, opacity, or highlight. With just the caret, font, emphasis, and text color apply as you type. The toolbar follows the selection, and undo and redo include formatting changes.
+- Set alignment, text direction, bullets, and numbering for individual paragraphs in the same text box. **Auto** direction follows the first letter in each paragraph.
+- Apply superscript and subscript without changing the underlying characters. Select any part of an inline equation’s source to color or highlight the whole equation.
+- Keep formatting when copying and pasting within Wordsmith. Paste supported rich text from other apps, with plain text as a fallback.
+- Editable PNGs preserve mixed formatting. Wordsmith 1.1.10 opens drawings saved by earlier versions. Drawings with mixed formatting, styled scripts, or differing paragraph directions require 1.1.10 or later for editing.
+- Fixed a brief wrap as a text box first grows. **Backspace** removes the marker and indent at the start of a list item, **Delete** clears an empty marker, and deleting a whole item keeps the next paragraph’s formatting. Spelling corrections preserve the formatting on unchanged letters.
