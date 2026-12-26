@@ -4,6 +4,7 @@
 
 - Reserve scrollbar space so content stays put when filtering hides the scrollbar or clearing the filter brings it back.
 - Keep the caret in step with each typed letter while filtering results. In font search it lagged during fast typing, stayed behind after Backspace or Ctrl+Backspace, and sometimes left the old highlight visible after Ctrl+A and typing.
+- Check each keystroke as an automatically sized field reaches its initial width. A word briefly wrapped and jumped back up when the text box grew. Keep the text origin and line height stable as the field expands.
 - Size shared columns for the widest value and editing prompt. Filtering out the longest shortcut or starting a recording must leave neighboring icons in place.
 - Update toggles in place. Rebuilding Settings after a click used to scroll the page back to the top.
 - Keep the edited row under the pointer. A longer instruction that wraps during shortcut recording can push the whole list down.
@@ -13,6 +14,8 @@
 - Check fields at the widest valid value and at different display scales. Both color pickers must show all of `#RRGGBBAA`, including the opaque `FF`.
 - Prefer the dark preview when text is legible against it. A brightness cutoff once gave readable magenta equations a white panel. Check contrast with the applied color and opacity.
 - Align repeated icons to device pixels so identical glyphs stay equally sharp across rows at fractional scaling.
+- Reserve space for list markers on each paragraph’s leading side. A right-to-left item once overlapped its bullet when the surrounding items read left to right.
+- Backspace at the start of an item used to shrink the indent but leave the marker active. Remove the marker and indent together, preserve the text, and keep the following paragraph’s formatting when deleting a whole item.
 - All context menus must use Wordsmith’s shared context menu styling, including backgrounds, borders, spacing, typography and hover states.
 
 ## Window placement and displays
@@ -45,7 +48,8 @@
 - Test keyboard shortcuts through key events as well as direct text input. Space used to bypass symbol replacement because the editor handled the key before sending a character.
 - Enforce digit and length limits on paste as well as typing. Allow replacement of selected digits and prevent spaces or drops from bypassing validation.
 - A slider track press should jump to the nearest step and start dragging in one gesture. End the drag on release or lost capture.
-- Changing text formatting must preserve validation marks. Underlining a word used to hide its spelling error until focus returned.
+- Changing text formatting must preserve validation marks. Underlining a word used to hide its spelling error until focus returned. When applying a correction, preserve formatting on unchanged letters.
+- Test editing among repeated characters. Inserting a letter next to identical letters used to move formatting at the wrong end of the sequence. Keep the change at the caret or selection.
 - Wait until the caret leaves a new word before flagging it. Recheck a marked word as it is corrected, keeping unrelated errors visible. Repeated occurrences in the same language should reuse suggestions.
 - Keep validation local to the edited text. Typing used to rescan the entire draft. Shift later marks with their words and discard pending results for deleted occurrences.
 - Let the focused editor handle the wheel. Scrolling inside a text box must leave the drawing width unchanged.

@@ -109,27 +109,5 @@ namespace Wordsmith
             }
             return null;
         }
-
-        // Ordinary annotations remain editable Unicode text. Equations use
-        // raised and lowered layout boxes for arbitrary expressions instead.
-        private const string Plain = "0123456789+-=()abcdefghijklmnopqrstuvwxyz";
-        private const string Raised = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖqʳˢᵗᵘᵛʷˣʸᶻ";
-        private const string Lowered = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐbcdₑfgₕᵢⱼₖₗₘₙₒₚqᵣₛₜᵤᵥwₓyz";
-
-        internal static string Script(string value, bool upper)
-        {
-            var map = upper ? Raised : Lowered;
-            bool restore = value.All(c => Plain.IndexOf(c) < 0 || map.Contains(c));
-            var result = value.ToCharArray();
-            for (int i = 0; i < result.Length; i++) {
-                char c = result[i];
-                int index = Plain.IndexOf(c);
-                if (index < 0) index = Raised.IndexOf(c);
-                if (index < 0) index = Lowered.IndexOf(c);
-                if (index < 0 || map[index] == Plain[index]) continue;
-                result[i] = restore && map[index] == c ? Plain[index] : map[index];
-            }
-            return new string(result);
-        }
     }
 }

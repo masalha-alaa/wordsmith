@@ -12,17 +12,18 @@ namespace Wordsmith
 {
     internal sealed partial class TextEditor
     {
-        private enum ScriptMode { Normal, Superscript, Subscript }
-        private ScriptMode script;
         private readonly Border equationPanel = Theme.Box(ThemeColors.Surface, 6, 4);
         private readonly Canvas equationCanvas = new Canvas();
+        private readonly Image mixedPreview = new Image { IsHitTestVisible = false };
         private readonly Path equationInk = new Path(), equationFill = new Path();
         private readonly TextBlock equationHint = Theme.Label("", AppFonts.MenuHint, ThemeColors.Muted);
 
         private void ToggleEquation()
         {
-            script = ScriptMode.Normal;
-            style.Equation = !style.Equation;
+            style.Equation = input.Equation = !input.Equation;
+            displayed = null;
+            toolbarInitialized = false;
+            Sync();
             SetSpellCheck(spellRequested);
         }
 
@@ -38,20 +39,17 @@ namespace Wordsmith
             if (style.Equation || InlineMath.Scan(input.Text).Any(span =>
                 span.Contains(input.SelectionStart) && span.Contains(input.SelectionStart + input.SelectionLength))) {
                 Template(value == ScriptMode.Superscript ? "^" : "_", "2", "");
-            } else if (input.SelectionLength > 0) {
-                string converted = MathSymbols.Script(input.SelectedText, value == ScriptMode.Superscript);
-                InsertText(converted, 0, converted.Length);
-                script = ScriptMode.Normal;
-            } else script = script == value ? ScriptMode.Normal : value;
+            } else {
+                var next = style.Script == value ? ScriptMode.Normal : value;
+                Character(p => { p.Style.Script = next; return p; });
+            }
         }
 
         private bool MathSpace()
         {
             if (style.Equation) return false;
-            if (script != ScriptMode.Normal) {
-                script = ScriptMode.Normal;
-                RefreshButtons();
-            }
+            if (style.Script != ScriptMode.Normal && input.SelectionLength == 0)
+                Character(p => { p.Style.Script = ScriptMode.Normal; return p; });
             if (input.SelectionLength != 0) return false;
             int end = input.CaretIndex, start;
             string replacement = MathSymbols.Replacement(input.Text, end, out start);
@@ -63,20 +61,12 @@ namespace Wordsmith
 
         private void MathInput(object sender, TextCompositionEventArgs e)
         {
-            if (style.Equation || e.Text.Length != 1) return;
-            if (e.Text == " ") {
-                e.Handled = MathSpace();
-                return;
-            }
-            if (script == ScriptMode.Normal) return;
-            string text = MathSymbols.Script(e.Text, script == ScriptMode.Superscript);
-            if (text != e.Text) {
-                InsertText(text, text.Length);
-                e.Handled = true;
-            } else {
-                script = ScriptMode.Normal;
-                RefreshButtons();
-            }
+            // RichTextBox otherwise queues a burst of characters until after
+            // the next Space has already inspected the shortcut at the caret.
+            if (e.Text.Length == 0 || char.IsControl(e.Text[0]) || e.TextComposition is System.Windows.Documents.FrameworkTextComposition) return;
+            e.Handled = true;
+            if (e.Text == " " && MathSpace()) return;
+            input.TypeText(e.Text);
         }
 
         private FrameworkElement SymbolMenu()
@@ -140,6 +130,7 @@ namespace Wordsmith
             equationPanel.BorderThickness = ControlLayout.Border;
             equationCanvas.Children.Add(equationFill);
             equationCanvas.Children.Add(equationInk);
+            equationCanvas.Children.Add(mixedPreview);
             equationInk.Name = "EquationPreview";
             equationInk.IsHitTestVisible = false;
             var content = new Grid { MinHeight = 50, MaxWidth = 440 };
@@ -173,11 +164,14 @@ namespace Wordsmith
 
         private void UpdateEquationPreview()
         {
-            bool inline = !style.Equation && input.Text != literalCaption &&
+            var format = Style;
+            var foreground = Color;
+            bool inline = !format.Equation && input.Text != literalCaption &&
                 (input.Text.Contains(@"\$") || InlineMath.Scan(input.Text).Any());
-            equationPanel.Visibility = style.Equation || inline ? Visibility.Visible : Visibility.Collapsed;
-            if (!style.Equation && !inline) return;
-            var layout = new TextLayout(input.Text, style, input.FontSize, wrap, new Point(), previewInline: inline);
+            equationPanel.Visibility = format.Equation || inline ? Visibility.Visible : Visibility.Collapsed;
+            if (!format.Equation && !inline) return;
+            var layout = inline && Rich != null ? new TextLayout(Rich, input.FontSize, wrap, new Point(), true) :
+                new TextLayout(input.Text, format, input.FontSize, wrap, new Point(), previewInline: inline);
             bool valid = layout.EquationError == null;
             equationCanvas.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
             Grid.SetRow(equationHint, inline ? 1 : 0);
@@ -192,8 +186,8 @@ namespace Wordsmith
                 return;
             }
             // Prefer the toolbar surface at 3:1 contrast or better, including translucent ink.
-            double contrast = PreviewContrast(color, style.Background, ThemeColors.Surface);
-            equationPanel.Background = contrast < 3 && PreviewContrast(color, style.Background, ThemeColors.Whiteboard) > contrast
+            double contrast = PreviewContrast(foreground, format.Background, ThemeColors.Surface);
+            equationPanel.Background = contrast < 3 && PreviewContrast(foreground, format.Background, ThemeColors.Whiteboard) > contrast
                 ? ThemeColors.Whiteboard : ThemeColors.Surface;
             if (inline) {
                 equationHint.Text = layout.InlineNotice ?? " ";
@@ -201,10 +195,15 @@ namespace Wordsmith
             }
             equationCanvas.Width = layout.Frame.Width;
             equationCanvas.Height = layout.Frame.Height;
-            equationInk.Data = layout.Letters;
-            equationInk.Fill = input.Foreground;
+            equationInk.Data = layout.Painted == null ? layout.Letters : null;
+            equationInk.Fill = new SolidColorBrush(foreground);
+            mixedPreview.Source = layout.Painted == null ? null : new DrawingImage(layout.Painted);
+            if (layout.Painted != null && !layout.Painted.Bounds.IsEmpty) {
+                Canvas.SetLeft(mixedPreview, layout.Painted.Bounds.X);
+                Canvas.SetTop(mixedPreview, layout.Painted.Bounds.Y);
+            }
             equationFill.Data = layout.Background;
-            equationFill.Fill = background.Fill;
+            equationFill.Fill = new SolidColorBrush(layout.Painted == null ? format.Background : input.Value.Paper);
         }
     }
 }

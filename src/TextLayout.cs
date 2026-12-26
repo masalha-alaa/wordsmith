@@ -17,6 +17,7 @@ namespace Wordsmith
     {
         internal bool Equation;
         public string Font;
+        public ScriptMode Script;
         public bool Bold, Italic, Underline, Strike, Highlight;
         public TextAlignment Alignment;
         public ParagraphDirection Direction;
@@ -100,7 +101,7 @@ namespace Wordsmith
 
     // The frame is distinct from the painted area. Empty space can anchor a connector
     // without being painted or erased. Lists leave the editable source untouched.
-    internal sealed class TextLayout
+    internal sealed partial class TextLayout
     {
         internal readonly GeometryGroup Letters = new GeometryGroup { FillRule = FillRule.Nonzero };
         internal readonly GeometryGroup Markers = new GeometryGroup { FillRule = FillRule.Nonzero };

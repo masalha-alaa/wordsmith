@@ -40,7 +40,7 @@ namespace Wordsmith
                 input.PreviewKeyDown += CancelSpellingMenu;
                 layer.PreviewMouseDown += CancelSpellingMenu;
                 AdornerLayer.GetAdornerLayer(input).Add(spelling);
-                input.TextChanged += SpellingTextChanged;
+                input.Edited += SpellingTextChanged;
                 InputLanguageManager.Current.InputLanguageChanged += KeyboardChanged;
                 input.ContextMenu = Theme.ContextMenu();
                 input.ContextMenuOpening += SpellingMenu;
@@ -52,7 +52,7 @@ namespace Wordsmith
                 input.LostKeyboardFocus -= LeaveEditor;
                 input.PreviewKeyDown -= CancelSpellingMenu;
                 layer.PreviewMouseDown -= CancelSpellingMenu;
-                input.TextChanged -= SpellingTextChanged;
+                input.Edited -= SpellingTextChanged;
                 InputLanguageManager.Current.InputLanguageChanged -= KeyboardChanged;
                 input.ContextMenuOpening -= SpellingMenu;
                 input.ContextMenu.IsOpen = false;
@@ -92,7 +92,7 @@ namespace Wordsmith
 
         private void CaretChanged(object sender, RoutedEventArgs e)
         {
-            if (deferred == null || draft != input.Text) return;
+            if (input.Busy || deferred == null || draft != input.Text) return;
             if (input.CaretIndex >= deferred.Index && input.CaretIndex <= deferred.Index + deferred.Length) return;
             FinishWord();
         }
@@ -120,48 +120,38 @@ namespace Wordsmith
             RefreshSpelling(word.Index, word.Index + word.Length);
         }
 
-        private void SpellingTextChanged(object sender, TextChangedEventArgs e)
+        private void SpellingTextChanged(object sender, AnnotationBox.Edit e)
         {
             string text = input.Text;
             if (draft == text) return;
             string nextProse = text == literalCaption ? text : InlineMath.Prose(text);
             menuRequest++;
-            int start = 0, end = text.Length, delta = text.Length - draft.Length;
-            TextChange typing = null;
-            if (e.Changes.Count == 1) {
-                var edit = e.Changes.First();
-                if (edit.AddedLength - edit.RemovedLength == delta && edit.Offset + edit.AddedLength <= text.Length) {
-                    start = edit.Offset;
-                    end = start + edit.AddedLength;
-                    // Adding or removing a delimiter can change which words are prose
-                    // beyond the edit. Expand only over the newly hidden or exposed text.
-                    if (!ReferenceEquals(prose, draft) || !ReferenceEquals(nextProse, text)) {
-                        if (string.CompareOrdinal(prose, 0, nextProse, 0, start) != 0) {
-                            start = 0;
-                            while (start < edit.Offset && prose[start] == nextProse[start]) start++;
-                        }
-                        if (string.CompareOrdinal(prose, end - delta, nextProse, end, text.Length - end) != 0) {
-                            end = text.Length;
-                            while (end > edit.Offset + edit.AddedLength && prose[end - delta - 1] == nextProse[end - 1]) end--;
-                        }
-                    }
-                    WindowsSpelling.ExpandRange(text, ref start, ref end);
-                    if (edit.AddedLength <= 1 && e.UndoAction != UndoAction.Undo && e.UndoAction != UndoAction.Redo)
-                        typing = edit;
+            int delta = text.Length - draft.Length;
+            var typing = e.Typing ? e : null;
+            int start = e.Offset;
+            int end = start + e.AddedLength;
+            // A delimiter edit can expose or hide text outside the edited word.
+            if (!ReferenceEquals(prose, draft) || !ReferenceEquals(nextProse, text)) {
+                if (string.CompareOrdinal(prose, 0, nextProse, 0, start) != 0) {
+                    start = 0;
+                    while (start < e.Offset && prose[start] == nextProse[start]) start++;
+                }
+                if (string.CompareOrdinal(prose, end - delta, nextProse, end, text.Length - end) != 0) {
+                    end = text.Length;
+                    while (end > e.Offset + e.AddedLength && prose[end - delta - 1] == nextProse[end - 1]) end--;
                 }
             }
+            WindowsSpelling.ExpandRange(text, ref start, ref end);
 
             // An edit elsewhere can arrive before the caret-change event.
             if (deferred != null && (deferred.Index < start || deferred.Index >= end - delta)) FinishWord();
             deferred = null;
             draft = text;
             prose = nextProse;
-            foreach (var change in e.Changes) {
-                // Ignore once follows this occurrence through edits elsewhere in the draft.
-                skipped.RemoveAll(issue => change.Offset < issue.End && change.Offset + change.RemovedLength > issue.Start);
-                foreach (var issue in skipped)
-                    if (change.Offset + change.RemovedLength <= issue.Start) issue.Start += change.AddedLength - change.RemovedLength;
-            }
+            // Ignore once follows this occurrence through edits elsewhere in the draft.
+            skipped.RemoveAll(issue => e.Offset < issue.End && e.Offset + e.RemovedLength > issue.Start);
+            foreach (var issue in skipped)
+                if (e.Offset + e.RemovedLength <= issue.Start) issue.Start += delta;
             RefreshSpelling(start, end, delta, typing);
         }
 
@@ -193,7 +183,7 @@ namespace Wordsmith
                 skipped.Any(s => s.Start == start && s.Word == word);
         }
 
-        private void RefreshSpelling(int start, int end, int delta = 0, TextChange typing = null)
+        private void RefreshSpelling(int start, int end, int delta = 0, AnnotationBox.Edit typing = null)
         {
             var issues = spelling.Issues;
             SpellingIssue correcting = null;
@@ -302,9 +292,17 @@ namespace Wordsmith
                         menu.Items.Add(new MenuItem { Header = "No suggestions", Foreground = ThemeColors.Muted, IsEnabled = false });
                     foreach (var suggestion in suggestions) {
                         menu.Items.Add(SpellingCommand(suggestion, issue, delegate {
-                            input.Select(issue.Start, issue.Word.Length);
-                            input.SelectedText = suggestion;
-                            input.CaretIndex = issue.Start + suggestion.Length;
+                            // Only replace the changed letters. The matching prefix and
+                            // suffix may have different formatting within the same word.
+                            int at = issue.Start, prefix = 0, suffix = 0;
+                            string word = issue.Word;
+                            int limit = Math.Min(word.Length, suggestion.Length);
+                            while (prefix < limit && word[prefix] == suggestion[prefix]) prefix++;
+                            while (suffix < limit - prefix &&
+                                word[word.Length - 1 - suffix] == suggestion[suggestion.Length - 1 - suffix]) suffix++;
+                            input.Select(at + prefix, word.Length - prefix - suffix);
+                            input.SelectedText = suggestion.Substring(prefix, suggestion.Length - prefix - suffix);
+                            input.CaretIndex = at + suggestion.Length;
                         }));
                     }
                     Theme.AddSeparator(menu);
@@ -349,11 +347,11 @@ namespace Wordsmith
     // Neither the stored annotation nor the screenshot renderer sees it.
     internal sealed class SpellingMarks : Adorner
     {
-        private readonly TextBox input;
+        private readonly AnnotationBox input;
         private static readonly Pen underline = new Pen(Theme.Brush("#FF5555"), 1.4);
         internal readonly List<SpellingIssue> Issues = new List<SpellingIssue>();
 
-        internal SpellingMarks(TextBox input) : base(input)
+        internal SpellingMarks(AnnotationBox input) : base(input)
         {
             this.input = input;
             IsHitTestVisible = false;
@@ -362,16 +360,22 @@ namespace Wordsmith
 
         protected override void OnRender(DrawingContext dc)
         {
-            if (Issues.Count == 0 || input.LineCount <= 0) return;
-            int first = input.GetFirstVisibleLineIndex(), last = input.GetLastVisibleLineIndex();
+            if (Issues.Count == 0 || !input.IsArrangeValid) return;
             foreach (var issue in Issues) {
-                int startLine = input.GetLineIndexFromCharacterIndex(issue.Start);
-                int endLine = input.GetLineIndexFromCharacterIndex(issue.End - 1);
-                for (int line = Math.Max(first, startLine); line <= Math.Min(last, endLine); line++) {
-                    int offset = input.GetCharacterIndexFromLineIndex(line);
-                    var start = input.GetRectFromCharacterIndex(Math.Max(offset, issue.Start));
-                    var end = input.GetRectFromCharacterIndex(Math.Min(offset + input.GetLineLength(line), issue.End) - 1, true);
-                    if (start.IsEmpty || end.IsEmpty) continue;
+                for (int index = issue.Start; index < issue.End;) {
+                    var pointer = input.Pointer(index);
+                    var start = pointer.GetCharacterRect(LogicalDirection.Forward);
+                    var end = input.GetRectFromCharacterIndex(issue.End - 1, true);
+                    if (start.IsEmpty || end.IsEmpty) break;
+                    if (end.Top > start.Bottom - 1) {
+                        var next = pointer.GetLineStartPosition(1);
+                        if (next == null || next.CompareTo(pointer) <= 0) break;
+                        end = next.GetCharacterRect(LogicalDirection.Backward);
+                        int nextIndex = input.Offset(next);
+                        if (nextIndex <= index) break;
+                        index = nextIndex;
+                    } else index = issue.End;
+                    if (end.IsEmpty) break;
                     double left = Math.Min(start.X, end.X), right = Math.Max(start.X, end.X);
                     double y = start.Bottom - 2.5;
                     var wave = new StreamGeometry();
